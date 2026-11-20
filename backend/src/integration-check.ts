@@ -1763,6 +1763,9 @@ try {
   token = driverToken;
   assert.equal((await request('GET', reportPath)).status, 403);
   token = adminToken;
+  const { runFeatureChecks } = await import('./integration/index.js');
+  const featureChecks = await runFeatureChecks({ ok, request, dataSource, asAdmin: () => { token = adminToken; }, asLimitedUser: () => { token = driverToken; } });
+  if (featureChecks.length) console.log(`Feature checks passed: ${featureChecks.join(', ')}`);
   const systemAudit = await ok('GET', '/api/audit-logs?limit=20&page=1');
   const actorEntry = systemAudit.rows.find((row: { user?: { id: number } | null }) => row.user);
   assert.ok(actorEntry, 'Expected an audit event attributed to a staff user');
