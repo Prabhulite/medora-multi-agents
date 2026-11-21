@@ -233,8 +233,8 @@ export const visitService = {
         statuses: ['booked', 'confirmed', 'rescheduled'],
       })
       .andWhere('appointment.appointment_date >= :today', { today: todayIso() })
-      .orderBy('appointment.appointment_date', 'ASC')
-      .addOrderBy('appointment.appointment_time', 'ASC')
+      .orderBy('appointment.appointmentDate', 'ASC')
+      .addOrderBy('appointment.appointmentTime', 'ASC')
       .take(50)
       .getMany();
 

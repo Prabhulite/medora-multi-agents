@@ -118,7 +118,7 @@
 }
 
 .ui-table-search input:focus {
-  border-color: #168447;
+  border-color: var(--color-primary);
   box-shadow: 0 0 0 3px rgba(22, 132, 71, 0.12);
 }
 
@@ -131,10 +131,10 @@
   min-height: var(--md-btn-height);
   max-height: var(--md-btn-height);
   padding: 0 14px;
-  border: 1px solid #015b2d;
+  border: 1px solid var(--color-brand-deep);
   border-radius: 8px;
   background: #fff;
-  color: #015b2d;
+  color: var(--color-brand-deep);
   font-family: var(--font);
   font-size: 13px;
   font-weight: 600;
@@ -147,8 +147,8 @@
 
 .ui-table-refresh:hover {
   color: #fff;
-  background: #015b2d;
-  border-color: #015b2d;
+  background: var(--color-brand-deep);
+  border-color: var(--color-brand-deep);
 }
 
 .ui-table__wrap {
@@ -179,8 +179,8 @@
 }
 
 .ui-table th {
-  background: #f0f8f2;
-  color: #015b2d;
+  background: var(--color-hover);
+  color: var(--color-brand-deep);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -215,11 +215,11 @@
   height: 26px;
   padding: 0 6px;
   border-radius: 9999px;
-  background: #e9f6ed;
+  background: var(--color-selected);
   font-family: var(--font);
   font-size: 12px;
   font-weight: 700;
-  color: #015b2d;
+  color: var(--color-brand-deep);
 }
 
 .ui-table-panel--compact-index .ui-table th,
@@ -367,14 +367,14 @@
 }
 
 .ui-table-pager button.is-active {
-  border-color: #015b2d;
-  background: #015b2d;
+  border-color: var(--color-brand-deep);
+  background: var(--color-brand-deep);
   color: #fff;
 }
 
 .ui-table-pager button:not(:disabled):hover {
-  border-color: #015b2d;
-  color: #015b2d;
+  border-color: var(--color-brand-deep);
+  color: var(--color-brand-deep);
 }
 
 .ui-table-pager button.is-active:hover {

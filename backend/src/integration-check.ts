@@ -1782,6 +1782,7 @@ try {
 } finally {
   if (server) await new Promise<void>((resolve, reject) => server!.close((error) => error ? reject(error) : resolve()));
   if (dataSource?.isInitialized) await dataSource.destroy();
-  await admin.query(`DROP DATABASE IF EXISTS \`${databaseName}\``);
+  if (process.env.INTEGRATION_KEEP_DB === '1') console.log(`Kept integration database ${databaseName}`);
+  else await admin.query(`DROP DATABASE IF EXISTS \`${databaseName}\``);
   await admin.end();
 }

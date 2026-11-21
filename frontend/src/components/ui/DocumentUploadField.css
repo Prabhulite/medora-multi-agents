@@ -33,7 +33,7 @@
   border: 1px solid #d1d5db;
   border-radius: var(--radius-control);
   background: #fff;
-  color: #015b2d;
+  color: var(--color-brand-deep);
   font-family: var(--font);
   font-size: 13px;
   font-weight: 600;
@@ -45,8 +45,8 @@
 }
 
 .doc-upload__file-btn:hover {
-  background: #f0f8f2;
-  border-color: #168447;
+  background: var(--color-hover);
+  border-color: var(--color-primary);
 }
 
 .doc-upload__file-btn:disabled {

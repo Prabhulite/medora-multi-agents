@@ -84,7 +84,7 @@
   border: 1px solid #bad6c4;
   border-radius: 8px;
   background: #f3faf5;
-  color: #015b2d;
+  color: var(--color-brand-deep);
   font: inherit;
   cursor: pointer;
 }
@@ -121,7 +121,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #015b2d;
+  color: var(--color-brand-deep);
   font-size: 12px;
   font-weight: 500;
   text-decoration: underline;
@@ -142,7 +142,7 @@
   font-size: 22px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #015b2d;
+  color: var(--color-brand-deep);
 }
 
 .patient-receipt__name {

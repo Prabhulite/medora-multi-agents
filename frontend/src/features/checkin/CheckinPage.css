@@ -135,7 +135,7 @@
 }
 
 .checkin-patient-search__field input:focus {
-  border-color: var(--color-primary, #015b2d);
+  border-color: var(--color-primary, var(--color-brand-deep));
   box-shadow: 0 0 0 3px rgba(22, 132, 71, 0.12);
 }
 

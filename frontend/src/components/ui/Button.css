@@ -47,24 +47,24 @@
 
 .ui-btn--primary {
   color: #fff;
-  background: #015b2d;
-  border-color: #015b2d;
+  background: var(--color-brand-deep);
+  border-color: var(--color-brand-deep);
 }
 
 .ui-btn--primary:hover:not(:disabled) {
-  background: #014926;
-  border-color: #014926;
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
 }
 
 .ui-btn--secondary {
-  color: #015b2d;
+  color: var(--color-brand-deep);
   background: #fff;
-  border-color: #cfe6d8;
+  border-color: var(--color-border);
 }
 
 .ui-btn--secondary:hover:not(:disabled) {
-  background: #f0f8f2;
-  border-color: #9fceb4;
+  background: var(--color-hover);
+  border-color: var(--color-border);
 }
 
 .ui-btn--ghost {
@@ -75,7 +75,7 @@
 
 .ui-btn--ghost:hover:not(:disabled) {
   background: #f3f4f6;
-  color: #015b2d;
+  color: var(--color-brand-deep);
 }
 
 .ui-btn--danger {

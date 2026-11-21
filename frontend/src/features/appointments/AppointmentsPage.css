@@ -43,7 +43,7 @@
 }
 
 .appointment-stat-card.is-active {
-  border-color: #015b2d;
+  border-color: var(--color-brand-deep);
   box-shadow: 0 0 0 2px rgba(1, 91, 45, 0.12);
 }
 
@@ -161,7 +161,7 @@
   margin-top: 6px;
   font-size: 12px;
   font-weight: 700;
-  color: #015b2d;
+  color: var(--color-brand-deep);
 }
 
 .appointment-reason-cell {
@@ -274,13 +274,13 @@
 }
 
 .appointment-slot:hover:not(:disabled) {
-  border-color: #015b2d;
-  color: #015b2d;
+  border-color: var(--color-brand-deep);
+  color: var(--color-brand-deep);
 }
 
 .appointment-slot--selected {
-  border-color: #015b2d;
-  background: #015b2d;
+  border-color: var(--color-brand-deep);
+  background: var(--color-brand-deep);
   color: #fff;
 }
 

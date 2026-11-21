@@ -74,7 +74,7 @@
 }
 
 .pd-tabs__item.is-active {
-  background: #015b2d;
+  background: var(--color-brand-deep);
   color: #fff;
 }
 
@@ -130,7 +130,7 @@
 
 .pd-chip--mrd {
   background: #ecfdf3;
-  color: #015b2d;
+  color: var(--color-brand-deep);
 }
 
 .pd-grid {
@@ -160,7 +160,7 @@
   margin: 0;
   font-size: 13px;
   font-weight: 700;
-  color: #015b2d;
+  color: var(--color-brand-deep);
 }
 
 .pd-card__body {
@@ -223,7 +223,7 @@
 
 .clinical-prescription-section h4 {
   margin: 0 0 12px;
-  color: #015b2d;
+  color: var(--color-brand-deep);
 }
 
 .clinical-prescription-form {

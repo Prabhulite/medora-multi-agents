@@ -46,7 +46,7 @@
   margin: 0 0 2px;
   font-size: 14px;
   font-weight: 700;
-  color: #015b2d;
+  color: var(--color-brand-deep);
 }
 
 .hp-card__head p {
@@ -157,7 +157,7 @@
   border: 1px solid #d1d5db;
   border-radius: 6px;
   background: #fff;
-  color: #015b2d;
+  color: var(--color-brand-deep);
   font-family: var(--font);
   font-size: 12px;
   font-weight: 600;
@@ -166,8 +166,8 @@
 }
 
 .hp-logo__btn:hover {
-  background: #f0f8f2;
-  border-color: #168447;
+  background: var(--color-hover);
+  border-color: var(--color-primary);
 }
 
 .hp-logo__btn--ghost {

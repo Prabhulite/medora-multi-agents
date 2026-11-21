@@ -1,0 +1,393 @@
+/*
+ * Legacy HIMS theme.
+ * Re-creates the look of the hospital's previous JSF/PrimeFaces system (PrimeFaces "Saga" theme with Bootstrap):
+ * system font at 14px; flat blue buttons; light-grey titled panels; dense bordered data tables;
+ * underlined tab views; 3px corners; no gradients or soft shadows.
+ * Loaded after theme.css. Rules are scoped under :root so they win over component and page styles.
+ */
+
+:root{
+  --color-primary: #2196f3;
+  --color-primary-hover: #0d89ec;
+  --color-primary-active: #0b7ad1;
+  --color-primary-soft: #e3f2fd;
+  --color-brand-deep: #1976d2;
+  --color-brand-emphasis: #1976d2;
+  --color-leaf: #2196f3;
+  --color-leaf-light: #bbdefb;
+
+  --color-bg: #ffffff;
+  --color-surface: #ffffff;
+  --color-header-bg: #f8f9fa;
+  --color-selected: #e3f2fd;
+  --color-hover: #e9ecef;
+  --color-border: #dee2e6;
+  --color-input-border: #ced4da;
+
+  --color-heading: #343a40;
+  --color-text: #495057;
+  --color-text-secondary: #6c757d;
+  --color-text-muted: #6c757d;
+
+  --color-error: #d32f2f;
+  --color-error-bg: #ffcdd2;
+  --color-warning: #fbc02d;
+  --color-warning-bg: #ffecb3;
+  --color-info: #0288d1;
+  --color-info-bg: #b3e5fc;
+  --color-success: #689f38;
+  --color-success-bg: #c8e6c9;
+  --color-back: #ffffff;
+  --color-back-bg: #607d8b;
+  --color-back-border: #607d8b;
+  --color-back-hover: #56717d;
+
+  --gradient-primary: #2196f3;
+  --gradient-brand: #1976d2;
+  --gradient-login: #f8f9fa;
+
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.15);
+
+  --radius-sm: 3px;
+  --radius-md: 3px;
+  --radius-lg: 3px;
+  --radius-xl: 3px;
+  --radius-control: 3px;
+  --radius-full: 3px;
+
+  --control-height: 33px;
+  --input-height: 33px;
+  --btn-height: 30px;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --font-ui: var(--font);
+  --font-display: var(--font);
+  --font-body: var(--font);
+  --font-ui-size: 14px;
+  --font-ui-weight: 400;
+  --section-gap: 14px;
+  --focus-ring: 0 0 0 0.2rem #a6d5fa;
+}
+
+body{
+  font-family: var(--font);
+  font-size: 14px;
+  color: var(--color-text);
+  background: var(--color-bg);
+  -webkit-font-smoothing: auto;
+}
+
+h1, h2, h3, h4, h5, h6{
+  font-family: var(--font);
+  color: var(--color-heading);
+  letter-spacing: normal;
+}
+
+:is(button, a, input, select, textarea):focus-visible{
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+::selection{ background: #bbdefb; color: #1a237e; }
+
+/* ---------- Page header: rendered as a panel title bar ---------- */
+:root .page-header{
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  background: var(--color-header-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+:root .page-header h1{
+  font-family: var(--font);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: normal;
+  color: var(--color-heading);
+}
+
+:root .page-header p{
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--color-text-secondary);
+}
+
+/* ---------- Buttons (PrimeFaces command buttons) ---------- */
+:root .ui-btn{
+  border-radius: var(--radius-control);
+  font-weight: 400;
+  letter-spacing: normal;
+  box-shadow: none;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s, box-shadow 0.2s;
+}
+
+:root .ui-btn--sm, :root .ui-btn--md{ font-size: 14px; padding: 0 12px; }
+:root .ui-btn--lg{ font-size: 15px; }
+
+:root .ui-btn--primary{ color: #fff; background: var(--color-primary); border-color: var(--color-primary); }
+:root .ui-btn--primary:hover:not(:disabled){ background: var(--color-primary-hover); border-color: var(--color-primary-hover); }
+:root .ui-btn--primary:active:not(:disabled){ background: var(--color-primary-active); }
+
+:root .ui-btn--secondary{ color: var(--color-primary); background: #fff; border-color: var(--color-primary); }
+:root .ui-btn--secondary:hover:not(:disabled){ background: rgba(33, 150, 243, 0.04); border-color: var(--color-primary); color: var(--color-primary); }
+
+:root .ui-btn--ghost{ color: var(--color-primary); background: transparent; border-color: transparent; }
+:root .ui-btn--ghost:hover:not(:disabled){ background: rgba(33, 150, 243, 0.04); color: var(--color-primary); }
+
+:root .ui-btn--danger{ background: #d32f2f; border-color: #d32f2f; }
+:root .ui-btn--danger:hover:not(:disabled){ background: #c02929; border-color: #c02929; }
+
+:root .ui-btn--back{ background: #607d8b; border-color: #607d8b; }
+:root .ui-btn--back:hover:not(:disabled){ background: #56717d; border-color: #56717d; }
+
+:root .ui-btn:focus-visible{ box-shadow: var(--focus-ring); }
+
+/* Plain <button>s inside feature pages that carry no component class. */
+:root .app-shell__content button:not([class]),
+:root .doctor-frontend__body button:not([class]){
+  padding: 6px 12px;
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-control);
+  background: var(--color-primary);
+  color: #fff;
+  font-size: 14px;
+}
+
+:root .app-shell__content button:not([class]):hover:not(:disabled),
+:root .doctor-frontend__body button:not([class]):hover:not(:disabled){
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+
+:root .app-shell__content button:not([class]):disabled,
+:root .doctor-frontend__body button:not([class]):disabled{ opacity: 0.6; cursor: default; }
+
+/* ---------- Form fields (PrimeFaces inputtext / selectonemenu) ---------- */
+:root .ui-field__label{
+  color: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+:root .ui-field__input,
+:root .app-shell__content :is(input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']), select, textarea),
+:root .doctor-frontend__body :is(input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']), select, textarea){
+  border: 1px solid var(--color-input-border);
+  border-radius: var(--radius-control);
+  background-color: #fff;
+  color: var(--color-text);
+  font-size: 14px;
+  box-shadow: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+:root .ui-field__input:hover,
+:root .app-shell__content :is(input, select, textarea):hover{ border-color: var(--color-primary); }
+
+:root .ui-field__input:focus,
+:root .app-shell__content :is(input, select, textarea):focus,
+:root .doctor-frontend__body :is(input, select, textarea):focus{
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: var(--focus-ring);
+}
+
+:root .app-shell__content label,
+:root .doctor-frontend__body label{ color: var(--color-text); }
+
+/* ---------- Panels / cards (PrimeFaces p:panel) ---------- */
+:root .app-shell__content :is([class$='-card'], [class*='-card '], [class$='-panel'], [class*='-panel '], .ui-table-panel),
+:root .doctor-frontend__body :is([class$='-card'], [class*='-card '], [class$='-panel'], [class*='-panel '], .ui-table-panel){
+  background: #fff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  box-shadow: none;
+}
+
+:root .app-shell__content :is([class$='-card'], [class*='-card '], [class$='-panel'], [class*='-panel ']) > :is(h2, h3):first-child{
+  margin: -1px -1px 12px;
+  padding: 9px 14px;
+  background: var(--color-header-bg);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-heading);
+}
+
+:root .app-shell__content :is(h2){ font-size: 16px; font-weight: 700; }
+:root .app-shell__content :is(h3){ font-size: 15px; font-weight: 700; }
+
+/* ---------- Tab views (PrimeFaces p:tabView) ---------- */
+:root .app-shell__content :is([class$='-tabs'], [class*='-tabs '], [role='tablist']),
+:root .doctor-frontend__body :is([class$='-tabs'], [class*='-tabs '], [role='tablist']){
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  margin-bottom: 12px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid var(--color-border);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root .app-shell__content :is([class$='-tabs'], [class*='-tabs '], [role='tablist']) > :is(button, a),
+:root .doctor-frontend__body :is([class$='-tabs'], [class*='-tabs '], [role='tablist']) > :is(button, a){
+  margin: 0 0 -2px;
+  padding: 10px 16px;
+  background: #fff;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+:root .app-shell__content :is([class$='-tabs'], [class*='-tabs '], [role='tablist']) > :is(button, a):hover,
+:root .doctor-frontend__body :is([class$='-tabs'], [class*='-tabs '], [role='tablist']) > :is(button, a):hover{
+  background: #fff;
+  border-bottom-color: #adb5bd;
+  color: var(--color-text);
+}
+
+:root .app-shell__content :is([class$='-tabs'], [class*='-tabs '], [role='tablist']) > :is(.active, .is-active, [aria-selected='true']),
+:root .doctor-frontend__body :is([class$='-tabs'], [class*='-tabs '], [role='tablist']) > :is(.active, .is-active, [aria-selected='true']){
+  background: #fff;
+  border-bottom-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+/* ---------- Data tables (PrimeFaces p:dataTable) ---------- */
+:root .app-shell__content table,
+:root .doctor-frontend__body table,
+:root .ui-table{
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+  background: #fff;
+}
+
+:root .app-shell__content table th,
+:root .doctor-frontend__body table th,
+:root .ui-table th{
+  padding: 8px 10px;
+  background: var(--color-header-bg);
+  border: 1px solid #e9ecef;
+  border-width: 0 0 1px;
+  color: var(--color-heading);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+}
+
+:root .app-shell__content table td,
+:root .doctor-frontend__body table td,
+:root .ui-table td{
+  padding: 7px 10px;
+  border: 1px solid #e9ecef;
+  border-width: 0 0 1px;
+  color: var(--color-text);
+}
+
+:root .app-shell__content table tbody tr:nth-child(even) td,
+:root .ui-table tbody tr:nth-child(even) td{ background: #fcfcfc; }
+
+:root .app-shell__content table tbody tr:hover td,
+:root .doctor-frontend__body table tbody tr:hover td,
+:root .ui-table tbody tr:hover td{ background: var(--color-hover); }
+
+:root .ui-table-toolbar{ padding: 8px 10px; background: var(--color-header-bg); border-bottom: 1px solid var(--color-border); }
+:root .ui-table-footer{ padding: 8px 10px; background: var(--color-header-bg); border-top: 1px solid var(--color-border); }
+
+/* ---------- Status tags (PrimeFaces p:tag) ---------- */
+:root .ui-badge{
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
+:root .ui-badge--success{ background: #c8e6c9; color: #256029; border-color: #c8e6c9; }
+:root .ui-badge--warning{ background: #feedaf; color: #8a5340; border-color: #feedaf; }
+:root .ui-badge--danger{ background: #ffcdd2; color: #c63737; border-color: #ffcdd2; }
+:root .ui-badge--info{ background: #b3e5fc; color: #23547b; border-color: #b3e5fc; }
+:root .ui-badge--neutral{ background: #e9ecef; color: #495057; border-color: #e9ecef; }
+
+/* ---------- Messages (PrimeFaces p:messages) ---------- */
+:root .ui-alert{
+  border: solid;
+  border-width: 0 0 0 6px;
+  border-radius: var(--radius-control);
+  box-shadow: none;
+  font-size: 14px;
+}
+
+:root .ui-alert--info{ background: #b3e5fc; border-color: #0891cf; color: #044868; }
+:root .ui-alert--success{ background: #c8e6c9; border-color: #439446; color: #224a23; }
+:root .ui-alert--warning{ background: #ffecb3; border-color: #d9a300; color: #6d5100; }
+:root .ui-alert--error{ background: #ffcdd2; border-color: #e60017; color: #73000c; }
+
+/* ---------- Dialogs (PrimeFaces p:dialog) ---------- */
+:root .ui-modal{
+  border-radius: var(--radius-control);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+:root .ui-modal__header{
+  background: var(--color-header-bg);
+  border-bottom: 1px solid var(--color-border);
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+}
+
+:root .ui-modal__header h2,
+:root .ui-modal__header h3{ font-size: 16px; font-weight: 700; }
+
+:root .ui-modal__footer{
+  background: var(--color-header-bg);
+  border-top: 1px solid var(--color-border);
+}
+
+:root .ui-modal__backdrop{ background: rgba(0, 0, 0, 0.4); backdrop-filter: none; }
+
+:root .ui-action-menu__dropdown{ border-radius: var(--radius-control); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15); }
+
+/* ---------- Login (classic centred login panel) ---------- */
+:root .login-page{ background: #f8f9fa; }
+
+:root .login-shell{
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+}
+
+:root .login-shell__brand{
+  background: #ffffff;
+  border-right: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+
+:root .login-shell__brand :is(h1, h2, p){ color: var(--color-heading); }
+:root .login-shell__brand p{ color: var(--color-text-secondary); }
+:root .login-shell__logo{ box-shadow: none; border-radius: 0; }
+:root .login-form h1, :root .login-form h2{ font-size: 22px; font-weight: 700; }
+:root .login-form__submit{ border-radius: var(--radius-control); }
+
+/* Remove decorative gradients left in feature styles. */
+:root .app-shell__content [style*='gradient'],
+:root .app-shell__content :is([class*='hero'], [class*='banner']){ background-image: none; }
+
+/* Header patient search: square input like the rest of the legacy forms. */
+:root .app-shell__header .patient-search-field__control,
+:root .app-shell__header .patient-search-field__control input { border-radius: var(--radius-control); }
+:root .app-shell__content table a { color: var(--color-primary); }

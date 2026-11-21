@@ -187,7 +187,7 @@ export const channellingService = {
   },
 
   async listBookings(q: BookingQuery) {
-    const qb = bookingRepo().createQueryBuilder('b').innerJoin(ChannelSession, 's', 's.id = b.session_id').orderBy('s.session_date', 'DESC').addOrderBy('b.session_id', 'DESC').addOrderBy('b.booking_number', 'ASC').take(500);
+    const qb = bookingRepo().createQueryBuilder('b').innerJoin(ChannelSession, 's', 's.id = b.session_id').orderBy('s.session_date', 'DESC').addOrderBy('b.session_id', 'DESC').addOrderBy('b.booking_number', 'ASC').limit(500);
     if (q.sessionId) qb.andWhere('b.session_id = :sessionId', { sessionId: q.sessionId });
     if (q.patientId) qb.andWhere('b.patient_id = :patientId', { patientId: q.patientId });
     if (q.doctorId) qb.andWhere('s.doctor_id = :doctorId', { doctorId: q.doctorId });

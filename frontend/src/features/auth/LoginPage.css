@@ -60,7 +60,7 @@
   gap: 1rem;
   text-align: center;
   color: #fff;
-  background: linear-gradient(165deg, #62b947 0%, #168447 48%, #015b2d 100%);
+  background: linear-gradient(165deg, var(--color-primary-soft) 0%, var(--color-primary) 48%, var(--color-brand-deep) 100%);
 }
 
 .login-shell__logo {

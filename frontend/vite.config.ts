@@ -22,6 +22,6 @@ export default defineConfig(({ mode }) => ({
     port: mode === 'doctor' ? 5165 : 5164,
     strictPort: true,
     fs: { allow: [path.resolve(__dirname, '..')] },
-    proxy: { '/api': { target: 'http://localhost:5163', changeOrigin: true } },
+    proxy: { '/api': { target: process.env.MEDORA_API_PROXY || 'http://localhost:5163', changeOrigin: true } },
   },
 }));

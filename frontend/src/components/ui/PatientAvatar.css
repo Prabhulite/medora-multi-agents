@@ -55,5 +55,5 @@
   justify-content: center;
   background: #f0fdf4;
   border-color: #bbf7d0;
-  color: #015b2d;
+  color: var(--color-brand-deep);
 }

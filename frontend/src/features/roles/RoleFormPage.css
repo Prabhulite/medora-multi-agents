@@ -133,9 +133,9 @@
 }
 
 .rm-ghost-btn:hover {
-  background: #f0f8f2;
-  border-color: #9fceb4;
-  color: #015b2d;
+  background: var(--color-hover);
+  border-color: var(--color-border);
+  color: var(--color-brand-deep);
 }
 
 .rm-form-search {
@@ -166,7 +166,7 @@
 }
 
 .rm-form-search input:focus {
-  border-color: #168447;
+  border-color: var(--color-primary);
   box-shadow: 0 0 0 3px rgba(22, 132, 71, 0.12);
 }
 
@@ -201,14 +201,14 @@
 }
 
 .rm-form-tree-row.is-selected {
-  background: #f0f8f2;
-  border-left-color: #015b2d;
+  background: var(--color-hover);
+  border-left-color: var(--color-brand-deep);
 }
 
 .rm-form-tree-row input {
   width: 15px;
   height: 15px;
-  accent-color: #015b2d;
+  accent-color: var(--color-brand-deep);
   flex-shrink: 0;
 }
 
@@ -229,7 +229,7 @@
 }
 
 .rm-form-tree-row.is-selected .rm-form-tree-label {
-  color: #015b2d;
+  color: var(--color-brand-deep);
 }
 
 .rm-form-tree-sub {
@@ -253,8 +253,8 @@
 
 .rm-form-tree-row.is-selected .rm-form-tree-badge,
 .rm-form-tree-row.is-granted .rm-form-tree-badge {
-  background: #e9f6ed;
-  color: #015b2d;
+  background: var(--color-selected);
+  color: var(--color-brand-deep);
 }
 
 .rm-form-left-foot {
@@ -267,7 +267,7 @@
 }
 
 .rm-form-left-foot strong {
-  color: #015b2d;
+  color: var(--color-brand-deep);
   font-weight: 700;
 }
 
@@ -317,8 +317,8 @@
   gap: 3px;
   padding: 6px 12px;
   border-radius: 999px;
-  background: #f0f8f2;
-  border: 1px solid #cfe6d8;
+  background: var(--color-hover);
+  border: 1px solid var(--color-border);
   font-size: 13px;
   font-weight: 600;
   color: #64748b;
@@ -326,7 +326,7 @@
 }
 
 .rm-form-perm-pill strong {
-  color: #015b2d;
+  color: var(--color-brand-deep);
   font-size: 15px;
 }
 
@@ -387,7 +387,7 @@
 }
 
 .rm-form-crud-item input {
-  accent-color: #015b2d;
+  accent-color: var(--color-brand-deep);
 }
 
 .rm-form-presets {
@@ -461,13 +461,13 @@
 }
 
 .rm-form-perm-item:hover {
-  border-color: #9fceb4;
+  border-color: var(--color-border);
   background: #f8fbf9;
 }
 
 .rm-form-perm-item input {
   margin-top: 2px;
-  accent-color: #015b2d;
+  accent-color: var(--color-brand-deep);
 }
 
 .rm-form-perm-item strong {

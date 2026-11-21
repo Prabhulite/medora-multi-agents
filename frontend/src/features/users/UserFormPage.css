@@ -47,7 +47,7 @@
   margin: 0 0 2px;
   font-size: 14px;
   font-weight: 700;
-  color: #015b2d;
+  color: var(--color-brand-deep);
 }
 
 .um-form-card__head p {
