@@ -312,11 +312,18 @@ export function CheckinListPage() {
         title="Check-in"
         subtitle="Track today's OP check-ins, tokens, and check-outs."
         actions={
-          canCheckin ? (
-            <Button size="sm" onClick={() => navigate('/checkin/new')}>
-              Create New
-            </Button>
-          ) : null
+          <>
+            {hasPermission(user, 'visits.consult') || hasPermission(user, 'visits.view') ? (
+              <Button size="sm" variant="secondary" onClick={() => navigate('/op-queue')}>
+                Doctor queue
+              </Button>
+            ) : null}
+            {canCheckin ? (
+              <Button size="sm" onClick={() => navigate('/checkin/new')}>
+                Create New
+              </Button>
+            ) : null}
+          </>
         }
       />
 

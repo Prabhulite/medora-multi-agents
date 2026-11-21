@@ -6,6 +6,8 @@ import { ProtectedRoute } from '../../frontend/src/routes/ProtectedRoute';
 import { DoctorFrontend } from './DoctorFrontend';
 import { DoctorPrescriptionsPage } from './DoctorPrescriptionsPage';
 import { DoctorWorkspacePage } from '../../frontend/src/features/doctors/DoctorWorkspacePage';
+import { DoctorQueuePage } from '../../frontend/src/features/op-consult/DoctorQueuePage';
+import { ConsultPage } from '../../frontend/src/features/op-consult/ConsultPage';
 
 const AccountSecurityPage = lazy(() => import('../../frontend/src/features/auth/AccountSecurityPage').then((module) => ({ default: module.AccountSecurityPage })));
 const NotificationsPage = lazy(() => import('../../frontend/src/features/notifications/NotificationsPage').then((module) => ({ default: module.NotificationsPage })));
@@ -22,7 +24,9 @@ export default function DoctorApp() {
     <Route element={<ProtectedRoute permission="queue.view" />}><Route path="queue-tokens/display/:code?" element={<QueueDisplayPage />} /></Route>
     <Route element={<ProtectedRoute />}>
       <Route path="doctor" element={<DoctorFrontend />}>
-        <Route index element={<DoctorWorkspacePage doctorPortal />} />
+        <Route index element={<><DoctorQueuePage basePath="/doctor" /><DoctorWorkspacePage doctorPortal /></>} />
+        <Route path="op-queue" element={<DoctorQueuePage basePath="/doctor" />} />
+        <Route path="consult/:visitId" element={<ConsultPage basePath="/doctor" />} />
         <Route path="prescriptions" element={<DoctorPrescriptionsPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="security" element={<AccountSecurityPage />} />

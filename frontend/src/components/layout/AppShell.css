@@ -523,3 +523,6 @@
 .app-shell__account-popover span { font-size: .75rem; color: #678072; margin-bottom: 5px; }
 .app-shell__account-popover a, .app-shell__account-popover button { display: block; width: 100%; padding: 10px; border: 0; border-radius: 7px; background: none; color: #194e32; text-align: left; text-decoration: none; font: inherit; cursor: pointer; }
 .app-shell__account-popover a:hover, .app-shell__account-popover button:hover { background: #e8f4eb; }
+
+.app-shell__hospital-name { margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--color-border, #dee2e6); color: var(--color-text-secondary, #6c757d); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 760px) { .app-shell__hospital-name { display: none; } }

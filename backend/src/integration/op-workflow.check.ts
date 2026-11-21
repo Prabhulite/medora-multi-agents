@@ -138,6 +138,21 @@ export default async function check(ctx: CheckContext) {
   assert.ok(cancelled.items.every((i: { status: string }) => i.status === 'stopped'));
   assert.equal((await ctx.request('POST', `/api/op-prescriptions/${rx.id}/cancel`, { reason: 'Again' })).status, 409);
 
+  // Dashboard: one summary call; sections follow the user's permissions.
+  const dash = await ctx.ok('GET', '/api/dashboard/summary');
+  assert.ok(dash.patients.total >= 2 && dash.patients.today >= 2, 'New registrations counted');
+  assert.ok(dash.opToday.total >= 2 && dash.opToday.seen >= 1, 'OP visits for today are counted');
+  assert.equal(dash.weeklyOp.length, 7);
+  assert.ok(dash.weeklyOp[6].visits >= 2);
+  assert.ok(Array.isArray(dash.doctorsToday) && dash.doctorsToday.some((d: { id: number }) => d.id === 1));
+  assert.equal(typeof dash.collections.today, 'number');
+  ctx.asLimitedUser();
+  const limitedDash = await ctx.ok('GET', '/api/dashboard/summary');
+  assert.equal(limitedDash.patients, undefined, 'No patient data without patient permission');
+  assert.equal(limitedDash.collections, undefined, 'No money figures without billing permission');
+  assert.equal(limitedDash.recentActivity, undefined);
+  ctx.asAdmin();
+
   // Same UHID when admitted; the inpatient bill holds only that admission's charges, never the OP items.
   const [bed] = await ctx.dataSource.query("SELECT id FROM beds WHERE ward_id = 1 ORDER BY id LIMIT 1") as Array<{ id: number }>;
   const admission: { insertId: number } = await ctx.dataSource.query("INSERT INTO admissions (admission_number, patient_id, bed_id, admitted_at, status) VALUES (?, ?, ?, CURRENT_TIMESTAMP(), 'admitted')", [`OPW-${Date.now()}`, first.id, bed.id]);

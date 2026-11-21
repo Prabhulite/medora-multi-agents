@@ -110,3 +110,6 @@
     padding: 2rem 1.5rem 2.25rem;
   }
 }
+
+.login-shell__hospital { margin: 10px 0 0; font-size: 26px; letter-spacing: .02em; }
+.login-shell__hospital-logo { max-height: 80px; max-width: 220px; object-fit: contain; }

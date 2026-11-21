@@ -1,3 +1,5 @@
+import { VitalsFields, draftToVitals, emptyVitals, type VitalsDraft } from '../op-consult/VitalsFields';
+import '../op-consult/OpConsult.css';
 import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
@@ -59,6 +61,7 @@ export function CheckinPage() {
   const [isMlc, setIsMlc] = useState(false);
   const [hadFood, setHadFood] = useState(false);
   const [makeNewCheckin, setMakeNewCheckin] = useState(true);
+  const [vitals, setVitals] = useState<VitalsDraft>(emptyVitals());
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -259,8 +262,11 @@ export function CheckinPage() {
     if (!natureOfVisit.trim()) nextErrors.natureOfVisit = 'Nature of visit is required';
     if (!purposeOfVisit.trim()) nextErrors.purposeOfVisit = 'Purpose of visit is required';
     if (!makeNewCheckin) nextErrors.makeNewCheckin = 'Enable Make a New Checkin';
+    const parsedVitals = draftToVitals(vitals);
+    if ('error' in parsedVitals) nextErrors.vitals = parsedVitals.error;
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
+    const vitalsPayload = 'value' in parsedVitals && Object.values(parsedVitals.value).some((v) => v !== null && v !== undefined) ? parsedVitals.value : undefined;
 
     setSaving(true);
     try {
@@ -274,7 +280,9 @@ export function CheckinPage() {
         isMlc,
         hadFood,
         makeNewCheckin: true,
+        vitals: vitalsPayload,
       });
+      setVitals(emptyVitals());
       setSuccess(
         `Checked in ${result.patientName} · OP ${result.opNumber || result.visitNumber} · Token ${result.tokenNumber ?? '—'}`,
       );
@@ -447,6 +455,12 @@ export function CheckinPage() {
               />
               Had Food
             </label>
+          </div>
+
+          <div className="checkin-vitals">
+            <h3>Complaint &amp; vitals <small>(shown to the doctor)</small></h3>
+            <VitalsFields value={vitals} onChange={setVitals} disabled={saving} />
+            {fieldErrors.vitals ? <p className="appointment-patient-search__error">{fieldErrors.vitals}</p> : null}
           </div>
 
           <div className="checkin-status">

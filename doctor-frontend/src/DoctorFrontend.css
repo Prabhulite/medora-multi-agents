@@ -36,3 +36,6 @@
   .doctor-frontend__header-actions .patient-search-field { display: none; }
   .doctor-frontend main { padding: 12px; }
 }
+
+.doctor-frontend__hospital { margin-left: 12px; padding-left: 12px; border-left: 1px solid #dee2e6; color: #6c757d; font-size: 13px; font-weight: 600; white-space: nowrap; }
+@media (max-width: 760px) { .doctor-frontend__hospital { display: none; } }

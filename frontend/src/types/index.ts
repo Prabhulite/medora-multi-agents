@@ -854,4 +854,5 @@ export interface CreateOpCheckinPayload {
   hadFood?: boolean;
   makeNewCheckin?: boolean;
   familyId?: string | null;
+  vitals?: import('../features/op-consult/opConsult.api').VitalsInput;
 }

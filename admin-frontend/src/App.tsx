@@ -28,6 +28,8 @@ const ChatPage = lazy(() => import('../../frontend/src/features/chat/ChatPage').
 const PrescriptionsPage = lazy(() => import('../../frontend/src/features/clinical/PrescriptionsPage').then((module) => ({ default: module.PrescriptionsPage })));
 const CheckinPage = lazy(() => import('../../frontend/src/features/checkin/CheckinPage').then((module) => ({ default: module.CheckinPage })));
 const CheckinListPage = lazy(() => import('../../frontend/src/features/checkin/CheckinListPage').then((module) => ({ default: module.CheckinListPage })));
+const DoctorQueuePage = lazy(() => import('../../frontend/src/features/op-consult/DoctorQueuePage').then((module) => ({ default: module.DoctorQueuePage })));
+const ConsultPage = lazy(() => import('../../frontend/src/features/op-consult/ConsultPage').then((module) => ({ default: module.ConsultPage })));
 const QuickOpBillPage = lazy(() => import('../../frontend/src/features/checkin/QuickOpBillPage').then((module) => ({ default: module.QuickOpBillPage })));
 const PatientDashboardPage = lazy(() => import('../../frontend/src/features/patients/PatientDashboardPage').then((module) => ({ default: module.PatientDashboardPage })));
 const PatientFormPage = lazy(() => import('../../frontend/src/features/patients/PatientFormPage').then((module) => ({ default: module.PatientFormPage })));
@@ -218,6 +220,12 @@ export default function App() {
               </Route>
               <Route element={<ProtectedRoute permission="visits.checkin" />}>
                 <Route path="checkin/new" element={<CheckinPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permissions={['visits.consult', 'visits.view']} />}>
+                <Route path="op-queue" element={<DoctorQueuePage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="visits.consult" />}>
+                <Route path="consult/:visitId" element={<ConsultPage />} />
               </Route>
               <Route element={<ProtectedRoute permission="billing.create" />}>
                 <Route path="checkin/:visitId/bill" element={<QuickOpBillPage />} />

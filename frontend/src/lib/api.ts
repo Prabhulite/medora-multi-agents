@@ -1,5 +1,6 @@
 import axios from 'axios';
 import type { ApiResponse } from '../types';
+import { humanizeKey } from './labels';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -29,7 +30,16 @@ api.interceptors.response.use(
 
 export function getErrorMessage(error: unknown, fallback = 'Something went wrong'): string {
   if (axios.isAxiosError(error)) {
-    const data = error.response?.data as ApiResponse<unknown> | undefined;
+    const data = error.response?.data as (ApiResponse<unknown> & { details?: { formErrors?: string[]; fieldErrors?: Record<string, string[] | undefined> } }) | undefined;
+    const details = data?.details;
+    if (data?.message === 'Validation failed' && details && (details.formErrors?.length || details.fieldErrors)) {
+      // Say which field is wrong instead of a bare "Validation failed".
+      const problems = [
+        ...(details.formErrors ?? []),
+        ...Object.entries(details.fieldErrors ?? {}).flatMap(([field, messages]) => (messages ?? []).slice(0, 1).map((m) => `${humanizeKey(field)}: ${m}`)),
+      ];
+      if (problems.length) return `Please check: ${problems.slice(0, 3).join('; ')}`;
+    }
     return data?.message || error.message || fallback;
   }
 

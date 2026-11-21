@@ -22,7 +22,7 @@ export function DoctorWorkspacePage({ doctorPortal = false }: { doctorPortal?: b
   if (!workspace) return <PageLoader label="Loading your practice…" />;
   const patientBase = doctorPortal ? '/doctor/patients' : '/patients';
   const openChart = (id: number, visitId?: number) => navigate(visitId ? `${patientBase}/${id}?visitId=${visitId}` : `${patientBase}/${id}`);
-  const openPrescription = (id: number, visitId?: number) => navigate(`${patientBase}/${id}?tab=Rx${visitId ? `&visitId=${visitId}` : ''}`);
+  const openPrescription = (id: number, visitId?: number) => navigate(visitId ? `${doctorPortal ? '/doctor' : ''}/consult/${visitId}` : `${patientBase}/${id}?tab=Rx`);
   return <div className="doctor-workspace">
     <PageHeader title="My Practice" subtitle={`${workspace.doctor.name}${workspace.doctor.specialization ? ` · ${workspace.doctor.specialization}` : ''}`} />
     {!canOpenChart ? <Alert tone="warning">Your account can see this schedule, but needs patient-record access before charts can be opened.</Alert> : null}

@@ -1,3 +1,4 @@
+import { resetHospitalCache } from '../../lib/hospital';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -197,6 +198,7 @@ export function HospitalProfilePage() {
         financialYear: financialYear.trim() || null,
         documents,
       });
+      resetHospitalCache();
       setSuccess('Hospital profile saved successfully');
     } catch (err) {
       setFormError(getErrorMessage(err, 'Unable to save hospital profile'));

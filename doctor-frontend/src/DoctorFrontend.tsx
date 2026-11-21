@@ -8,6 +8,7 @@ import { ChatSidebar } from '../../frontend/src/features/chat/ChatSidebar';
 import { notificationsApi } from '../../frontend/src/features/notifications/notifications.api';
 import { adminPortalUrl } from '../../frontend/src/lib/portal-urls';
 import { hasPermission } from '../../frontend/src/lib/permissions';
+import { useHospitalName } from '../../frontend/src/lib/hospital';
 import './DoctorFrontend.css';
 
 const titles: Record<string, string> = { '/doctor': 'My patients', '/doctor/prescriptions': 'Prescriptions', '/doctor/notifications': 'Notifications', '/doctor/security': 'Account security', '/doctor/medical-certificates': 'Medical certificates', '/doctor/optician': 'Optician', '/doctor/channelling': 'Channelling', '/doctor/queue-tokens': 'Queue tokens' };
@@ -29,6 +30,7 @@ export function DoctorFrontend() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const hospitalName = useHospitalName();
   useEffect(() => { setMobileNavOpen(false); setProfileOpen(false); }, [location.pathname]);
   useEffect(() => {
     if (!user) return;
@@ -41,7 +43,7 @@ export function DoctorFrontend() {
   }, [user?.id]);
   if (loading) return <PageLoader label="Loading doctor workspace" />;
   if (!user?.roleCodes.includes('physician') || !user.permissions.includes('doctors.workspace.view')) return <div className="doctor-access-denied"><h1>Doctor sign-in required</h1><p>You are signed in as {user?.fullName || 'another account'}. Sign in with a linked physician account to open the doctor workspace.</p><button type="button" onClick={() => { logout(); navigate('/login', { replace: true }); }}>Switch to doctor account</button><p><a href={adminPortalUrl}>Open admin portal</a></p></div>;
-  const title = location.pathname.startsWith('/doctor/patients/') ? 'Patient chart' : titles[location.pathname] || 'Doctor workspace';
+  const title = location.pathname.startsWith('/doctor/patients/') ? 'Patient chart' : location.pathname.startsWith('/doctor/consult/') ? 'Consultation' : location.pathname === '/doctor/op-queue' ? 'My patients' : titles[location.pathname] || 'Doctor workspace';
   const initials = user.fullName.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
   return <div className="doctor-frontend">
     {mobileNavOpen && <button className="doctor-frontend__scrim" type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
@@ -50,7 +52,7 @@ export function DoctorFrontend() {
       <div className="doctor-frontend__nav-scroll"><p>MAIN</p><NavLink end to="/doctor"><Icon name="patients" />My patients</NavLink><p>CLINICAL</p><NavLink to="/doctor/prescriptions"><Icon name="rx" />Prescriptions</NavLink>{hasPermission(user, 'certificates.view') && <NavLink to="/doctor/medical-certificates"><Icon name="rx" />Medical certificates</NavLink>}{hasPermission(user, 'optician.view') && <NavLink to="/doctor/optician"><Icon name="rx" />Optician</NavLink>}{hasPermission(user, 'channelling.view') && <NavLink to="/doctor/channelling"><Icon name="patients" />Channelling</NavLink>}{hasPermission(user, 'queue.view') && <NavLink to="/doctor/queue-tokens"><Icon name="patients" />Queue tokens</NavLink>}<button type="button" onClick={() => { setChatOpen(true); setMobileNavOpen(false); }}><Icon name="chat" />Chat</button><p>ACCOUNT</p><NavLink to="/doctor/security"><Icon name="security" />Account security</NavLink></div>
     </aside>
     <div className="doctor-frontend__body"><header className="doctor-frontend__header">
-      <div className="doctor-frontend__heading"><button className="doctor-frontend__menu-toggle" type="button" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Icon name="menu" /></button><h1>{title}</h1></div>
+      <div className="doctor-frontend__heading"><button className="doctor-frontend__menu-toggle" type="button" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Icon name="menu" /></button><h1>{title}</h1><span className="doctor-frontend__hospital">{hospitalName}</span></div>
       <div className="doctor-frontend__header-actions"><PatientSearchField label="" onSelect={(patient) => navigate(`/doctor/patients/${patient.id}`)} />
         <button className="doctor-frontend__icon-btn" type="button" onClick={() => setChatOpen(true)} aria-label="Open staff chat" title="Staff chat"><Icon name="chat" /></button>
         <NavLink className="doctor-frontend__icon-btn" to="/doctor/notifications" aria-label={unread ? `${unread} unread notifications` : 'Notifications'} title="Notifications"><Icon name="bell" />{unread > 0 && <span className="doctor-frontend__badge">{unread > 99 ? '99+' : unread}</span>}</NavLink>

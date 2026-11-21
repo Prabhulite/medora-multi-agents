@@ -1,3 +1,4 @@
+import { useHospitalName } from '../../lib/hospital';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import medoraHorizontalLogo from '../../assets/medora/medora-horizontal.png';
@@ -104,7 +105,8 @@ export function AppShell() {
     navMenus.find((item) => isRouteActive(location.pathname, item.route))?.label ?? 'Medora';
   const [openGroups, setOpenGroups] = useState<Record<number, boolean>>({});
   const [menuSearch, setMenuSearch] = useState('');
-  useEffect(() => { document.title = `${pageTitle} - Medora HIMS`; }, [pageTitle]);
+  const hospitalName = useHospitalName();
+  useEffect(() => { document.title = `${pageTitle} - ${hospitalName}`; }, [pageTitle, hospitalName]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   useEffect(() => {
@@ -350,6 +352,7 @@ export function AppShell() {
               </svg>
             </button>
             <strong className="app-shell__page-title">{pageTitle}</strong>
+            <span className="app-shell__hospital-name" title="Hospital">{hospitalName}</span>
           </div>
           <div className="app-shell__header-right">
             {canSearchPatients ? (

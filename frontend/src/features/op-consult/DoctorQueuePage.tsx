@@ -1,0 +1,112 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { PrintDocument } from '../../components/print/PrintDocument';
+import { Alert } from '../../components/ui/Alert';
+import { Button } from '../../components/ui/Button';
+import { PageLoader } from '../../components/ui/Loader';
+import { getErrorMessage } from '../../lib/api';
+import { doctorsApi, type ConsultantOption } from '../doctors/doctors.api';
+import { opConsultApi, type DoctorQueue, type QueueState, type RxDetail } from './opConsult.api';
+import { PrescriptionSheet } from './PrescriptionSheet';
+import { vitalsSummary } from './VitalsFields';
+import './OpConsult.css';
+
+const STATE_LABEL: Record<QueueState, string> = { waiting: 'Waiting', with_doctor: 'With doctor', seen: 'Seen', checked_out: 'Checked out', cancelled: 'Cancelled' };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+/** The doctor's OP list for the day: who is waiting, with reception's complaint and vitals, one tap to consult. */
+export function DoctorQueuePage({ basePath = '' }: { basePath?: string }) {
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const doctorId = params.get('doctorId') ? Number(params.get('doctorId')) : undefined;
+  const [date, setDate] = useState(today());
+  const [queue, setQueue] = useState<DoctorQueue | null>(null);
+  const [needsDoctor, setNeedsDoctor] = useState(false);
+  const [doctors, setDoctors] = useState<ConsultantOption[]>([]);
+  const [filter, setFilter] = useState<'open' | 'all'>('open');
+  const [error, setError] = useState('');
+  const [printing, setPrinting] = useState<RxDetail | null>(null);
+
+  const load = useCallback(async (quiet = false) => {
+    try {
+      const data = await opConsultApi.doctorQueue({ date, doctorId });
+      setQueue(data); setNeedsDoctor(false); setError('');
+    } catch (err) {
+      const status = (err as { response?: { status?: number } }).response?.status;
+      if (status === 404 && !doctorId) { setNeedsDoctor(true); setQueue(null); }
+      else if (!quiet) setError(getErrorMessage(err, 'Unable to load the patient queue'));
+    }
+  }, [date, doctorId]);
+
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+  useEffect(() => { if (needsDoctor || doctorId) void doctorsApi.consultants().then((rows) => setDoctors(rows.filter((d) => d.isActive))).catch(() => undefined); }, [needsDoctor, doctorId]);
+  useEffect(() => {
+    if (!printing) return;
+    const timer = window.setTimeout(() => { window.print(); void opConsultApi.markPrinted(printing.id).catch(() => undefined); }, 150);
+    return () => window.clearTimeout(timer);
+  }, [printing]);
+
+  const suffix = doctorId ? `?doctorId=${doctorId}` : '';
+  const open = (visitId: number) => navigate(`${basePath}/consult/${visitId}${suffix}`);
+  const pickDoctor = (id: string) => { const next = new URLSearchParams(params); if (id) next.set('doctorId', id); else next.delete('doctorId'); setParams(next); };
+  const doctorPicker = <label className="op-queue__doctor">Doctor <select value={doctorId ?? ''} onChange={(e) => pickDoctor(e.target.value)}><option value="">Select doctor</option>{doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>;
+
+  if (needsDoctor) return <div className="op-queue"><div className="op-panel"><h2>Patient queue</h2><p className="op-muted">Your account is not linked to a doctor. Choose a doctor to see their OP queue.</p>{doctorPicker}</div></div>;
+  if (!queue && !error) return <PageLoader label="Loading patient queue…" />;
+
+  const rows = (queue?.rows ?? []).filter((row) => filter === 'all' || row.queueState === 'waiting' || row.queueState === 'with_doctor');
+  const nextWaiting = queue?.rows.find((row) => row.queueState === 'waiting');
+  const isToday = date === today();
+
+  return <div className="op-queue">
+    <div className="op-queue__head">
+      <div>
+        <h2>{queue ? `${queue.doctor.name}${queue.doctor.qualification ? `, ${queue.doctor.qualification}` : ''}` : 'Patient queue'}</h2>
+        <p className="op-muted">{isToday ? 'Today' : date} · refreshes automatically</p>
+      </div>
+      <div className="op-queue__stats">
+        <span><strong>{queue?.summary.waiting ?? 0}</strong> waiting</span>
+        <span><strong>{queue?.summary.withDoctor ?? 0}</strong> with doctor</span>
+        <span><strong>{queue?.summary.seen ?? 0}</strong> seen</span>
+        <span><strong>{queue?.summary.total ?? 0}</strong> total</span>
+      </div>
+      <div className="op-queue__tools">
+        {doctorId ? doctorPicker : null}
+        <input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value || today())} aria-label="Queue date" />
+        <div className="op-toggle" role="group" aria-label="Show">
+          <button type="button" className={filter === 'open' ? 'is-on' : ''} onClick={() => setFilter('open')}>To see</button>
+          <button type="button" className={filter === 'all' ? 'is-on' : ''} onClick={() => setFilter('all')}>All</button>
+        </div>
+        {nextWaiting && isToday ? <Button size="lg" onClick={() => open(nextWaiting.id)}>Call next · Token {nextWaiting.tokenNumber}</Button> : null}
+      </div>
+    </div>
+    {error ? <Alert tone="error">{error}</Alert> : null}
+
+    {rows.length === 0 ? <div className="op-panel op-empty">{filter === 'open' ? 'No patients waiting. New check-ins from reception appear here automatically.' : 'No OP patients for this day.'}</div> : null}
+    <ul className="op-queue__list">
+      {rows.map((row) => <li key={row.id} className={`op-queue__row op-queue__row--${row.queueState}`}>
+        <span className="op-token">{row.tokenNumber ?? '—'}</span>
+        <div className="op-queue__patient">
+          <strong>{row.patientName}</strong>
+          <span>UHID {row.patientMrdNumber} · {[row.patientAgeYears === null ? null : `${row.patientAgeYears} yrs`, row.patientGender].filter(Boolean).join(' · ')}</span>
+          {row.vitals.chiefComplaint ? <span className="op-queue__complaint">{row.vitals.chiefComplaint}</span> : <span className="op-muted">{row.purposeOfVisit || ''}</span>}
+          {vitalsSummary(row.vitals) ? <span className="op-queue__vitals">{vitalsSummary(row.vitals)}</span> : <span className="op-muted">Vitals not recorded</span>}
+        </div>
+        <span className={`op-state op-state--${row.queueState}`}>{STATE_LABEL[row.queueState]}</span>
+        <div className="op-queue__actions">
+          {row.queueState === 'waiting' || row.queueState === 'with_doctor'
+            ? <Button size="lg" onClick={() => open(row.id)}>{row.queueState === 'waiting' ? 'Start' : 'Continue'}</Button>
+            : <Button size="lg" variant="secondary" onClick={() => open(row.id)}>View</Button>}
+          {row.prescriptions?.length ? <Button size="lg" variant="ghost" onClick={() => void opConsultApi.rx(row.prescriptions![row.prescriptions!.length - 1].id).then(setPrinting).catch((err) => setError(getErrorMessage(err, 'Unable to load prescription')))}>Print Rx</Button> : null}
+        </div>
+      </li>)}
+    </ul>
+    {printing ? <PrintDocument><PrescriptionSheet rx={printing} /></PrintDocument> : null}
+  </div>;
+}
+
+export default DoctorQueuePage;

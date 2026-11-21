@@ -1,0 +1,38 @@
+/* Shared printout styles. A PrintDocument is hidden on screen and is the only thing printed while mounted. */
+.print-root { display: none; }
+
+@media print {
+  @page { size: A4; margin: 10mm 12mm; }
+  body.has-print-document > *:not(.print-root) { display: none !important; }
+  body.has-print-document { background: #fff !important; }
+  body.has-print-document .print-root { display: block; }
+}
+
+.print-sheet { color: #000; background: #fff; font: 11.5pt/1.35 Arial, Helvetica, sans-serif; }
+.print-sheet h2 { margin: 10px 0 4px; font-size: 11pt; text-transform: uppercase; letter-spacing: .03em; border-bottom: 1px solid #000; padding-bottom: 2px; }
+.print-sheet p { margin: 2px 0; }
+.print-sheet table { width: 100%; border-collapse: collapse; }
+.print-sheet th, .print-sheet td { border: 1px solid #555; padding: 4px 6px; text-align: left; vertical-align: top; }
+.print-sheet th { background: #eee; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.print-sheet .num { text-align: right; white-space: nowrap; }
+.print-sheet small { color: #333; }
+
+.print-letterhead { display: flex; gap: 12px; align-items: center; padding-bottom: 6px; border-bottom: 2px solid #000; margin-bottom: 8px; }
+.print-letterhead__text { flex: 1; min-width: 0; }
+.print-letterhead img { flex: none; max-height: 60px; max-width: 120px; object-fit: contain; }
+.print-letterhead__text h1 { margin: 0; font-size: 18pt; letter-spacing: .02em; }
+.print-letterhead__text p { margin: 0; font-size: 9.5pt; }
+.print-letterhead__title { flex: none; font-weight: 700; font-size: 11pt; text-transform: uppercase; border: 1.5px solid #000; padding: 4px 10px; white-space: nowrap; }
+
+.print-info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 14px; border: 1px solid #555; padding: 6px 8px; font-size: 10.5pt; }
+.print-info span { color: #333; }
+.print-info strong { font-weight: 700; }
+.print-signature { margin-top: 36px; display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; font-size: 10pt; }
+.print-signature div:last-child { text-align: right; border-top: 1px solid #000; padding-top: 4px; min-width: 220px; }
+.print-footer { margin-top: 14px; border-top: 1px solid #888; padding-top: 4px; font-size: 8.5pt; color: #333; display: flex; justify-content: space-between; }
+
+.ip-bill__group td { background: #f4f4f4; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.ip-bill__subtotal td { border-top: 1.5px solid #000; }
+.ip-bill__totals { width: 55% !important; margin: 10px 0 0 auto; }
+.ip-bill__totals td { border: 1px solid #555; }
+.ip-bill__due td { font-size: 12.5pt; background: #eee; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
