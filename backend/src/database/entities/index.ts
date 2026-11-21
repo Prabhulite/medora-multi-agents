@@ -60,6 +60,7 @@ export { PatientEmergencyContact } from './PatientEmergencyContact.js';
 export { PatientIdentification } from './PatientIdentification.js';
 export { PatientMedicalHistory } from './PatientMedicalHistory.js';
 export { PatientVisit } from './PatientVisit.js';
+export { OpPrescription } from './OpPrescription.js';
 export { Permission } from './Permission.js';
 export { RegistrationSource } from './RegistrationSource.js';
 export { RegistrationSourceEvent } from './RegistrationSourceEvent.js';

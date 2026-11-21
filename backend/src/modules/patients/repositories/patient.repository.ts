@@ -13,7 +13,7 @@ import {
   type PatientCategory,
   type PatientGender,
 } from '../../../database/entities/index.js';
-import { nextMonthlyNumber, nextSequenceNumber } from '../services/number-sequence.service.js';
+import { nextMonthlyNumber, nextSequenceNumber, nextUhid } from '../services/number-sequence.service.js';
 import { ConflictError } from '../../../shared/errors/AppError.js';
 
 export interface PatientListView {
@@ -477,7 +477,7 @@ export const patientRepository = {
     } | null;
   }): Promise<PatientDetailView> {
     return AppDataSource.transaction(async (manager) => {
-      const mrdNumber = await nextSequenceNumber(manager, 'MRD', 'MRD', 4);
+      const mrdNumber = await nextUhid(manager);
       const now = new Date();
       const ageYears =
         input.dateOfBirth && !input.ageIsApproximate

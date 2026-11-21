@@ -231,7 +231,7 @@ export function PatientDashboardPage() {
       ) : activeTab === 'Profile' ? (
         <section className="pd-card pd-card--wide"><div className="pd-card__head"><h3>Patient profile</h3></div><div className="pd-card__body">
           <DetailRow label="Name" value={displayName} />
-          <DetailRow label="MRD number" value={patient.mrdNumber} />
+          <DetailRow label="UHID" value={patient.mrdNumber} />
           <DetailRow label="Date of birth" value={fmtDate(patient.dateOfBirth)} />
           <DetailRow label="Gender" value={titleCase(patient.gender)} />
           <DetailRow label="Blood group" value={patient.bloodGroup || '—'} />
@@ -395,7 +395,7 @@ export function PatientDashboardPage() {
                 <h3>Registration & Referral</h3>
               </div>
               <div className="pd-card__body">
-                <DetailRow label="MRD Number" value={patient.mrdNumber} />
+                <DetailRow label="UHID" value={patient.mrdNumber} />
                 <DetailRow
                   label="Registration"
                   value={fmtDateTime(patient.registrationAt || patient.createdAt)}

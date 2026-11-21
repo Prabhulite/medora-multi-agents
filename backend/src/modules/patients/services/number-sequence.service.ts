@@ -32,6 +32,27 @@ export async function nextSequenceNumber(
   return `${sequence.prefix}-${sequence.yearCode}-${padded}`;
 }
 
+/**
+ * Patient UHID: two-digit year, two-digit month, then a running number that restarts each month,
+ * e.g. 26110001 is the first patient registered in November 2026. All digits, so it is easy to read
+ * out and key in. Past 9999 registrations in a month the running number simply grows to 5 digits.
+ */
+export async function nextUhid(manager: EntityManager, date = new Date()): Promise<string> {
+  const monthCode = `${String(date.getFullYear()).slice(-2)}${String(date.getMonth() + 1).padStart(2, '0')}`;
+  await manager.query(
+    'INSERT INTO `number_sequences` (`sequence_key`, `prefix`, `year_code`, `last_number`, `pad_length`) VALUES (?, ?, ?, 1, 4) ON DUPLICATE KEY UPDATE `last_number` = `last_number` + 1',
+    ['UHID', '', monthCode],
+  );
+  const sequence = await manager.getRepository(NumberSequence)
+    .createQueryBuilder('seq')
+    .setLock('pessimistic_write')
+    .where('seq.sequence_key = :sequenceKey', { sequenceKey: 'UHID' })
+    .andWhere('seq.year_code = :monthCode', { monthCode })
+    .getOne();
+  if (!sequence) throw new Error('Unable to allocate a patient UHID');
+  return `${monthCode}${String(sequence.lastNumber).padStart(4, '0')}`;
+}
+
 export async function nextMonthlyNumber(
   manager: EntityManager,
   sequenceKey: 'OP' | 'IP',

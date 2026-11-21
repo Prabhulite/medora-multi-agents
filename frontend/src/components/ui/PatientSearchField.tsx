@@ -17,7 +17,7 @@ interface PatientSearchFieldProps {
 export function PatientSearchField({
   required = true,
   label = 'ID',
-  placeholder = 'Search MRD, name, mobile',
+  placeholder = 'Search UHID, name, mobile',
   value,
   onQueryChange,
   onSelect,

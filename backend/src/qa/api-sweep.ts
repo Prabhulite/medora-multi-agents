@@ -50,7 +50,7 @@ const login = async (u: string, p: string) => { const r = await fetch(base + '/a
 const adminToken = await login(process.env.QA_USER || 'superadmin', process.env.QA_PASS || 'QaSuper!Pass123');
 const nopermToken = await login(username, 'QaNoPerm!Pass123');
 
-const PUBLIC = /^\/health|^\/api\/auth\/(login|logout|refresh)|^\/api\/fhir\/metadata/;
+const PUBLIC = /^\/health|^\/api\/auth\/(login|logout|refresh)|^\/api\/fhir\/metadata|^\/api\/public\//;
 const DANGEROUS = /change-password|logout|\/auth\/sessions|revoke-all/;
 interface Finding { method: string; path: string; probe: string; status: number; severity: 'bug' | 'warning'; detail: string }
 const findings: Finding[] = [];

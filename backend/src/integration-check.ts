@@ -52,7 +52,10 @@ try {
   await dataSource.query("INSERT INTO wards (code,name,ward_type,floor,is_active) VALUES ('IT-WARD','Integration Ward','general',0,1)");
   await dataSource.query("INSERT INTO beds (ward_id,number,status,is_active) VALUES (1,'IT-BED-1','available',1),(1,'IT-BED-2','available',1)");
   await dataSource.query("INSERT INTO laboratory_tests (test_code,test_name,category,priority,turnaround_hours,price,is_active) VALUES ('IT-LAB','Integration Test','general','routine',1,0,1)");
-  await dataSource.query("INSERT INTO medications (medicine_code,generic_name,brand_name,form,is_active) VALUES ('IT-MED','Integration Medicine','Integration Medicine','tablet',1)");
+  // The essential medicine catalog migration fills the first ids; the checks below expect their synthetic medicine at id 1,
+  // so the (still unreferenced) catalog rows are moved up out of the way first. Test database only.
+  await dataSource.query("UPDATE medications SET id = id + 100000 WHERE medicine_code LIKE 'RX-%' ORDER BY id DESC");
+  await dataSource.query("INSERT INTO medications (id,medicine_code,generic_name,brand_name,form,is_active) VALUES (1,'IT-MED','Integration Medicine','Integration Medicine','tablet',1)");
 
   const { createApp } = await import('./app.js');
   server = createApp().listen(0, '127.0.0.1');

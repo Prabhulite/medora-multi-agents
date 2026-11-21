@@ -11,6 +11,7 @@ import check9 from './optician.check.js';
 import check10 from './medical-certificates.check.js';
 import check11 from './inpatient-billing.check.js';
 import featurePortCheck from './feature-port.check.js';
+import opWorkflowCheck from './op-workflow.check.js';
 import type { CheckContext, FeatureCheck } from './context.js';
 
 /** Feature checks for modules ported from the legacy JSF webapp. Registered in run order. */
@@ -28,6 +29,7 @@ const checks: Array<[string, FeatureCheck]> = [
   ['medical-certificates', check10],
   ['inpatient-billing', check11],
   ['feature-port-wiring', featurePortCheck],
+  ['op-workflow', opWorkflowCheck],
 ];
 
 export async function runFeatureChecks(ctx: CheckContext): Promise<string[]> {

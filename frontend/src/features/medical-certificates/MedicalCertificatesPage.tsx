@@ -284,7 +284,7 @@ export function MedicalCertificatesPage() {
 
     {tab === 'issued' && <section className="mcert-card">
       <form className="mcert-filters" onSubmit={(e) => { e.preventDefault(); void loadCertificates(); }}>
-        <label>Search<input value={filters.search} maxLength={100} placeholder="Number, patient, MRD, doctor" onChange={(e) => setFilters({ ...filters, search: e.target.value })} /></label>
+        <label>Search<input value={filters.search} maxLength={100} placeholder="Number, patient, UHID, doctor" onChange={(e) => setFilters({ ...filters, search: e.target.value })} /></label>
         <div className="mcert-filter-patient"><PatientSearchField required={false} label="Patient" value={filterPatient?.mrdNumber ?? ''} onSelect={setFilterPatient} onQueryChange={(q) => { if (!q.trim()) setFilterPatient(null); }} /></div>
         <label>Status<select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })}><option value="">All</option><option value="issued">Issued</option><option value="revoked">Revoked</option></select></label>
         <label>Type<select value={filters.certificateType} onChange={(e) => setFilters({ ...filters, certificateType: e.target.value })}><option value="">All</option>{CERTIFICATE_TYPES.map((t) => <option key={t} value={t}>{CERTIFICATE_TYPE_LABELS[t]}</option>)}</select></label>

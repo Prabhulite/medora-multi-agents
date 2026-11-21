@@ -207,7 +207,7 @@ export function ChannellingPage() {
 
       {tab === 'search' && <section className="chn-card">
         <form className="chn-filters" onSubmit={(e) => { e.preventDefault(); void run(runSearch, 'Unable to search bookings'); }}>
-          <label>Search<input placeholder="Ref, patient, MRD, agent" value={searchFilters.search} onChange={(e) => setSearchFilters({ ...searchFilters, search: e.target.value })} /></label>
+          <label>Search<input placeholder="Ref, patient, UHID, agent" value={searchFilters.search} onChange={(e) => setSearchFilters({ ...searchFilters, search: e.target.value })} /></label>
           <label>Status<select value={searchFilters.status} onChange={(e) => setSearchFilters({ ...searchFilters, status: e.target.value })}><option value="">Any</option>{['booked', 'arrived', 'consulted', 'absent', 'cancelled', 'refunded'].map((s) => <option key={s} value={s}>{label(s)}</option>)}</select></label>
           <label>Refund due<select value={searchFilters.refundDue} onChange={(e) => setSearchFilters({ ...searchFilters, refundDue: e.target.value })}><option value="">Any</option><option value="true">Yes</option></select></label>
           <label>From<input type="date" value={searchFilters.from} onChange={(e) => setSearchFilters({ ...searchFilters, from: e.target.value })} /></label>
@@ -222,7 +222,7 @@ export function ChannellingPage() {
 
     <div className="chn-print-area" aria-hidden={!printMode}>
       {printMode === 'slip' && slip && <SlipBody slip={slip} />}
-      {printMode === 'list' && board && <><h2>Session booking list — {board.sessionCode}</h2><p>{board.doctorName} · {board.sessionDate} {hhmm(board.startTime)} · Room {board.room ?? '—'} · {board.bookedCount}/{board.maxPatients}</p><table className="chn-table"><thead><tr><th>No.</th><th>Patient</th><th>MRD</th><th>Source</th><th>Fee</th><th>Payment</th><th>Status</th></tr></thead><tbody>{board.bookings.map((b) => <tr key={b.id}><td>{b.bookingNumber}</td><td>{b.patientName}</td><td>{b.patientMrd}</td><td>{label(b.source)}{b.agentName ? ` (${b.agentName})` : ''}</td><td>{inr.format(b.totalFee)}</td><td>{label(b.paymentStatus)}</td><td>{label(b.status)}</td></tr>)}</tbody></table></>}
+      {printMode === 'list' && board && <><h2>Session booking list — {board.sessionCode}</h2><p>{board.doctorName} · {board.sessionDate} {hhmm(board.startTime)} · Room {board.room ?? '—'} · {board.bookedCount}/{board.maxPatients}</p><table className="chn-table"><thead><tr><th>No.</th><th>Patient</th><th>UHID</th><th>Source</th><th>Fee</th><th>Payment</th><th>Status</th></tr></thead><tbody>{board.bookings.map((b) => <tr key={b.id}><td>{b.bookingNumber}</td><td>{b.patientName}</td><td>{b.patientMrd}</td><td>{label(b.source)}{b.agentName ? ` (${b.agentName})` : ''}</td><td>{inr.format(b.totalFee)}</td><td>{label(b.paymentStatus)}</td><td>{label(b.status)}</td></tr>)}</tbody></table></>}
       {printMode === 'summary' && summary && <><h2>Daily channelling summary — {summary.date}</h2><SummaryTable summary={summary} row={summaryRow} /></>}
     </div>
 

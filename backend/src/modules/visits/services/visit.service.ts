@@ -8,9 +8,9 @@ import {
   PatientVisit,
   PatientAuditLog,
 } from '../../../database/entities/index.js';
-import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/AppError.js';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../../shared/errors/AppError.js';
 import { nextMonthlyNumber, nextSequenceNumber } from '../../patients/services/number-sequence.service.js';
-import type { CreateOpCheckinInput, VisitListFilters } from '../validators/visit.validators.js';
+import type { CreateOpCheckinInput, DoctorQueueQuery, VisitListFilters, VitalsInput } from '../validators/visit.validators.js';
 
 function patientFullName(patient: Patient | null | undefined) {
   if (!patient) return '';
@@ -99,6 +99,9 @@ function toCheckinView(
     checkedOutAt: visit.checkedOutAt,
     consultationStartedAt: visit.consultationStartedAt,
     consultationStartedByName: visit.consultationStartedBy?.fullName ?? null,
+    consultationCompletedAt: visit.consultationCompletedAt ?? null,
+    queueState: queueState(visit),
+    vitals: vitalsView(visit),
     checkedOutByName: visit.checkedOutBy?.fullName ?? null,
     visitDuration: durationLabel(visit.visitAt, visit.checkedOutAt),
     visitState: inside ? 'inside' : 'done',
@@ -109,6 +112,39 @@ function toCheckinView(
     updatedAt: visit.updatedAt,
   };
 }
+
+const num = (value: string | number | null | undefined) => (value === null || value === undefined ? null : Number(value));
+
+/** Where the patient is in the OP flow: waiting for the doctor, with the doctor, seen, or gone. */
+function queueState(visit: PatientVisit): 'waiting' | 'with_doctor' | 'seen' | 'checked_out' | 'cancelled' {
+  if (visit.status === 'cancelled') return 'cancelled';
+  if (visit.checkedOutAt || visit.status === 'completed') return 'checked_out';
+  if (visit.consultationCompletedAt) return 'seen';
+  return visit.status === 'consulting' ? 'with_doctor' : 'waiting';
+}
+
+function vitalsView(visit: PatientVisit) {
+  return {
+    chiefComplaint: visit.chiefComplaint ?? null,
+    bpSystolic: visit.bpSystolic ?? null, bpDiastolic: visit.bpDiastolic ?? null, pulseRate: visit.pulseRate ?? null,
+    temperatureF: num(visit.temperatureF), spo2: visit.spo2 ?? null, respiratoryRate: visit.respiratoryRate ?? null,
+    weightKg: num(visit.weightKg), heightCm: num(visit.heightCm), bloodSugarMgDl: visit.bloodSugarMgDl ?? null,
+    recordedAt: visit.vitalsRecordedAt ?? null,
+  };
+}
+
+function applyVitals(visit: PatientVisit, vitals: VitalsInput, userId: number | null) {
+  const fields = ['bpSystolic', 'bpDiastolic', 'pulseRate', 'spo2', 'respiratoryRate', 'bloodSugarMgDl'] as const;
+  let measured = false;
+  for (const field of fields) if (vitals[field] !== undefined) { visit[field] = vitals[field] ?? null; measured = true; }
+  if (vitals.temperatureF !== undefined) { visit.temperatureF = vitals.temperatureF === null ? null : vitals.temperatureF.toFixed(1); measured = true; }
+  if (vitals.weightKg !== undefined) { visit.weightKg = vitals.weightKg === null ? null : vitals.weightKg.toFixed(2); measured = true; }
+  if (vitals.heightCm !== undefined) { visit.heightCm = vitals.heightCm === null ? null : vitals.heightCm.toFixed(1); measured = true; }
+  if (vitals.chiefComplaint !== undefined) visit.chiefComplaint = vitals.chiefComplaint?.trim() || null;
+  if (measured) { visit.vitalsRecordedAt = new Date(); visit.vitalsRecordedById = userId; }
+}
+
+const visitRelations = { patient: { contact: true }, doctor: true, department: true, createdBy: true, checkedOutBy: true, consultationStartedBy: true } as const;
 
 export const visitService = {
   async list(filters: VisitListFilters) {
@@ -340,6 +376,11 @@ export const visitService = {
         }),
       );
 
+      if (input.vitals) {
+        applyVitals(visit, input.vitals, userId);
+        await manager.save(visit);
+      }
+
       if (appointment) {
         const fromStatus = appointment.status;
         appointment.visitId = visit.id;
@@ -396,6 +437,97 @@ export const visitService = {
         checkedOutBy: true, consultationStartedBy: true,
       } });
       return toCheckinView(saved!);
+    });
+  },
+
+  async get(id: number) {
+    const visit = await AppDataSource.getRepository(PatientVisit).findOne({ where: { id }, relations: visitRelations });
+    if (!visit) throw new NotFoundError('Check-in visit not found');
+    return { ...toCheckinView(visit), patientAgeYears: visit.patient?.ageYears ?? null, patientGender: visit.patient?.gender ?? null };
+  },
+
+  async updateVitals(id: number, input: VitalsInput, userId: number | null) {
+    return AppDataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(PatientVisit);
+      const visit = await repo.createQueryBuilder('visit').setLock('pessimistic_write').where('visit.id = :id', { id }).getOne();
+      if (!visit) throw new NotFoundError('Check-in visit not found');
+      if (visit.visitType !== 'OP') throw new ConflictError('Vitals can be recorded only on OP visits');
+      if (visit.status === 'cancelled') throw new ConflictError('This visit was cancelled');
+      applyVitals(visit, input, userId);
+      await repo.save(visit);
+      return toCheckinView((await repo.findOne({ where: { id }, relations: visitRelations }))!);
+    });
+  },
+
+  /** One day's OP patients for a doctor (default: today, the signed-in doctor), in token order, with reception vitals. */
+  async doctorQueue(userId: number, query: DoctorQueueQuery, canViewOthers: boolean) {
+    const linked = await AppDataSource.getRepository(Doctor).findOne({ where: { accountUserId: userId, isActive: true } });
+    let doctorId = linked?.id ?? null;
+    if (query.doctorId && query.doctorId !== doctorId) {
+      if (!canViewOthers) throw new ForbiddenError('You can only see your own patient queue');
+      doctorId = query.doctorId;
+    }
+    if (!doctorId) throw new NotFoundError('No active doctor profile is linked to this account. Choose a doctor to view their queue.');
+    const doctor = linked?.id === doctorId ? linked : await AppDataSource.getRepository(Doctor).findOne({ where: { id: doctorId } });
+    if (!doctor) throw new NotFoundError('Doctor not found');
+    const date = query.date || todayIso();
+    const { dayStart, dayEnd } = dayBounds(date);
+    const visits = await AppDataSource.getRepository(PatientVisit).createQueryBuilder('visit')
+      .leftJoinAndSelect('visit.patient', 'patient')
+      .leftJoinAndSelect('patient.contact', 'contact')
+      .leftJoinAndSelect('visit.doctor', 'doctor')
+      .leftJoinAndSelect('visit.department', 'department')
+      .leftJoinAndSelect('visit.createdBy', 'createdBy')
+      .leftJoinAndSelect('visit.checkedOutBy', 'checkedOutBy')
+      .leftJoinAndSelect('visit.consultationStartedBy', 'consultationStartedBy')
+      .where('visit.doctorId = :doctorId', { doctorId })
+      .andWhere('visit.visitType = :type', { type: 'OP' })
+      .andWhere('visit.status <> :cancelled', { cancelled: 'cancelled' })
+      .andWhere('visit.visitAt >= :dayStart AND visit.visitAt < :dayEnd', { dayStart, dayEnd })
+      .orderBy('visit.tokenNumber', 'ASC').addOrderBy('visit.id', 'ASC')
+      .getMany();
+    const ids = visits.map((visit) => visit.id);
+    const rx: Array<{ visitId: number; id: number; rxNumber: string }> = ids.length
+      ? await AppDataSource.query("SELECT visit_id AS visitId, id, rx_number AS rxNumber FROM op_prescriptions WHERE status = 'active' AND visit_id IN (?) ORDER BY id", [ids])
+      : [];
+    const rxByVisit = new Map<number, Array<{ id: number; rxNumber: string }>>();
+    for (const row of rx) rxByVisit.set(Number(row.visitId), [...(rxByVisit.get(Number(row.visitId)) ?? []), { id: Number(row.id), rxNumber: row.rxNumber }]);
+    const rows = visits.map((visit) => ({
+      ...toCheckinView(visit),
+      patientAgeYears: visit.patient?.ageYears ?? null,
+      patientGender: visit.patient?.gender ?? null,
+      prescriptions: rxByVisit.get(visit.id) ?? [],
+    }));
+    const count = (state: string) => rows.filter((row) => row.queueState === state).length;
+    return {
+      date,
+      doctor: { id: doctor.id, name: doctor.name, qualification: doctor.qualification ?? null },
+      summary: { total: rows.length, waiting: count('waiting'), withDoctor: count('with_doctor'), seen: count('seen') + count('checked_out') },
+      rows,
+    };
+  },
+
+  /** Doctor has finished seeing the patient; the visit stays open for billing and check-out at reception. */
+  async completeConsultation(id: number, userId: number | null) {
+    return AppDataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(PatientVisit);
+      const visit = await repo.createQueryBuilder('visit').setLock('pessimistic_write').where('visit.id = :id', { id }).getOne();
+      if (!visit) throw new NotFoundError('Check-in visit not found');
+      if (visit.visitType !== 'OP') throw new ConflictError('Only OP visits have a consultation');
+      if (visit.status === 'cancelled' || visit.checkedOutAt || visit.status === 'completed') throw new ConflictError('Visit is already closed');
+      if (visit.consultationCompletedAt) throw new ConflictError('Consultation is already marked as done');
+      if (visit.status === 'in_progress') {
+        visit.status = 'consulting';
+        visit.consultationStartedAt = new Date();
+        visit.consultationStartedById = userId;
+      }
+      visit.consultationCompletedAt = new Date();
+      await repo.save(visit);
+      await manager.getRepository(PatientAuditLog).save(manager.create(PatientAuditLog, {
+        patientId: visit.patientId, action: 'consultation_completed', changedById: userId,
+        changeSummary: `OP consultation completed for visit ${visit.visitNumber}`, beforeData: null, afterData: null,
+      }));
+      return toCheckinView((await repo.findOne({ where: { id }, relations: visitRelations }))!);
     });
   },
 

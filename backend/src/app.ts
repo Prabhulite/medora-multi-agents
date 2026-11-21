@@ -13,7 +13,8 @@ import departmentRoutes from './modules/departments/routes/department.routes.js'
 import serviceCategoryRoutes from './modules/service-categories/routes/service-category.routes.js';
 import serviceRoutes from './modules/services/routes/service.routes.js';
 import doctorRoutes from './modules/doctors/routes/doctor.routes.js';
-import hospitalProfileRoutes from './modules/hospital-profile/routes/hospital-profile.routes.js';
+import hospitalProfileRoutes, { publicHospitalRouter } from './modules/hospital-profile/routes/hospital-profile.routes.js';
+import opPrescriptionRoutes from './modules/op-prescriptions/op-prescriptions.routes.js';
 import menuRoutes from './modules/menus/routes/menu.routes.js';
 import patientRoutes from './modules/patients/routes/patient.routes.js';
 import patientDocumentRoutes from './modules/patients/routes/patient-document.routes.js';
@@ -140,6 +141,8 @@ export function createApp() {
   app.use('/api/fixed-assets', fixedAssetsRoutes);
   app.use('/api/automation', automationRoutes);
   app.use('/api/hospital-profile', hospitalProfileRoutes);
+  app.use('/api/public/hospital', publicHospitalRouter);
+  app.use('/api/op-prescriptions', opPrescriptionRoutes);
   app.use('/api/roles', roleRoutes);
   app.use('/api/menus', menuRoutes);
 

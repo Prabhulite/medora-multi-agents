@@ -366,7 +366,7 @@ export function CheckinListPage() {
           rowKey={(row) => row.id}
           loading={loading}
           onRefresh={() => void load()}
-          searchPlaceholder="Search name, MRD, OP no, mobile..."
+          searchPlaceholder="Search name, UHID, OP no, mobile..."
           searchText={(row) =>
             [
               row.patientName,

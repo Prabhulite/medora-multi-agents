@@ -20,6 +20,7 @@ export class Prescription {
   @Column({ name: 'quantity_prescribed', type: 'int', unsigned: true, nullable: true }) quantityPrescribed!: number | null;
   @Column({ type: 'varchar', length: 40, default: 'oral' }) route!: string;
   @Column({ type: 'text', nullable: true }) instructions!: string | null;
+  @Column({ name: 'op_prescription_id', type: 'int', unsigned: true, nullable: true }) opPrescriptionId!: number | null;
   @Column({ type: 'varchar', length: 30, default: 'active' }) status!: 'active' | 'stopped' | 'completed';
   @Column({ name: 'created_by_id', type: 'int', unsigned: true, nullable: true }) createdById!: number | null;
   @ManyToOne(() => User, { onDelete: 'SET NULL', nullable: true }) @JoinColumn({ name: 'created_by_id' }) createdBy!: User | null;

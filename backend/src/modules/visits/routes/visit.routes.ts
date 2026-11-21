@@ -5,10 +5,13 @@ import { validate } from '../../../middleware/validate.js';
 import { asyncHandler } from '../../../shared/utils/asyncHandler.js';
 import { visitController } from '../controllers/visit.controller.js';
 import {
-  createOpCheckinSchema,
+  createOpCheckinWithVitalsSchema,
+  doctorQueueSchema,
   visitIdSchema,
   visitListSchema,
+  vitalsSchema,
 } from '../validators/visit.validators.js';
+import { authorizeAny } from '../../../middleware/authorize.js';
 import { z } from 'zod';
 
 const router = Router();
@@ -31,8 +34,37 @@ router.get(
 router.post(
   '/checkin',
   authorize('visits.checkin'),
-  validate(createOpCheckinSchema),
+  validate(createOpCheckinWithVitalsSchema),
   asyncHandler(visitController.checkin),
+);
+
+router.get(
+  '/doctor-queue',
+  authorizeAny('visits.consult', 'visits.view'),
+  validate(doctorQueueSchema, 'query'),
+  asyncHandler(visitController.doctorQueue),
+);
+
+router.get(
+  '/:id',
+  authorizeAny('visits.view', 'visits.consult', 'visits.checkin'),
+  validate(visitIdSchema, 'params'),
+  asyncHandler(visitController.get),
+);
+
+router.patch(
+  '/:id/vitals',
+  authorizeAny('visits.checkin', 'visits.consult'),
+  validate(visitIdSchema, 'params'),
+  validate(vitalsSchema),
+  asyncHandler(visitController.updateVitals),
+);
+
+router.post(
+  '/:id/complete-consultation',
+  authorize('visits.consult'),
+  validate(visitIdSchema, 'params'),
+  asyncHandler(visitController.completeConsultation),
 );
 
 router.post(

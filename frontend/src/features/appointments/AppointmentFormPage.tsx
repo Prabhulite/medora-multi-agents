@@ -404,7 +404,7 @@ export function AppointmentFormPage({ modal = false, onClose, onSaved, initialPa
       <section className="patient-form-card">
         <div className="patient-form-card__head">
           <h2>1. Select Patient</h2>
-          <p>Search by MRD number, name, or mobile. Details auto-fill after selection.</p>
+          <p>Search by UHID, name, or mobile. Details auto-fill after selection.</p>
         </div>
         <div className="appointment-form-grid">
           {!isReschedule ? (
@@ -424,8 +424,8 @@ export function AppointmentFormPage({ modal = false, onClose, onSaved, initialPa
                   <input
                     type="text"
                     value={mrdQuery}
-                    placeholder="Search by MRD, patient name, or phone number"
-                    aria-label="Search by MRD, patient name, or phone number"
+                    placeholder="Search by UHID, patient name, or phone number"
+                    aria-label="Search by UHID, patient name, or phone number"
                     aria-autocomplete="list"
                     aria-expanded={searchOpen}
                     aria-activedescendant={
@@ -496,7 +496,7 @@ export function AppointmentFormPage({ modal = false, onClose, onSaved, initialPa
                 <strong>{patient.fullName}</strong>
                 <div className="appointment-patient-card__meta">
                   <div>
-                    <span>MRD</span>
+                    <span>UHID</span>
                     <strong>{patient.mrdNumber}</strong>
                   </div>
                   <div>

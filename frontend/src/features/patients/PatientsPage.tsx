@@ -155,7 +155,7 @@ export function PatientsPage() {
       setMrdMatches(await patientsApi.search({ mrdNumber: value }));
     } catch (err) {
       setMrdMatches(null);
-      setError(getErrorMessage(err, 'Unable to search MRD numbers'));
+      setError(getErrorMessage(err, 'Unable to search patients'));
     } finally {
       setMrdLookupLoading(false);
     }
@@ -361,7 +361,7 @@ export function PatientsPage() {
         rowKey={(row) => row.id}
         loading={loading}
         onRefresh={() => void load()}
-        searchPlaceholder="Search MRD, name, mobile, visit..."
+        searchPlaceholder="Search UHID, name, mobile, visit..."
         searchText={(row) =>
           `${row.fullName} ${row.mrdNumber} ${displayPatientId(row.mrdNumber)} ${row.mobileNumber || ''} ${row.latestVisitNumber || ''} ${row.latestOpNumber || ''} ${row.bloodGroup || ''} ${row.createdByName || ''} ${row.gender} ${row.dateOfBirth || ''} ${row.addressLine || ''} ${row.city || ''} ${row.district || ''} ${row.state || ''}`
         }
@@ -373,11 +373,11 @@ export function PatientsPage() {
       </>}>
         {mergeSource ? <div className="patient-merge">
           <p><strong>Source record:</strong> {mergeSource.fullName} ({mergeSource.mrdNumber})</p>
-          <p>The source MRD becomes inactive. Visits, clinical, pharmacy, billing, and operational records move to the surviving chart. Contact and identification details remain on the source record for review.</p>
+          <p>The source UHID becomes inactive. Visits, clinical, pharmacy, billing, and operational records move to the surviving chart. Contact and identification details remain on the source record for review.</p>
           <form onSubmit={(event) => void searchMergeTarget(event)}>
             <label htmlFor="patient-merge-search">Find the patient record to keep</label>
             <div className="patient-mrd-lookup__controls">
-              <input id="patient-merge-search" value={mergeQuery} onChange={(event) => { setMergeQuery(event.target.value); setMergeTarget(null); setMergeCandidates([]); }} placeholder="MRD or patient name" />
+              <input id="patient-merge-search" value={mergeQuery} onChange={(event) => { setMergeQuery(event.target.value); setMergeTarget(null); setMergeCandidates([]); }} placeholder="UHID or patient name" />
               <Button type="submit" size="sm" disabled={mergeBusy || !mergeQuery.trim()}>Search</Button>
             </div>
           </form>

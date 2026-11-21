@@ -108,6 +108,21 @@ export class PatientVisit {
   @Column({ type: 'text', nullable: true })
   notes!: string | null;
 
+  // Captured at reception (or updated by the doctor) for this OP visit.
+  @Column({ name: 'chief_complaint', type: 'varchar', length: 500, nullable: true }) chiefComplaint!: string | null;
+  @Column({ name: 'bp_systolic', type: 'smallint', unsigned: true, nullable: true }) bpSystolic!: number | null;
+  @Column({ name: 'bp_diastolic', type: 'smallint', unsigned: true, nullable: true }) bpDiastolic!: number | null;
+  @Column({ name: 'pulse_rate', type: 'smallint', unsigned: true, nullable: true }) pulseRate!: number | null;
+  @Column({ name: 'temperature_f', type: 'decimal', precision: 4, scale: 1, nullable: true }) temperatureF!: string | null;
+  @Column({ name: 'spo2', type: 'tinyint', unsigned: true, nullable: true }) spo2!: number | null;
+  @Column({ name: 'respiratory_rate', type: 'smallint', unsigned: true, nullable: true }) respiratoryRate!: number | null;
+  @Column({ name: 'weight_kg', type: 'decimal', precision: 5, scale: 2, nullable: true }) weightKg!: string | null;
+  @Column({ name: 'height_cm', type: 'decimal', precision: 5, scale: 1, nullable: true }) heightCm!: string | null;
+  @Column({ name: 'blood_sugar_mg_dl', type: 'smallint', unsigned: true, nullable: true }) bloodSugarMgDl!: number | null;
+  @Column({ name: 'vitals_recorded_at', type: 'timestamp', nullable: true }) vitalsRecordedAt!: Date | null;
+  @Column({ name: 'vitals_recorded_by_id', type: 'int', unsigned: true, nullable: true }) vitalsRecordedById!: number | null;
+  @Column({ name: 'consultation_completed_at', type: 'timestamp', nullable: true }) consultationCompletedAt!: Date | null;
+
   @Column({ name: 'created_by_id', type: 'int', unsigned: true, nullable: true })
   createdById!: number | null;
 

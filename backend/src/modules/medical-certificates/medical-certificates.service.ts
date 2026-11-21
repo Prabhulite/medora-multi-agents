@@ -1,3 +1,4 @@
+import { hospitalLetterhead } from '../hospital-profile/services/letterhead.service.js';
 import type { EntityManager } from 'typeorm';
 import { AppDataSource } from '../../config/data-source.js';
 import { Admission, ClinicalEncounter, Doctor, HospitalProfile, Patient, PatientAuditLog } from '../../database/entities/index.js';
@@ -172,9 +173,7 @@ export const medicalCertificatesService = {
     return rows.map((d) => ({ id: d.id, doctorCode: d.doctorCode, name: d.name, qualification: d.qualification, registrationNumber: d.medicalRegistrationNumber, accountUserId: d.accountUserId }));
   },
   async letterhead() {
-    const [p] = await AppDataSource.getRepository(HospitalProfile).find({ order: { id: 'ASC' }, take: 1 });
-    if (!p) return null;
-    return { hospitalName: p.hospitalName, address: p.address, city: p.city, state: p.state, pincode: p.pincode, contactNumber: p.contactNumber, email: p.email, website: p.website, registrationNumber: p.registrationNumber, logoData: p.logoData };
+    return hospitalLetterhead();
   },
 
   async preview(input: PreviewInput) {

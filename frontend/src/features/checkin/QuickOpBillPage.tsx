@@ -364,7 +364,7 @@ export function QuickOpBillPage() {
             <strong>{visit?.patientName || (loading ? '…' : '—')}</strong>
           </div>
           <div className="qob-patient-chip">
-            <span>MRD</span>
+            <span>UHID</span>
             <strong>{visit?.patientMrdNumber || '—'}</strong>
           </div>
           <div className="qob-patient-chip">

@@ -8,7 +8,7 @@ export function PatientBillPanel({ invoice, onClose }: { invoice: BillingInvoice
     <section className="billing-modal billing-patient-bill" role="dialog" aria-modal="true" aria-labelledby="patient-bill-title" onClick={(event) => event.stopPropagation()}>
       <div className="billing-form">
         <header><h2 id="patient-bill-title">Patient bill</h2><p>Invoice {invoice.invoiceNumber} · {invoice.invoiceDate ? new Date(invoice.invoiceDate).toLocaleDateString('en-IN') : ''}</p></header>
-        <div><strong>{invoice.patientName}</strong><br />MRD {invoice.patientMrdNumber}</div>
+        <div><strong>{invoice.patientName}</strong><br />UHID {invoice.patientMrdNumber}</div>
         <table className="billing-patient-bill__items"><thead><tr><th>Service / item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>
           {invoice.items?.map((item, index) => <tr key={item.id ?? index}><td>{item.description}</td><td>{item.quantity}</td><td>{money.format(item.unitPrice)}</td><td>{money.format(item.total ?? item.quantity * item.unitPrice)}</td></tr>)}
         </tbody></table>

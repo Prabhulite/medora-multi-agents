@@ -1,4 +1,4 @@
-const ACRONYMS: Record<string, string> = { id: 'ID', grn: 'GRN', mrd: 'MRD', epf: 'EPF', etf: 'ETF', opd: 'OPD', ipd: 'IPD', bht: 'BHT', va: 'VA', pd: 'PD', sph: 'SPH', cyl: 'CYL', qty: 'Qty', no: 'No.' };
+const ACRONYMS: Record<string, string> = { id: 'ID', grn: 'GRN', mrd: 'UHID', epf: 'EPF', etf: 'ETF', opd: 'OPD', ipd: 'IPD', bht: 'BHT', va: 'VA', pd: 'PD', sph: 'SPH', cyl: 'CYL', qty: 'Qty', no: 'No.' };
 
 /** Turns a data key such as `reorderLevel` or `grn_number` into a column or field label ("Reorder Level", "GRN Number"). */
 export function humanizeKey(key: string): string {

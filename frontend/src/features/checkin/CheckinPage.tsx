@@ -347,7 +347,7 @@ export function CheckinPage() {
                       setPatient(null);
                     }}
                     onKeyDown={onSearchKeyDown}
-                    placeholder="Search MRD, name, mobile"
+                    placeholder="Search UHID, name, mobile"
                     autoComplete="off"
                   />
                   {searching ? <span className="checkin-patient-search__hint">Searching…</span> : null}
