@@ -96,7 +96,14 @@ export function createApp() {
     }
   });
 
-  app.use('/api/auth', rateLimit({ windowMs: 60_000, max: 20, keyPrefix: 'auth' }), authRoutes);
+  // Strict limit only for password attempts. Session checks (/api/auth/me) run on every page load and
+  // fall under the general API limit; limiting them here logged busy staff out.
+  const credentialLimiter = rateLimit({ windowMs: 60_000, max: 20, keyPrefix: 'auth' });
+  app.use(
+    '/api/auth',
+    (req, res, next) => (req.method === 'POST' && (req.path === '/login' || req.path === '/change-password') ? credentialLimiter(req, res, next) : next()),
+    authRoutes,
+  );
   app.use('/api/users', userRoutes);
   app.use('/api/departments', departmentRoutes);
   app.use('/api/service-categories', serviceCategoryRoutes);
