@@ -22,7 +22,8 @@ const workspaces = [
 
 export function DashboardPage() {
   const { user } = useAuth();
-  const available = workspaces.filter((item) => hasPermission(user, item.permission));
+  // Super admins pass every permission but have no doctor profile, so "My Practice" would only show an error.
+  const available = workspaces.filter((item) => hasPermission(user, item.permission) && !(item.to === '/my-practice' && user?.isSuperAdmin));
   return <div className="dashboard-home">
     <PageHeader title={`Welcome, ${user?.fullName || 'Team'}`} subtitle="Choose a workspace to continue your day." />
     {['Clinical', 'Front office', 'Care operations', 'Administration'].map((group) => {

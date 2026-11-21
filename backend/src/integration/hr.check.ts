@@ -37,6 +37,9 @@ export default async function check(ctx: CheckContext) {
   assert.equal(detail.lines.find((l:{code:string})=>l.code===allowance.code).amount,1000);
   assert.ok(detail.lines.some((l:{source:string;amount:number})=>l.source==='no_pay'&&l.amount>0));
   assert.ok(detail.lines.some((l:{isStatutory:boolean;kind:string})=>l.isStatutory&&l.kind==='employer_contribution'));
+  const summary = await ctx.ok('GET', `/api/hr/reports/salary-summary?period=${period}`);
+  assert.ok(summary.departments.length >= 1, 'Salary summary should list at least one department');
+  assert.ok(summary.departments.every((d: { employeeCount: number; statutory: number }) => d.employeeCount >= 1 && Number.isFinite(d.statutory)));
   await ctx.ok('POST', `/api/hr/payroll-runs/${run.id}/approve`, {});
   assert.equal((await ctx.request('POST', `/api/hr/payroll-runs/${run.id}/approve`, {})).status, 409);
   assert.equal((await ctx.request('POST','/api/hr/payroll-runs/generate',{period})).status,409);

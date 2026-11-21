@@ -287,10 +287,12 @@ export const payrollService = {
     const run = await runRepo().findOneBy({ period });
     if (!run) return { period, run: null, departments: [] };
     const rows: Array<Record<string, string | number | null>> = await AppDataSource.query(
-      `SELECT COALESCE(p.department_name,'Unassigned') AS departmentName, COUNT(*) AS employeeCount, SUM(p.basic_salary) AS basicSalary, SUM(p.gross_earnings) AS grossEarnings,
-        SUM(p.total_deductions) AS totalDeductions, SUM(p.net_pay) AS netPay, SUM(p.employer_contributions) AS employerContributions,
-        COALESCE((SELECT SUM(l.amount) FROM hr_payslip_lines l JOIN hr_payslips p2 ON p2.id = l.payslip_id WHERE p2.run_id = p.run_id AND COALESCE(p2.department_name,'Unassigned') = COALESCE(p.department_name,'Unassigned') AND l.is_statutory = 1),0) AS statutory
-       FROM hr_payslips p WHERE p.run_id = ? GROUP BY p.run_id, COALESCE(p.department_name,'Unassigned') ORDER BY departmentName`, [run.id]);
+      `SELECT x.departmentName, COUNT(*) AS employeeCount, SUM(x.basic_salary) AS basicSalary, SUM(x.gross_earnings) AS grossEarnings,
+        SUM(x.total_deductions) AS totalDeductions, SUM(x.net_pay) AS netPay, SUM(x.employer_contributions) AS employerContributions, SUM(x.statutory) AS statutory
+       FROM (SELECT COALESCE(p.department_name,'Unassigned') AS departmentName, p.basic_salary, p.gross_earnings, p.total_deductions, p.net_pay, p.employer_contributions,
+               COALESCE((SELECT SUM(l.amount) FROM hr_payslip_lines l WHERE l.payslip_id = p.id AND l.is_statutory = 1), 0) AS statutory
+             FROM hr_payslips p WHERE p.run_id = ?) x
+       GROUP BY x.departmentName ORDER BY x.departmentName`, [run.id]);
     return {
       period, run: serializeRun(run),
       departments: rows.map((r) => ({ departmentName: r.departmentName, employeeCount: Number(r.employeeCount), basicSalary: Number(r.basicSalary), grossEarnings: Number(r.grossEarnings), totalDeductions: Number(r.totalDeductions), netPay: Number(r.netPay), employerContributions: Number(r.employerContributions), statutory: Number(r.statutory) })),

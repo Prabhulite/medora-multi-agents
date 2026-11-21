@@ -35,10 +35,10 @@ export default function AutomationSettingsPage() {
   return <div style={{ maxWidth: 760, margin: '0 auto', padding: 24 }}>
     <Typography.Title level={2}>Automation settings</Typography.Title>
     <Typography.Paragraph type="secondary">Create reminders in Medora's staff notification center. These settings do not contact patients.</Typography.Paragraph>
-    {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
-    {saved && <Alert type="success" message="Settings saved" showIcon style={{ marginBottom: 16 }} />}
+    {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
+    {saved && <Alert type="success" title="Settings saved" showIcon style={{ marginBottom: 16 }} />}
     <Form form={form} layout="vertical" onFinish={save} disabled={loading || saving} initialValues={{ appointmentEnabled: false, appointmentHours: 24, prescriptionEnabled: false, prescriptionDays: 3 }}>
-      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+      <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
         <Card title="Appointment reminders">
           <Typography.Paragraph>Notify the assigned doctor about upcoming booked or confirmed appointments.</Typography.Paragraph>
           <Form.Item name="appointmentEnabled" label="Enable appointment reminders" valuePropName="checked"><Switch /></Form.Item>
