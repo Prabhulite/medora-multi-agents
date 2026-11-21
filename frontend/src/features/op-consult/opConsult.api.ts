@@ -24,7 +24,8 @@ export type QueueVisit = {
 
 export type DoctorQueue = {
   date: string;
-  doctor: { id: number; name: string; qualification: string | null };
+  doctor: { id: number; name: string; qualification: string | null } | null;
+  needsDoctor?: boolean;
   summary: { total: number; waiting: number; withDoctor: number; seen: number };
   rows: QueueVisit[];
 };

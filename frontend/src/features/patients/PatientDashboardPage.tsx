@@ -214,7 +214,7 @@ export function PatientDashboardPage() {
       {actionModal === 'slots' && <PatientSlotsModal patientId={patient.id} patientName={patient.fullName} canBook={hasPermission(user, 'appointments.create')} onClose={() => setActionModal(null)} />}
 
       <nav className="pd-tabs" aria-label="Patient sections">
-        {TABS.map((tab) => (
+        {TABS.filter((tab) => (tab !== 'Bills' || hasPermission(user, 'billing.view')) && (tab !== 'Appointment' || hasPermission(user, 'appointments.view'))).map((tab) => (
           <button
             key={tab}
             type="button"

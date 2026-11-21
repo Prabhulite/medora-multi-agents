@@ -30,11 +30,11 @@ export function DoctorQueuePage({ basePath = '' }: { basePath?: string }) {
   const load = useCallback(async (quiet = false) => {
     try {
       const data = await opConsultApi.doctorQueue({ date, doctorId });
-      setQueue(data); setNeedsDoctor(false); setError('');
+      if (data.needsDoctor || !data.doctor) { setNeedsDoctor(true); setQueue(null); }
+      else { setQueue(data); setNeedsDoctor(false); }
+      setError('');
     } catch (err) {
-      const status = (err as { response?: { status?: number } }).response?.status;
-      if (status === 404 && !doctorId) { setNeedsDoctor(true); setQueue(null); }
-      else if (!quiet) setError(getErrorMessage(err, 'Unable to load the patient queue'));
+      if (!quiet) setError(getErrorMessage(err, 'Unable to load the patient queue'));
     }
   }, [date, doctorId]);
 
@@ -65,7 +65,7 @@ export function DoctorQueuePage({ basePath = '' }: { basePath?: string }) {
   return <div className="op-queue">
     <div className="op-queue__head">
       <div>
-        <h2>{queue ? `${queue.doctor.name}${queue.doctor.qualification ? `, ${queue.doctor.qualification}` : ''}` : 'Patient queue'}</h2>
+        <h2>{queue?.doctor ? `${queue.doctor.name}${queue.doctor.qualification ? `, ${queue.doctor.qualification}` : ''}` : 'Patient queue'}</h2>
         <p className="op-muted">{isToday ? 'Today' : date} · refreshes automatically</p>
       </div>
       <div className="op-queue__stats">

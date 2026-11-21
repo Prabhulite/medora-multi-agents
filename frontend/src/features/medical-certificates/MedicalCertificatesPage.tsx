@@ -9,7 +9,6 @@ import { getErrorMessage } from '../../lib/api';
 import { hasPermission } from '../../lib/permissions';
 import type { Patient } from '../../types';
 import { useAuth } from '../auth/AuthContext';
-import { hospitalProfileApi } from '../hospital-profile/hospital-profile.api';
 import {
   CERTIFICATE_TYPES, CERTIFICATE_TYPE_LABELS, medicalCertificatesApi,
   type Certificate, type CertificateDoctor, type CertificateTemplate, type CertificateType, type IssuePayload, type Letterhead, type Placeholder, type Preview,
@@ -115,9 +114,8 @@ export function MedicalCertificatesPage() {
       })
       .catch((e) => active && setError(getErrorMessage(e, 'Unable to load certificate settings')))
       .finally(() => active && setLoadingRefs(false));
-    hospitalProfileApi.get()
-      .then((profile) => profile ?? medicalCertificatesApi.letterhead())
-      .catch(() => medicalCertificatesApi.letterhead())
+    // Letterhead endpoint is open to every certificate user; the full hospital profile needs admin rights.
+    medicalCertificatesApi.letterhead()
       .then((head) => active && setLetterhead(head ?? null))
       .catch(() => undefined);
     return () => { active = false; };

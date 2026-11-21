@@ -1,12 +1,18 @@
-/** Drives the consult screen like a doctor: add medicines via search, pick chips, save; then screenshots. */
+/**
+ * Drives the doctor portal like a doctor: opens a waiting visit, writes a three-medicine prescription with the
+ * pad's search and chips, saves and prints it, then screenshots each step.
+ * Usage: tsx src/qa/doctor-flow.ts <outDir> <visitId>   Env: QA_DOCTOR_BASE (default http://localhost:5275), QA_USER, QA_PASS
+ * Disposable QA database only: it really saves a prescription.
+ */
 import { Browser, login } from './cdp.js';
-const base = 'http://localhost:5275';
-const out = process.argv[2];
+const base = process.env.QA_DOCTOR_BASE || 'http://localhost:5275';
+const [out, visitId] = process.argv.slice(2);
+if (!out || !visitId) throw new Error('Usage: doctor-flow.ts <outDir> <visitId>');
 const b = new Browser();
 try {
   await b.start(1280, 1100);
-  await login(b, base, 'integration_doctor', 'QaDoctor!Pass123');
-  await b.goto(`${base}/doctor/consult/12`);
+  await login(b, base, process.env.QA_USER || 'integration_doctor', process.env.QA_PASS || 'QaDoctor!Pass123');
+  await b.goto(`${base}/doctor/consult/${visitId}`);
   await b.settle(3000);
   const type = async (selector: string, text: string) => b.eval(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); const setter = Object.getOwnPropertyDescriptor(el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set; setter.call(el, ${JSON.stringify(text)}); el.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   const clickText = async (text: string, scope = 'body') => b.eval(`(() => { const el = [...document.querySelectorAll(${JSON.stringify(scope)} + ' button')].find((x) => x.innerText.trim() === ${JSON.stringify(text)}); if (!el) return false; el.click(); return true; })()`);

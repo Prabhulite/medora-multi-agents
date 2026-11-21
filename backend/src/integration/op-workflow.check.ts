@@ -44,8 +44,9 @@ export default async function check(ctx: CheckContext) {
   assert.equal((await ctx.request('PATCH', '/api/visits/99999999/vitals', { spo2: 97 })).status, 404);
 
   // Doctor queue: token order, reception details visible to the doctor.
-  const admin = await ctx.request('GET', '/api/visits/doctor-queue');
-  assert.equal(admin.status, 404, 'A user with no doctor profile must pick a doctor');
+  const adminQueue = await ctx.ok('GET', '/api/visits/doctor-queue');
+  assert.equal(adminQueue.needsDoctor, true, 'A user with no doctor profile is asked to pick a doctor');
+  assert.equal(adminQueue.rows.length, 0);
   const queue = await ctx.ok('GET', '/api/visits/doctor-queue?doctorId=1');
   const row = queue.rows.find((r: { id: number }) => r.id === visit.id);
   assert.ok(row, 'Checked-in patient appears in the doctor queue');

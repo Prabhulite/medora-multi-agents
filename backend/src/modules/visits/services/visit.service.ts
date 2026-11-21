@@ -467,7 +467,8 @@ export const visitService = {
       if (!canViewOthers) throw new ForbiddenError('You can only see your own patient queue');
       doctorId = query.doctorId;
     }
-    if (!doctorId) throw new NotFoundError('No active doctor profile is linked to this account. Choose a doctor to view their queue.');
+    // Staff without a doctor profile (reception, admin) choose a doctor; that is a normal answer, not an error.
+    if (!doctorId) return { date: query.date || todayIso(), doctor: null, needsDoctor: true, summary: { total: 0, waiting: 0, withDoctor: 0, seen: 0 }, rows: [] };
     const doctor = linked?.id === doctorId ? linked : await AppDataSource.getRepository(Doctor).findOne({ where: { id: doctorId } });
     if (!doctor) throw new NotFoundError('Doctor not found');
     const date = query.date || todayIso();

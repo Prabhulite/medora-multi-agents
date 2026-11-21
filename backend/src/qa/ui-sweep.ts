@@ -15,11 +15,15 @@ const base = process.env.QA_BASE || 'http://localhost:5274';
 const user = process.env.QA_USER || 'superadmin';
 const pass = process.env.QA_PASS || 'QaSuper!Pass123';
 const maxClicks = Number(process.env.QA_MAX_CLICKS || 40);
-const app = readFileSync(new URL('../../../admin-frontend/src/App.tsx', import.meta.url), 'utf8');
-const ids: Record<string, string> = { ':id': '1', ':visitId': '1', ':code?': '' };
-const routes = ['/', ...new Set([...app.matchAll(/path="([^"]+)"/g)].map((m) => m[1])
-  .filter((p) => !['/login', 'doctor/*', '*', 'checkin-list'].includes(p))
-  .map((p) => '/' + p.replace(/:[a-zA-Z]+\??/g, (k) => ids[k] ?? '1').replace(/\/$/, '')))]
+const doctorApp = process.env.QA_APP === 'doctor';
+const app = readFileSync(new URL(`../../../${doctorApp ? 'doctor' : 'admin'}-frontend/src/App.tsx`, import.meta.url), 'utf8');
+const ids: Record<string, string> = { ':id': process.env.QA_ID || '1', ':visitId': process.env.QA_VISIT_ID || '1', ':code?': '' };
+const toPath = (p: string) => p.replace(/:[a-zA-Z]+\??/g, (k) => ids[k] ?? '1').replace(/\/$/, '');
+const declared = [...app.matchAll(/path="([^"]+)"/g)].map((m) => m[1]).filter((p) => !['/login', 'doctor/*', '*', 'checkin-list'].includes(p));
+// Doctor portal pages are nested under /doctor; the queue display screen sits outside it.
+const routes = (doctorApp
+  ? ['/doctor', ...new Set(declared.filter((p) => p !== 'doctor' && !p.startsWith('queue-tokens/display')).map((p) => `/doctor/${toPath(p)}`))]
+  : ['/', ...new Set(declared.map((p) => '/' + toPath(p)))])
   .filter((r) => !filter || r.includes(filter));
 
 const SKIP = /log ?out|sign ?out|change password|print|download|export/i;
