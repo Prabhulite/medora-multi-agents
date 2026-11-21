@@ -1,0 +1,67 @@
+.mcert { padding: 24px; }
+.mcert-paper { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: .85rem; }
+.mcert-paper select { border: 1px solid #aebec8; border-radius: 6px; padding: 6px 8px; font: inherit; }
+.mcert-tabs { display: flex; gap: 4px; border-bottom: 1px solid #dce4ea; margin: 16px 0 20px; flex-wrap: wrap; }
+.mcert-tabs button { border: 0; border-bottom: 3px solid transparent; background: transparent; padding: 10px 14px; cursor: pointer; color: #205d74; font: inherit; font-weight: 600; }
+.mcert-tabs button:hover, .mcert-tabs button:focus-visible { background: #eaf3f6; }
+.mcert-tabs button.is-active { border-bottom-color: #247d9b; color: #10394a; }
+.mcert-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.mcert-card { background: #fff; border: 1px solid #dce4ea; border-radius: 12px; padding: 20px; min-width: 0; }
+.mcert-card h2 { margin: 0 0 16px; font-size: 1.15rem; }
+.mcert-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.mcert-form label, .mcert-filters label, .mcert-modal-field { display: flex; flex-direction: column; gap: 5px; font-weight: 600; font-size: .85rem; }
+.mcert-form input, .mcert-form textarea, .mcert-form select, .mcert-filters input, .mcert-filters select, .mcert-modal-field textarea { border: 1px solid #aebec8; border-radius: 6px; padding: 9px; font: inherit; font-weight: 400; }
+.mcert-form input:focus, .mcert-form textarea:focus, .mcert-form select:focus, .mcert-filters input:focus, .mcert-filters select:focus, .mcert-modal-field textarea:focus { outline: 2px solid #247d9b; }
+.mcert-form .mcert-check { flex-direction: row; align-items: center; gap: 8px; }
+.mcert-wide { grid-column: 1 / -1; }
+.mcert-hint { color: #536976; font-size: .85rem; margin: 4px 0 0; }
+.mcert-error { color: #b42318; }
+.mcert-empty { color: #687b89; }
+.mcert-actions, .mcert-row-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.mcert-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; align-items: end; margin-bottom: 16px; }
+.mcert-filter-patient { min-width: 200px; }
+.mcert-filter-actions { display: flex; gap: 8px; }
+.mcert-scroll { overflow: auto; }
+.mcert-table { width: 100%; border-collapse: collapse; }
+.mcert-table th, .mcert-table td { text-align: left; padding: 10px; border-bottom: 1px solid #e8eef2; vertical-align: top; }
+.mcert-table th { color: #586c79; font-size: .8rem; white-space: nowrap; }
+.mcert-table small { display: block; color: #687b89; }
+.mcert-template-list, .mcert-placeholder-list { list-style: none; padding: 0; margin: 0; }
+.mcert-template-list li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #e8eef2; }
+.mcert-template-list li.is-inactive { opacity: .65; }
+.mcert-template-list small { color: #687b89; }
+.mcert-template-list p { margin: 4px 0 0; color: #536976; font-size: .85rem; }
+.mcert-placeholder-list li { padding: 6px 0; font-size: .9rem; }
+.mcert-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mcert-chips button { border: 1px solid #c5d6df; background: #f2f7f9; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: .78rem; cursor: pointer; color: #205d74; }
+.mcert-chips button:hover, .mcert-chips button:focus-visible { background: #e1eef3; }
+.mcert-preview-pane { background: #f5f7f8; }
+
+/* Certificate sheet (screen preview + print) */
+.mcert-sheet { background: #fff; color: #111; font-family: Georgia, 'Times New Roman', serif; padding: 28px 32px; border: 1px solid #d5dde2; box-sizing: border-box; margin: 0 auto; }
+.mcert-sheet--a4 { max-width: 210mm; }
+.mcert-sheet--a5 { max-width: 148mm; font-size: .92rem; padding: 20px 22px; }
+.mcert-sheet__head { display: flex; gap: 16px; align-items: center; border-bottom: 2px solid #222; padding-bottom: 12px; }
+.mcert-sheet__head h2 { margin: 0; font-size: 1.4rem; letter-spacing: .02em; }
+.mcert-sheet__head p { margin: 2px 0 0; font-size: .82rem; }
+.mcert-sheet__logo { width: 64px; height: 64px; object-fit: contain; }
+.mcert-sheet__title { text-align: center; text-transform: uppercase; letter-spacing: .08em; margin: 20px 0 12px; font-size: 1.1rem; text-decoration: underline; }
+.mcert-sheet__meta { display: flex; justify-content: space-between; font-size: .88rem; margin-bottom: 16px; }
+.mcert-sheet__void { text-align: center; color: #b42318; font-weight: 700; border: 2px solid #b42318; padding: 4px; }
+.mcert-sheet__body { line-height: 1.75; min-height: 120px; white-space: normal; overflow-wrap: anywhere; }
+.mcert-sheet__sign { display: flex; justify-content: space-between; align-items: flex-end; margin-top: 56px; }
+.mcert-sheet__seal { font-size: .78rem; color: #777; }
+.mcert-sheet__signature { display: flex; flex-direction: column; align-items: center; min-width: 200px; font-size: .88rem; }
+.mcert-sheet__line { display: block; width: 100%; border-top: 1px solid #222; margin-bottom: 6px; }
+.mcert-sheet__copy { text-align: right; font-size: .75rem; color: #555; margin: 16px 0 0; }
+.mcert-print-root { display: none; }
+
+@media (max-width: 960px) { .mcert-split { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .mcert { padding: 16px; } .mcert-form { grid-template-columns: 1fr; } .mcert-sheet { padding: 18px; } }
+
+@media print {
+  body * { visibility: hidden !important; }
+  .mcert-print-root, .mcert-print-root * { visibility: visible !important; }
+  .mcert-print-root { display: block; position: absolute; inset: 0 auto auto 0; width: 100%; }
+  .mcert-print-root .mcert-sheet { border: 0; max-width: none; padding: 0; }
+}

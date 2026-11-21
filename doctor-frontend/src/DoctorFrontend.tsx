@@ -7,9 +7,10 @@ import { PageLoader } from '../../frontend/src/components/ui/Loader';
 import { ChatSidebar } from '../../frontend/src/features/chat/ChatSidebar';
 import { notificationsApi } from '../../frontend/src/features/notifications/notifications.api';
 import { adminPortalUrl } from '../../frontend/src/lib/portal-urls';
+import { hasPermission } from '../../frontend/src/lib/permissions';
 import './DoctorFrontend.css';
 
-const titles: Record<string, string> = { '/doctor': 'My patients', '/doctor/prescriptions': 'Prescriptions', '/doctor/notifications': 'Notifications', '/doctor/security': 'Account security' };
+const titles: Record<string, string> = { '/doctor': 'My patients', '/doctor/prescriptions': 'Prescriptions', '/doctor/notifications': 'Notifications', '/doctor/security': 'Account security', '/doctor/medical-certificates': 'Medical certificates', '/doctor/optician': 'Optician', '/doctor/channelling': 'Channelling', '/doctor/queue-tokens': 'Queue tokens' };
 const iconPaths = {
   patients: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m14-17a4 4 0 0 1 0 8m6 9v-2a4 4 0 0 0-3-3.87M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
   rx: 'M7 3h10l4 4v14H3V3h4Zm2 6h6m-6 4h8m-8 4h5',
@@ -46,7 +47,7 @@ export function DoctorFrontend() {
     {mobileNavOpen && <button className="doctor-frontend__scrim" type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />}
     <aside className={`doctor-frontend__nav ${mobileNavOpen ? 'is-open' : ''}`} aria-label="Doctor navigation">
       <div className="doctor-frontend__brand"><img src={medoraLogo} alt="Medora" /><button type="button" className="doctor-frontend__mobile-close" onClick={() => setMobileNavOpen(false)} aria-label="Close navigation">×</button></div>
-      <div className="doctor-frontend__nav-scroll"><p>MAIN</p><NavLink end to="/doctor"><Icon name="patients" />My patients</NavLink><p>CLINICAL</p><NavLink to="/doctor/prescriptions"><Icon name="rx" />Prescriptions</NavLink><button type="button" onClick={() => { setChatOpen(true); setMobileNavOpen(false); }}><Icon name="chat" />Chat</button><p>ACCOUNT</p><NavLink to="/doctor/security"><Icon name="security" />Account security</NavLink></div>
+      <div className="doctor-frontend__nav-scroll"><p>MAIN</p><NavLink end to="/doctor"><Icon name="patients" />My patients</NavLink><p>CLINICAL</p><NavLink to="/doctor/prescriptions"><Icon name="rx" />Prescriptions</NavLink>{hasPermission(user, 'certificates.view') && <NavLink to="/doctor/medical-certificates"><Icon name="rx" />Medical certificates</NavLink>}{hasPermission(user, 'optician.view') && <NavLink to="/doctor/optician"><Icon name="rx" />Optician</NavLink>}{hasPermission(user, 'channelling.view') && <NavLink to="/doctor/channelling"><Icon name="patients" />Channelling</NavLink>}{hasPermission(user, 'queue.view') && <NavLink to="/doctor/queue-tokens"><Icon name="patients" />Queue tokens</NavLink>}<button type="button" onClick={() => { setChatOpen(true); setMobileNavOpen(false); }}><Icon name="chat" />Chat</button><p>ACCOUNT</p><NavLink to="/doctor/security"><Icon name="security" />Account security</NavLink></div>
     </aside>
     <div className="doctor-frontend__body"><header className="doctor-frontend__header">
       <div className="doctor-frontend__heading"><button className="doctor-frontend__menu-toggle" type="button" onClick={() => setMobileNavOpen(true)} aria-label="Open navigation"><Icon name="menu" /></button><h1>{title}</h1></div>

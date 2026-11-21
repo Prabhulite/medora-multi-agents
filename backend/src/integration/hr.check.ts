@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import type { CheckContext } from './context.js';
+
+export default async function check(ctx: CheckContext) {
+  ctx.asAdmin();
+  const tag = Date.now();
+  const existing: Array<{period:string}> = await ctx.dataSource.query('SELECT period FROM hr_payroll_runs');
+  const used = new Set(existing.map(r=>r.period));
+  let period = '';
+  for(let year=2070;year<=2100&&!period;year++) for(let month=1;month<=12&&!period;month++) { const candidate=`${year}-${String(month).padStart(2,'0')}`; if(!used.has(candidate))period=candidate; }
+  assert.ok(period,'No unused integration payroll month');
+  const code = `HR-${tag}`;
+  const employee = await ctx.ok('POST', '/api/hr/employees', { employeeCode: code, fullName: 'HR Integration Employee', joinDate: '2026-01-01', basicSalary: 50000, employmentType: 'permanent' }, 201);
+  assert.equal((await ctx.request('POST', '/api/hr/employees', { employeeCode: code, fullName: 'Duplicate', joinDate: '2026-01-01' })).status, 409);
+  assert.equal((await ctx.request('POST', '/api/hr/attendance', { employeeId: employee.id, workDate: '2025-12-31', status: 'present', checkIn: '08:00' })).status, 422);
+  await ctx.ok('POST', '/api/hr/attendance', { employeeId: employee.id, workDate: '2026-01-02', status: 'present', checkIn: '08:20', checkOut: '17:00' }, 201);
+  await ctx.ok('POST', '/api/hr/leave-types', { code: `HR-AN-${tag}`, name: 'Annual', yearlyEntitlement: 20, isPaid: true }, 201);
+  const types = await ctx.ok('GET', '/api/hr/leave-types');
+  const leave = await ctx.ok('POST', '/api/hr/leave', { employeeId: employee.id, leaveTypeId: types.find((x: {code:string}) => x.code === `HR-AN-${tag}`).id, fromDate: `${period}-02`, toDate: `${period}-03`, reason: 'Integration test' }, 201);
+  await ctx.ok('POST', `/api/hr/leave/${leave.id}/approve`, { note: 'Approved for integration' });
+  await ctx.ok('POST', '/api/hr/salary-components', { code: `HR-E-${tag}`, name: 'Allowance', kind: 'earning', calcType: 'fixed', amount: 1000 }, 201);
+  const componentRows = await ctx.ok('GET','/api/hr/salary-components');
+  const allowance = componentRows.find((c:{code:string})=>c.code===`HR-E-${tag}`);
+  await ctx.ok('PUT',`/api/hr/employees/${employee.id}/components`,{componentId:allowance.id,isActive:true});
+  const unpaid=await ctx.ok('POST','/api/hr/leave-types',{code:`HR-NP-${tag}`,name:'Synthetic unpaid',isPaid:false},201);
+  const noPay=await ctx.ok('POST','/api/hr/leave',{employeeId:employee.id,leaveTypeId:unpaid.id,fromDate:`${period}-04`,toDate:`${period}-04`},201);
+  await ctx.ok('POST',`/api/hr/leave/${noPay.id}/approve`,{});
+  const loan=await ctx.ok('POST','/api/hr/loans',{employeeId:employee.id,principal:200,installmentCount:2,startMonth:period},201);
+  assert.equal(loan.installments.length,2);
+  const imported=await ctx.ok('POST','/api/hr/attendance/import',{rows:[{employeeCode:code,workDate:`${period}-01`,checkIn:'09:00',checkOut:'16:00',expectedStart:'08:00',expectedEnd:'17:00'}]});
+  assert.equal(imported.created,1);
+  const run = await ctx.ok('POST', '/api/hr/payroll-runs/generate', { period }, 201);
+  const slip=run.payslips.find((p:{employeeId:number})=>p.employeeId===employee.id);
+  const detail=await ctx.ok('GET',`/api/hr/payslips/${slip.id}`);
+  assert.equal(detail.noPayDays,1);
+  assert.equal(detail.lines.find((l:{source:string})=>l.source==='loan').amount,100);
+  assert.equal(detail.lines.find((l:{code:string})=>l.code===allowance.code).amount,1000);
+  assert.ok(detail.lines.some((l:{source:string;amount:number})=>l.source==='no_pay'&&l.amount>0));
+  assert.ok(detail.lines.some((l:{isStatutory:boolean;kind:string})=>l.isStatutory&&l.kind==='employer_contribution'));
+  await ctx.ok('POST', `/api/hr/payroll-runs/${run.id}/approve`, {});
+  assert.equal((await ctx.request('POST', `/api/hr/payroll-runs/${run.id}/approve`, {})).status, 409);
+  assert.equal((await ctx.request('POST','/api/hr/payroll-runs/generate',{period})).status,409);
+  assert.equal((await ctx.ok('GET',`/api/hr/loans/${loan.id}`)).balance,100);
+  assert.equal((await ctx.request('POST',`/api/hr/leave/${noPay.id}/cancel`,{note:'Locked by payroll'})).status,409);
+  assert.equal((await ctx.ok('POST',`/api/hr/payroll-runs/${run.id}/pay`,{paymentReference:`HR-TEST-${tag}`})).status,'paid');
+  assert.equal((await ctx.request('POST',`/api/hr/payroll-runs/${run.id}/pay`,{paymentReference:'Duplicate'})).status,409);
+  ctx.asLimitedUser();
+  assert.equal((await ctx.request('GET', '/api/hr/employees')).status, 403);
+  ctx.asAdmin();
+  assert.ok((await ctx.ok('GET', '/api/hr/payslips')).length >= 1);
+}

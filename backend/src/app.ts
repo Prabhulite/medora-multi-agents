@@ -47,6 +47,19 @@ import glucoseRoutes from './modules/glucose-monitoring/glucose.routes.js';
 import fixedAssetsRoutes from './modules/fixed-assets/fixed-assets.routes.js';
 import { automationRoutes } from './modules/automation/automation.routes.js';
 
+import port0Routes from './modules/hr/hr.routes.js';
+import port1Routes from './modules/stores/stores.routes.js';
+import port2Routes from './modules/credit-companies/credit-companies.routes.js';
+import port3Routes from './modules/referral-partners/referral-partners.routes.js';
+import port4Routes from './modules/memberships/memberships.routes.js';
+import port5Routes from './modules/supplier-payments/supplier-payments.routes.js';
+import port6Routes from './modules/cash-management/cash-management.routes.js';
+import port7Routes from './modules/channelling/channelling.routes.js';
+import port8Routes from './modules/queue-tokens/queue-tokens.routes.js';
+import port9Routes from './modules/optician/optician.routes.js';
+import port10Routes from './modules/medical-certificates/medical-certificates.routes.js';
+import port11Routes from './modules/inpatient-billing/inpatient-billing.routes.js';
+
 export function createApp() {
   const app = express();
   app.set('trust proxy', 1);
@@ -62,7 +75,7 @@ export function createApp() {
   morgan.token('request-path', (req) => (req as Request).path);
   app.use(morgan(':method :request-path :status :res[content-length] - :response-time ms request=:res[x-request-id]'));
   app.use(auditRequest);
-  app.use('/api', rateLimit({ windowMs: 60_000, max: env.NODE_ENV === 'test' ? 1000 : 180, keyPrefix: 'api' }));
+  app.use('/api', rateLimit({ windowMs: 60_000, max: env.NODE_ENV === 'test' ? 10000 : 180, keyPrefix: 'api' }));
 
   app.get('/health', (_req, res) => {
     res.json({
@@ -122,6 +135,19 @@ export function createApp() {
   app.use('/api/hospital-profile', hospitalProfileRoutes);
   app.use('/api/roles', roleRoutes);
   app.use('/api/menus', menuRoutes);
+
+  app.use('/api/hr', port0Routes);
+  app.use('/api/stores', port1Routes);
+  app.use('/api/credit-companies', port2Routes);
+  app.use('/api/referral-partners', port3Routes);
+  app.use('/api/memberships', port4Routes);
+  app.use('/api/supplier-payments', port5Routes);
+  app.use('/api/cash-management', port6Routes);
+  app.use('/api/channelling', port7Routes);
+  app.use('/api/queue-tokens', port8Routes);
+  app.use('/api/optician', port9Routes);
+  app.use('/api/medical-certificates', port10Routes);
+  app.use('/api/inpatient-billing', port11Routes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

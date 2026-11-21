@@ -39,6 +39,22 @@ const clinicalNavigation = [
 const clinicalRoutes = new Set<string>(clinicalNavigation.map((item) => item.route));
 
 const managementNavigation = [
+  { route: '/hr', label: 'HR', permission: 'hr.view' },
+  { route: '/payroll', label: 'Payroll', permission: 'payroll.view' },
+  { route: '/stores', label: 'General Stores', permission: 'stores.view' },
+  { route: '/credit-companies', label: 'Credit Companies', permission: 'credit_companies.view' },
+  { route: '/referral-partners', label: 'Referral Partners', permission: 'referral_partners.view' },
+  { route: '/memberships', label: 'Memberships', permission: 'memberships.view' },
+  { route: '/supplier-payments', label: 'Supplier Payments', permission: 'supplier_payments.view' },
+  { route: '/cash-management', label: 'Cash Management', permission: 'cash_management.view' },
+  { route: '/channelling', label: 'Channelling', permission: 'channelling.view' },
+  { route: '/doctor-payments', label: 'Doctor Payments', permission: 'doctor_payments.view' },
+  { route: '/queue-tokens', label: 'Queue Console', permission: 'queue.view' },
+  { route: '/optician', label: 'Optician', permission: 'optician.view' },
+  { route: '/medical-certificates', label: 'Medical Certificates', permission: 'certificates.view' },
+  { route: '/inpatient-billing', label: 'Inpatient Billing', permission: 'inpatient_billing.view' },
+  { route: '/ward-requests', label: 'Ward Medicine Requests', permission: 'inpatient_billing.view' },
+
   { route: '/billing', label: 'Hospital Cashier', permission: 'billing.view' },
   { route: '/pharmacy', label: 'Inventory Mgmt', permission: 'pharmacy.inventory.view' },
   { route: '/suppliers', label: 'Suppliers', permission: 'pharmacy.procurement.view' },

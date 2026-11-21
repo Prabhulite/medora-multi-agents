@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict';
+import type { CheckContext } from './context.js';
+export default async function check(ctx:CheckContext){
+ const base='/api/stores';const tag=`STORES-${Date.now().toString(36).toUpperCase()}`;ctx.asAdmin();
+ const [{today}]=await ctx.dataSource.query("SELECT DATE_FORMAT(CURDATE(),'%Y-%m-%d') AS today");
+ await ctx.dataSource.query('INSERT INTO suppliers (code,name,is_active) VALUES (?,?,1)',[tag,`Stores supplier ${tag}`]);
+ const [{id:supplierId}]=await ctx.dataSource.query('SELECT id FROM suppliers WHERE code=?',[tag]);
+ const main=await ctx.ok('POST',`${base}/locations`,{code:`${tag}-MAIN`,name:'Check main store',storeType:'main'},201);
+ const sub=await ctx.ok('POST',`${base}/locations`,{code:`${tag}-SUB`,name:'Check sub store',storeType:'sub',departmentId:1},201);
+ const category=await ctx.ok('POST',`${base}/categories`,{code:tag,name:`Check category ${tag}`},201);
+ const item=await ctx.ok('POST',`${base}/items`,{code:tag,name:'Synthetic consumable',categoryId:category.id,unit:'pcs',reorderLevel:5},201);
+ assert.equal((await ctx.request('POST',`${base}/items`,{code:`${tag}-BAD`,name:'Bad',categoryId:category.id,unit:'pcs',reorderLevel:-1})).status,422);
+ const receive=()=>ctx.ok('POST',`${base}/grns`,{storeId:main.id,supplierId:Number(supplierId),receivedOn:today,lines:[{itemId:item.id,quantity:20,unitCost:5,batchNo:tag}]},201);
+ const grn=await receive();assert.equal(grn.lines.length,1);
+ const request=await ctx.ok('POST',`${base}/requests`,{fromStoreId:main.id,departmentId:1,requestedOn:today,lines:[{itemId:item.id,quantity:10}]},201);
+ const issue=await ctx.ok('POST',`${base}/requests/${request.id}/issue`,{issuedOn:today,lines:[{requestLineId:request.lines[0].id,quantity:6}]},201);
+ assert.equal((await ctx.ok('GET',`${base}/requests/${request.id}`)).status,'partially_issued');
+ assert.equal((await ctx.request('POST',`${base}/grns/${grn.id}/cancel`,{reason:'Stock has moved'})).status,409);
+ await ctx.ok('POST',`${base}/issues/${issue.id}/returns`,{returnedOn:today,reason:'Unused supplies',lines:[{issueLineId:issue.lines[0].id,quantity:2}]},201);
+ await ctx.ok('POST',`${base}/grns/${grn.id}/returns`,{returnedOn:today,reason:'Supplier return',lines:[{grnLineId:grn.lines[0].id,quantity:1}]},201);
+ const transfer=await ctx.ok('POST',`${base}/issues`,{fromStoreId:main.id,toStoreId:sub.id,issuedOn:today,lines:[{itemId:item.id,quantity:3}]},201);
+ assert.equal(transfer.status,'in_transit');await ctx.ok('POST',`${base}/issues/${transfer.id}/receive`,{receivedOn:today});
+ assert.equal((await ctx.request('POST',`${base}/issues/${transfer.id}/receive`,{receivedOn:today})).status,409);
+ assert.equal((await ctx.request('POST',`${base}/issues`,{fromStoreId:main.id,departmentId:1,issuedOn:today,lines:[{itemId:item.id,quantity:99999}]})).status,409);
+ const stock=await ctx.ok('GET',`${base}/stock?storeId=${main.id}&itemId=${item.id}`);assert.equal(stock[0].quantity,12);
+ await ctx.ok('POST',`${base}/adjustments`,{batchId:stock[0].id,newQuantity:11,adjustedOn:today,reason:'Synthetic count correction'},201);
+ const ledger=await ctx.ok('GET',`${base}/reports/ledger?storeId=${main.id}&itemId=${item.id}`);assert.equal(ledger.closingBalance,11);
+ const fresh=await receive();await ctx.ok('POST',`${base}/grns/${fresh.id}/cancel`,{reason:'Duplicate receipt'});
+ assert.equal((await ctx.ok('GET',`${base}/grns/${fresh.id}`)).status,'cancelled');
+ await ctx.ok('GET',`${base}/reports/stock?storeId=${main.id}`);await ctx.ok('GET',`${base}/reports/reorder?storeId=${sub.id}`);await ctx.ok('GET',`${base}/reports/near-expiry?storeId=${main.id}`);
+ const consumption=await ctx.ok('GET',`${base}/reports/consumption?from=${today}&to=${today}&storeId=${main.id}`);assert.equal(consumption.rows.find((r:{itemId:number})=>Number(r.itemId)===item.id).netQty,4);
+ ctx.asLimitedUser();assert.equal((await ctx.request('GET',`${base}/stock`)).status,403);assert.equal((await ctx.request('POST',`${base}/adjustments`,{batchId:stock[0].id,newQuantity:0,adjustedOn:today,reason:'Unauthorized'})).status,403);ctx.asAdmin();
+}

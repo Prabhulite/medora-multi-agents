@@ -1,3 +1,4 @@
+import { featurePortMenus } from '../modules/feature-port/feature-port.defaults.js';
 import 'reflect-metadata';
 import { seedHospitalRoles } from './hospital-roles.js';
 import { seedStarterServices } from './starter-services.js';
@@ -268,6 +269,7 @@ const OPERATING_ROOMS = [
 ] as const;
 
 const MENUS = [
+  ...featurePortMenus,
   {
     code: 'dashboard',
     label: 'Dashboard',

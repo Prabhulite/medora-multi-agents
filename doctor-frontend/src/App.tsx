@@ -10,16 +10,26 @@ import { DoctorWorkspacePage } from '../../frontend/src/features/doctors/DoctorW
 const AccountSecurityPage = lazy(() => import('../../frontend/src/features/auth/AccountSecurityPage').then((module) => ({ default: module.AccountSecurityPage })));
 const NotificationsPage = lazy(() => import('../../frontend/src/features/notifications/NotificationsPage').then((module) => ({ default: module.NotificationsPage })));
 const PatientDashboardPage = lazy(() => import('../../frontend/src/features/patients/PatientDashboardPage').then((module) => ({ default: module.PatientDashboardPage })));
+const MedicalCertificatesPage = lazy(() => import('../../frontend/src/features/medical-certificates/MedicalCertificatesPage'));
+const OpticianPage = lazy(() => import('../../frontend/src/features/optician/OpticianPage'));
+const ChannellingPage = lazy(() => import('../../frontend/src/features/channelling/ChannellingPage'));
+const QueueConsolePage = lazy(() => import('../../frontend/src/features/queue-tokens/QueueConsolePage'));
+const QueueDisplayPage = lazy(() => import('../../frontend/src/features/queue-tokens/QueueDisplayPage'));
 
 export default function DoctorApp() {
   return <AuthProvider><BrowserRouter><Routes>
     <Route path="/login" element={<LoginPage />} />
+    <Route element={<ProtectedRoute permission="queue.view" />}><Route path="queue-tokens/display/:code?" element={<QueueDisplayPage />} /></Route>
     <Route element={<ProtectedRoute />}>
       <Route path="doctor" element={<DoctorFrontend />}>
         <Route index element={<DoctorWorkspacePage doctorPortal />} />
         <Route path="prescriptions" element={<DoctorPrescriptionsPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="security" element={<AccountSecurityPage />} />
+        <Route element={<ProtectedRoute permission="certificates.view" />}><Route path="medical-certificates" element={<MedicalCertificatesPage />} /></Route>
+        <Route element={<ProtectedRoute permission="optician.view" />}><Route path="optician" element={<OpticianPage />} /></Route>
+        <Route element={<ProtectedRoute permission="channelling.view" />}><Route path="channelling" element={<ChannellingPage />} /></Route>
+        <Route element={<ProtectedRoute permission="queue.view" />}><Route path="queue-tokens" element={<QueueConsolePage />} /></Route>
         <Route element={<ProtectedRoute permission="patients.view" />}><Route path="patients/:id" element={<PatientDashboardPage />} /></Route>
         <Route path="*" element={<Navigate to="/doctor" replace />} />
       </Route>

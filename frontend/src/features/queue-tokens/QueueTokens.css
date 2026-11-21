@@ -1,0 +1,100 @@
+/* Queue console */
+.qtk { padding: 24px; display: grid; gap: 16px; }
+.qtk-muted { color: #637785; }
+.qtk-card { background: #fff; border: 1px solid #dce4ea; border-radius: 12px; padding: 20px; min-width: 0; }
+.qtk-card h2 { margin: 0 0 14px; font-size: 1.1rem; }
+.qtk-card h2 + .qtk-muted, .qtk-card .qtk-list + h2 { margin-top: 18px; }
+.qtk-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(300px, 1fr); gap: 16px; }
+.qtk-bar { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between; }
+.qtk-bar label, .qtk-row label, .qtk-form label, .qtk-field { display: flex; flex-direction: column; gap: 5px; font-weight: 600; font-size: .85rem; }
+.qtk select, .qtk input, .qtk-field input, .qtk-field select { border: 1px solid #aebec8; border-radius: 6px; padding: 8px 10px; font: inherit; background: #fff; min-width: 0; }
+.qtk select:focus, .qtk input:focus, .qtk-field input:focus, .qtk-field select:focus { outline: 2px solid #247d9b; outline-offset: 1px; }
+.qtk-stats { display: flex; flex-wrap: wrap; gap: 8px; }
+.qtk-stats span { padding: 8px 14px; background: #f2f7f9; border-radius: 8px; font-size: .78rem; color: #4f6472; }
+.qtk-stats strong { display: block; font-size: 1.2rem; color: #10242f; }
+.qtk-tabs { display: flex; gap: 4px; border-bottom: 1px solid #dce4ea; overflow-x: auto; }
+.qtk-tabs button { border: 0; border-bottom: 3px solid transparent; background: transparent; padding: 10px 14px; cursor: pointer; color: #205d74; font: inherit; font-weight: 600; white-space: nowrap; }
+.qtk-tabs button:hover, .qtk-tabs button:focus-visible { background: #eaf3f6; }
+.qtk-tabs button.is-active { border-bottom-color: #247d9b; color: #10242f; }
+.qtk-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 14px; }
+.qtk-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.qtk-current { border: 2px solid #f0c36b; background: #fffaf0; border-radius: 12px; padding: 16px; display: grid; gap: 10px; margin-bottom: 12px; }
+.qtk-current__num { font-size: 2.6rem; font-weight: 800; letter-spacing: .04em; display: flex; gap: 12px; align-items: center; color: #10242f; }
+.qtk-current__meta { color: #4f6472; font-size: .9rem; }
+.qtk-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.qtk-list li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid #e8eef2; border-radius: 8px; }
+.qtk-list li strong { min-width: 70px; font-size: 1.05rem; }
+.qtk-list li span { flex: 1; color: #637785; font-size: .85rem; }
+.qtk-scroll { overflow: auto; }
+.qtk-card table { width: 100%; border-collapse: collapse; }
+.qtk-card th, .qtk-card td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #e8eef2; white-space: nowrap; }
+.qtk-card th { color: #586c79; font-size: .78rem; }
+.qtk-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.qtk-wide { grid-column: 1 / -1; }
+.qtk-setup-item { border-bottom: 1px solid #e8eef2; padding: 12px 0; }
+.qtk-setup-item .qtk-row { margin-bottom: 8px; }
+.qtk-chips { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+.qtk-chips li { display: inline-flex; align-items: center; gap: 6px; background: #eaf3f6; border-radius: 999px; padding: 4px 6px 4px 12px; font-size: .85rem; }
+.qtk-chips li.is-off { background: #f1f1f1; color: #8a979f; text-decoration: line-through; }
+.qtk-chips button { border: 0; background: transparent; cursor: pointer; font-size: 1rem; color: inherit; padding: 0 4px; }
+.qtk-field { margin-top: 8px; }
+
+/* Token slip (print) */
+.qtk-slip-backdrop { position: fixed; inset: 0; background: rgba(16, 36, 47, .45); display: grid; place-items: center; z-index: 1000; padding: 16px; }
+.qtk-slip { background: #fff; width: min(340px, 100%); border-radius: 10px; padding: 24px 20px; text-align: center; font-family: inherit; color: #000; }
+.qtk-slip p { margin: 4px 0; }
+.qtk-slip__point { font-weight: 700; font-size: 1.1rem; text-transform: uppercase; }
+.qtk-slip__label { font-size: .85rem; color: #444; margin-top: 12px !important; }
+.qtk-slip__num { font-size: 3.6rem; font-weight: 800; letter-spacing: .05em; line-height: 1.1; }
+.qtk-slip__prio { font-weight: 800; border: 2px solid #000; display: inline-block; padding: 2px 10px; }
+.qtk-slip__time, .qtk-slip__hint { font-size: .8rem; color: #444; }
+.qtk-slip__actions { display: flex; gap: 8px; justify-content: center; margin-top: 16px; }
+
+@media print {
+  body:has(.qtk-slip) #root * { visibility: hidden; }
+  body:has(.qtk-slip) .qtk-slip, body:has(.qtk-slip) .qtk-slip * { visibility: visible !important; }
+  body:has(.qtk-slip) .qtk-slip-backdrop { position: static; background: none; padding: 0; }
+  body:has(.qtk-slip) .qtk-slip { position: absolute; inset: 0 auto auto 0; width: 72mm; border-radius: 0; padding: 4mm; }
+  body:has(.qtk-slip) .qtk-slip__actions { display: none; }
+}
+
+/* Display board */
+.qtk-board { position: fixed; inset: 0; z-index: 900; background: #0b1d26; color: #f4f8fa; display: flex; flex-direction: column; padding: 2vh 2.5vw; gap: 2vh; overflow: auto; font-family: inherit; }
+.qtk-board__head { display: flex; align-items: center; gap: 2vw; border-bottom: 2px solid #23414f; padding-bottom: 1.5vh; }
+.qtk-board__head h1 { margin: 0; flex: 1; font-size: clamp(1.6rem, 3.6vw, 3.4rem); font-weight: 800; }
+.qtk-board__clock { font-size: clamp(1.4rem, 3vw, 3rem); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.qtk-board__clock small { display: block; font-size: clamp(.8rem, 1.2vw, 1.2rem); font-weight: 400; color: #a8c0cc; }
+.qtk-board__fs { background: transparent; border: 1px solid #3c5d6c; color: #a8c0cc; border-radius: 8px; font-size: 1.4rem; padding: 4px 12px; cursor: pointer; }
+.qtk-board__error { background: #7a1f1f; color: #fff; padding: 8px 14px; border-radius: 8px; margin: 0; font-size: 1.1rem; }
+.qtk-board__main { flex: 1; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, .8fr); gap: 2vw; min-height: 0; }
+.qtk-board__label { margin: 0 0 1vh; text-transform: uppercase; letter-spacing: .12em; color: #8fb3c4; font-size: clamp(1rem, 1.6vw, 1.6rem); font-weight: 700; }
+.qtk-board__latest { background: #12384a; border-radius: 18px; padding: 3vh 2vw; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; transition: background .3s; }
+.qtk-board__latest.is-flash { animation: qtk-flash 1s ease-in-out 4; }
+@keyframes qtk-flash { 50% { background: #f2b632; color: #0b1d26; } }
+@media (prefers-reduced-motion: reduce) { .qtk-board__latest.is-flash { animation: none; background: #f2b632; color: #0b1d26; } }
+.qtk-board__big { margin: 0; font-size: clamp(4rem, 11vw, 12rem); font-weight: 900; line-height: 1; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+.qtk-board__counter { margin: 2vh 0 0; font-size: clamp(1.6rem, 3.4vw, 3.6rem); font-weight: 700; }
+.qtk-board__idle { color: #8fb3c4; font-size: clamp(1.2rem, 2vw, 2rem); margin: 0; }
+.qtk-board__counters { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1.5vw; align-content: start; }
+.qtk-board__cell { background: #163545; border-radius: 14px; padding: 2vh 1.2vw; display: flex; flex-direction: column; align-items: center; gap: .5vh; border: 2px solid #2b5568; }
+.qtk-board__cell.is-idle { opacity: .55; }
+.qtk-board__cname { font-size: clamp(1.1rem, 1.8vw, 2rem); color: #a8c0cc; font-weight: 600; }
+.qtk-board__ctoken { font-size: clamp(2.6rem, 5vw, 5.5rem); font-weight: 900; font-variant-numeric: tabular-nums; }
+.qtk-board__cstate { font-size: clamp(.9rem, 1.2vw, 1.3rem); color: #f2b632; font-weight: 700; text-transform: uppercase; }
+.qtk-board__waiting { background: #102a37; border-radius: 18px; padding: 2vh 1.5vw; min-height: 0; overflow: hidden; }
+.qtk-board__waiting ol { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 1vh 1vw; }
+.qtk-board__waiting li { font-size: clamp(1.6rem, 2.8vw, 3rem); font-weight: 800; background: #173b4c; border-radius: 10px; text-align: center; padding: .6vh 0; font-variant-numeric: tabular-nums; }
+.qtk-board__waiting li.is-priority { background: #5a4310; color: #ffd679; }
+.qtk-board--picker { align-items: center; justify-content: center; text-align: center; }
+.qtk-board__picker { display: flex; flex-wrap: wrap; gap: 16px; justify-content: center; }
+.qtk-board__picker button { background: #163545; color: #f4f8fa; border: 2px solid #2b5568; border-radius: 14px; padding: 20px 28px; font: inherit; font-size: 1.4rem; font-weight: 700; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.qtk-board__picker button:hover, .qtk-board__picker button:focus-visible { border-color: #f2b632; outline: none; }
+.qtk-board__picker small { font-size: .9rem; color: #a8c0cc; font-weight: 400; }
+
+@media (max-width: 1100px) { .qtk-board__main { grid-template-columns: 1fr 1fr; } .qtk-board__latest { grid-column: 1 / -1; } }
+@media (max-width: 900px) { .qtk-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
+  .qtk { padding: 16px; }
+  .qtk-form { grid-template-columns: 1fr; }
+  .qtk-board__main { grid-template-columns: 1fr; }
+}

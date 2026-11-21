@@ -97,6 +97,7 @@ import {
   User,
 } from '../database/entities/index.js';
 import { env } from './env.js';
+import { featurePortEntities } from '../modules/feature-port/feature-port.entities.js';
 import { ExpenseActivity } from '../database/entities/ExpenseActivity.js';
 import { SupportTicket } from '../database/entities/SupportTicket.js';
 import { SupportTicketResponse } from '../database/entities/SupportTicketResponse.js';
@@ -120,6 +121,7 @@ export const AppDataSource = new DataSource({
   password: env.DB_PASSWORD,
   database: env.DB_NAME,
   entities: [
+    ...featurePortEntities,
     Vaccine,
     PatientImmunization,
     GlucoseReading,

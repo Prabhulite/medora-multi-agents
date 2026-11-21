@@ -1,8 +1,9 @@
+import { featurePortRolePermissions } from '../modules/feature-port/feature-port.defaults.js';
 import type { DataSource } from 'typeorm';
 import { Permission } from './entities/Permission.js';
 import { Role } from './entities/Role.js';
 
-const hospitalRoles = [
+export const hospitalRoles = [
   { code: 'front_desk', name: 'Front Desk', description: 'Register patients and manage appointments and OP check-in', permissions: 'patients.view patients.create patients.update appointments.view appointments.create appointments.update doctors.view departments.view visits.view visits.checkin visits.checkout' },
   { code: 'physician', name: 'Physician', description: 'Review charts and manage consultations and clinical orders', permissions: 'patients.view doctors.workspace.view visits.view visits.consult clinical.view clinical.create clinical.update laboratory.view laboratory.create radiology.view radiology.create pharmacy.view pharmacy.create inpatient.view vaccination.view vaccination.record' },
   { code: 'ward_nurse', name: 'Ward Nurse', description: 'Manage ward care and nursing handoffs', permissions: 'patients.view clinical.view inpatient.view inpatient.update vaccination.view vaccination.record' },
@@ -54,7 +55,7 @@ export async function seedHospitalRoles(dataSource: DataSource) {
         continue;
       }
       if (await roles.exists({ where: { name: role.name } })) continue;
-      const grants = permissions.split(' ').map((code) => {
+      const grants = [...new Set([...permissions.split(' '), ...(featurePortRolePermissions[role.code] ?? [])])].map((code) => {
         const permission = permissionByCode.get(code);
         if (!permission) throw new Error(`Missing permission ${code} for ${role.code}`);
         return permission;

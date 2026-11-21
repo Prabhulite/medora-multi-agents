@@ -56,6 +56,23 @@ const ReportsPage = lazy(() => import('../../frontend/src/features/reports/Repor
 const AutomationSettingsPage = lazy(() => import('../../frontend/src/features/automation/AutomationSettingsPage'));
 const AuditLogsPage = lazy(() => import('../../frontend/src/features/audit/AuditLogsPage').then((module) => ({ default: module.AuditLogsPage })));
 
+const HRPage = lazy(() => import('../../frontend/src/features/hr/HRPage'));
+const PayrollPage = lazy(() => import('../../frontend/src/features/hr/PayrollPage'));
+const StoresPage = lazy(() => import('../../frontend/src/features/stores/StoresPage'));
+const CreditCompaniesPage = lazy(() => import('../../frontend/src/features/credit-companies/CreditCompaniesPage'));
+const ReferralPartnersPage = lazy(() => import('../../frontend/src/features/referral-partners/ReferralPartnersPage'));
+const MembershipsPage = lazy(() => import('../../frontend/src/features/memberships/MembershipsPage'));
+const SupplierPaymentsPage = lazy(() => import('../../frontend/src/features/supplier-payments/SupplierPaymentsPage'));
+const CashManagementPage = lazy(() => import('../../frontend/src/features/cash-management/CashManagementPage'));
+const ChannellingPage = lazy(() => import('../../frontend/src/features/channelling/ChannellingPage'));
+const DoctorPaymentsPage = lazy(() => import('../../frontend/src/features/channelling/DoctorPaymentsPage'));
+const QueueConsolePage = lazy(() => import('../../frontend/src/features/queue-tokens/QueueConsolePage'));
+const OpticianPage = lazy(() => import('../../frontend/src/features/optician/OpticianPage'));
+const MedicalCertificatesPage = lazy(() => import('../../frontend/src/features/medical-certificates/MedicalCertificatesPage'));
+const InpatientBillingPage = lazy(() => import('../../frontend/src/features/inpatient-billing/InpatientBillingPage'));
+const WardRequestsPage = lazy(() => import('../../frontend/src/features/inpatient-billing/WardRequestsPage'));
+const QueueDisplayPage = lazy(() => import('../../frontend/src/features/queue-tokens/QueueDisplayPage'));
+
 export default function App() {
   return (
     <AuthProvider>
@@ -64,9 +81,56 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="doctor/*" element={<main className="portal-access-message"><h1>Doctor portal moved</h1><p>The doctor workspace now has its own frontend.</p><a href={doctorPortalUrl}>Open doctor portal</a></main>} />
 
+          <Route element={<ProtectedRoute permission="queue.view" />}><Route path="queue-tokens/display/:code?" element={<QueueDisplayPage />} /></Route>
           <Route element={<ProtectedRoute />}>
             <Route element={<AdminFrontend />}>
               <Route index element={<DashboardPage />} />
+              <Route element={<ProtectedRoute permission="hr.view" />}>
+                <Route path="hr" element={<HRPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="payroll.view" />}>
+                <Route path="payroll" element={<PayrollPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="stores.view" />}>
+                <Route path="stores" element={<StoresPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="credit_companies.view" />}>
+                <Route path="credit-companies" element={<CreditCompaniesPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="referral_partners.view" />}>
+                <Route path="referral-partners" element={<ReferralPartnersPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="memberships.view" />}>
+                <Route path="memberships" element={<MembershipsPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="supplier_payments.view" />}>
+                <Route path="supplier-payments" element={<SupplierPaymentsPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="cash_management.view" />}>
+                <Route path="cash-management" element={<CashManagementPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="channelling.view" />}>
+                <Route path="channelling" element={<ChannellingPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="doctor_payments.view" />}>
+                <Route path="doctor-payments" element={<DoctorPaymentsPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="queue.view" />}>
+                <Route path="queue-tokens" element={<QueueConsolePage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="optician.view" />}>
+                <Route path="optician" element={<OpticianPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="certificates.view" />}>
+                <Route path="medical-certificates" element={<MedicalCertificatesPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="inpatient_billing.view" />}>
+                <Route path="inpatient-billing" element={<InpatientBillingPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="inpatient_billing.view" />}>
+                <Route path="ward-requests" element={<WardRequestsPage />} />
+              </Route>
+
               <Route path="account/security" element={<AccountSecurityPage />} />
               <Route element={<ProtectedRoute permission="hospital_profile.view" />}>
                 <Route path="hospital-profile" element={<HospitalProfilePage />} />

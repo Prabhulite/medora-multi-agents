@@ -1,0 +1,25 @@
+import { Router } from 'express';
+import { authenticate } from '../../middleware/authenticate.js';
+import { authorize, authorizeAny } from '../../middleware/authorize.js';
+import { validate } from '../../middleware/validate.js';
+import { asyncHandler } from '../../shared/utils/asyncHandler.js';
+import { sendCreated, sendSuccess } from '../../shared/utils/response.js';
+import { supplierPaymentsService as service } from './supplier-payments.service.js';
+import { approveSchema, createVoucherSchema, duesSchema, listVouchersSchema, optionalRangeSchema, rangeSchema, reasonSchema, settleSchema, updateVoucherSchema, voucherIdSchema } from './supplier-payments.validators.js';
+
+const router = Router();
+router.use(authenticate);
+const id = (req: { params: Record<string, string> }) => Number(req.params.id);
+router.get('/suppliers', authorize('supplier_payments.view'), asyncHandler(async (_req, res) => sendSuccess(res, await service.listSuppliers())));
+router.get('/dues', authorize('supplier_payments.view'), validate(duesSchema, 'query'), asyncHandler(async (req, res) => sendSuccess(res, await service.dues(req.query as never))));
+router.get('/reports/status-summary', authorize('supplier_payments.view'), validate(optionalRangeSchema, 'query'), asyncHandler(async (req, res) => sendSuccess(res, await service.statusSummary(req.query.from as string | undefined, req.query.to as string | undefined))));
+router.get('/reports/payments', authorize('supplier_payments.view'), validate(rangeSchema, 'query'), asyncHandler(async (req, res) => sendSuccess(res, await service.paymentsDone(req.query as never))));
+router.get('/vouchers', authorize('supplier_payments.view'), validate(listVouchersSchema, 'query'), asyncHandler(async (req, res) => sendSuccess(res, await service.list(req.query as never))));
+router.get('/vouchers/:id', authorize('supplier_payments.view'), validate(voucherIdSchema, 'params'), asyncHandler(async (req, res) => sendSuccess(res, await service.get(id(req)))));
+router.post('/vouchers', authorize('supplier_payments.prepare'), validate(createVoucherSchema), asyncHandler(async (req, res) => sendCreated(res, await service.create(req.body, req.user!.id))));
+router.put('/vouchers/:id', authorize('supplier_payments.prepare'), validate(voucherIdSchema, 'params'), validate(updateVoucherSchema), asyncHandler(async (req, res) => sendSuccess(res, await service.update(id(req), req.body))));
+router.post('/vouchers/:id/approve', authorize('supplier_payments.approve'), validate(voucherIdSchema, 'params'), validate(approveSchema), asyncHandler(async (req, res) => sendSuccess(res, await service.approve(id(req), req.body.comments, req.user!.id))));
+router.post('/vouchers/:id/reject', authorize('supplier_payments.approve'), validate(voucherIdSchema, 'params'), validate(reasonSchema), asyncHandler(async (req, res) => sendSuccess(res, await service.reject(id(req), req.body.reason, req.user!.id))));
+router.post('/vouchers/:id/settle', authorize('supplier_payments.settle'), validate(voucherIdSchema, 'params'), validate(settleSchema), asyncHandler(async (req, res) => sendSuccess(res, await service.settle(id(req), req.body, req.user!.id))));
+router.post('/vouchers/:id/cancel', authorizeAny('supplier_payments.prepare', 'supplier_payments.approve'), validate(voucherIdSchema, 'params'), validate(reasonSchema), asyncHandler(async (req, res) => sendSuccess(res, await service.cancel(id(req), req.body.reason, req.user!.id))));
+export default router;
