@@ -76,7 +76,7 @@ robocopy "$package" "$target" /E /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Copying files failed (robocopy $LASTEXITCODE)" }
 Set-CurrentRelease $p $target
 
-Write-Step 'Writing settings (data\.env, readable by administrators only)'
+Write-Step 'Writing settings and locking the Medora folder to administrators'
 $hostName = $env:COMPUTERNAME.ToLower()
 $envText = @"
 # Medora settings for this hospital. Keep private. Changes take effect after restarting the "Medora Server" task.
@@ -107,7 +107,8 @@ BACKUP_COPY_DIR=$BackupCopyDir
 "@
 [IO.File]::WriteAllText($p.EnvFile, $envText, (New-Object Text.UTF8Encoding($false)))
 $adminPw = $null
-Protect-Folder $p.Data
+# Program, settings, licence, logs and backups: Administrators and SYSTEM only (staff cannot open or copy them).
+Protect-Folder $p.Root
 
 Write-Step 'Creating the database tables and starter data'
 $setupLog = Join-Path $p.Logs 'install.log'
