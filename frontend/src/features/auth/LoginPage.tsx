@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from 'react-router-dom';
 import brandPanel from '../../assets/medora/login-brand-panel.png';
 import softserveHub from '../../assets/medora/softserve-hub.png';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
+import { LicenseBanner } from '../../components/layout/LicenseBanner';
 import { useAuth } from './AuthContext';
 import './LoginPage.css';
 
@@ -68,6 +69,7 @@ export function LoginPage() {
             <h1>Sign In</h1>
             <p className="signin__subtitle">Access your Medora HMS account</p>
 
+            <LicenseBanner compact />
             {formError ? <div className="signin__alert" role="alert">{formError}</div> : null}
 
             <label className={`signin__field${errors.username ? ' has-error' : ''}`}>

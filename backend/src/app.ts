@@ -5,6 +5,7 @@ import morgan from 'morgan';
 import { env } from './config/env.js';
 import { AppDataSource } from './config/data-source.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { licenseGuard, licenseStatusHandler, releaseVersion } from './licensing/license.guard.js';
 import appointmentRoutes from './modules/appointments/routes/appointment.routes.js';
 import visitRoutes from './modules/visits/routes/visit.routes.js';
 import clinicalRoutes from './modules/clinical/routes/clinical.routes.js';
@@ -90,6 +91,7 @@ export function createApp() {
       data: {
         service: 'medora-backend',
         env: env.NODE_ENV,
+        version: releaseVersion(),
       },
     });
   });
@@ -101,6 +103,9 @@ export function createApp() {
       res.status(503).json({ success: false, message: 'Database is unavailable' });
     }
   });
+
+  app.get('/api/license/status', licenseStatusHandler);
+  app.use('/api', licenseGuard);
 
   // Strict limit only for password attempts. Session checks (/api/auth/me) run on every page load and
   // fall under the general API limit; limiting them here logged busy staff out.

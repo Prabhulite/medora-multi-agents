@@ -1,6 +1,7 @@
 import { useHospitalName } from '../../lib/hospital';
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { LicenseBanner } from './LicenseBanner';
 import medoraHorizontalLogo from '../../assets/medora/medora-horizontal.png';
 import { useAuth } from '../../features/auth/AuthContext';
 import { ChatSidebar } from '../../features/chat/ChatSidebar';
@@ -546,6 +547,7 @@ export function AppShell() {
         </header>
 
         <main className="app-shell__content">
+          <LicenseBanner />
           <Suspense
             fallback={
               <div className="app-shell__loading">

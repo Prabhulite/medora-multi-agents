@@ -9,6 +9,7 @@ import { notificationsApi } from '../../frontend/src/features/notifications/noti
 import { adminPortalUrl } from '../../frontend/src/lib/portal-urls';
 import { hasPermission } from '../../frontend/src/lib/permissions';
 import { useHospitalName } from '../../frontend/src/lib/hospital';
+import { LicenseBanner } from '../../frontend/src/components/layout/LicenseBanner';
 import './DoctorFrontend.css';
 
 const titles: Record<string, string> = { '/doctor': 'My patients', '/doctor/prescriptions': 'Prescriptions', '/doctor/notifications': 'Notifications', '/doctor/security': 'Account security', '/doctor/medical-certificates': 'Medical certificates', '/doctor/queue-tokens': 'Queue tokens', '/doctor/laboratory': 'Laboratory' };
@@ -60,7 +61,7 @@ export function DoctorFrontend() {
         <button className="doctor-frontend__icon-btn" type="button" onClick={() => setChatOpen(true)} aria-label="Open staff chat" title="Staff chat"><Icon name="chat" /></button><NavLink className="doctor-frontend__icon-btn" to="/doctor/notifications" aria-label={unread ? `${unread} unread notifications` : 'Notifications'} title="Notifications"><Icon name="bell" />{unread > 0 && <span className="doctor-frontend__badge">{unread > 99 ? '99+' : unread}</span>}</NavLink>
         <div className="doctor-frontend__profile"><button type="button" className="doctor-frontend__avatar" onClick={() => setProfileOpen((current) => !current)} aria-label="Profile menu" aria-expanded={profileOpen}>{initials || 'DR'}</button>{profileOpen && <div className="doctor-frontend__profile-menu"><strong>{user.fullName}</strong><small>Physician</small><NavLink to="/doctor/security">Account security</NavLink><button type="button" onClick={() => { logout(); navigate('/login', { replace: true }); }}>Logout</button></div>}</div>
       </div>
-    </header><main><Outlet /></main></div>
+    </header><main><LicenseBanner /><Outlet /></main></div>
     <ChatSidebar open={chatOpen} onClose={() => setChatOpen(false)} />
   </div>;
 }

@@ -7,7 +7,8 @@ import type { LoginInput } from '../validators/auth.validators.js';
 export const authController = {
   async login(req: Request, res: Response) {
     const { sessionSeconds, ...result } = await authService.login(req.body as LoginInput);
-    const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+    // Secure cookies are only sent over HTTPS; a hospital LAN install runs on plain http://<computer>:<port>.
+    const secure = process.env.NODE_ENV === 'production' && (process.env.APP_URL ?? '').startsWith('https:') ? '; Secure' : '';
     res.setHeader('Set-Cookie', `medora_session=${result.token}; Max-Age=${sessionSeconds}; Path=/; HttpOnly; SameSite=Lax${secure}`);
     return sendSuccess(res, result, 'Login successful');
   },

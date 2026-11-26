@@ -11,3 +11,8 @@ _pdf_*.png
 *.tsbuildinfo
 backups/
 .superdesign/tmp/
+
+# Release packages, issued licences and signing keys never go into git
+releases/
+*.pem
+*.key

@@ -1,0 +1,14 @@
+{
+  "name": "medora-office-tools",
+  "private": true,
+  "type": "module",
+  "description": "Office-only tools: signing key, licences, release packages. Never shipped to hospitals.",
+  "scripts": {
+    "keys": "node medora-keys.mjs",
+    "license": "node issue-license.mjs",
+    "release": "node build-release.mjs"
+  },
+  "devDependencies": {
+    "javascript-obfuscator": "^4.1.1"
+  }
+}

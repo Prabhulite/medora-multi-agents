@@ -26,7 +26,8 @@
     "db:restore:prod": "node dist/database/restore.js",
     "db:backup-check": "npm run build && tsx src/database/backup-restore-check.ts",
     "smoke": "tsx src/smoke.ts",
-    "test:integration": "tsx src/integration-check.ts"
+    "test:integration": "tsx src/integration-check.ts",
+    "test:license": "tsx --test src/licensing/license.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
