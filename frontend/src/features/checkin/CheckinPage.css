@@ -468,3 +468,63 @@
   background: #f0f8f3;
   border-color: #70b58c;
 }
+
+/* OPD list: one clean line per patient */
+.checkin-list-table td { vertical-align: middle; }
+.opd-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.opd-cell strong { font-weight: 600; color: #1f2937; }
+.opd-cell span { font-size: .85rem; color: #6b7280; }
+.opd-status { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: .82rem; font-weight: 600; white-space: nowrap; }
+.opd-status--waiting { background: #fff4e5; color: #b45309; }
+.opd-status--consulting { background: #e8f1fd; color: #1f5fbf; }
+.opd-status--done { background: #e7f6ee; color: #15803d; }
+.opd-bill { display: flex; flex-direction: column; gap: 2px; }
+.opd-bill__amount { font-weight: 600; color: #15803d; }
+.opd-bill__none { font-size: .85rem; color: #9ca3af; }
+.opd-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.opd-links button { background: none; border: 0; padding: 2px 0; color: #0b6b4f; font-weight: 600; cursor: pointer; font-size: .9rem; }
+.opd-links button:hover { text-decoration: underline; }
+.opd-links button:disabled { color: #9ca3af; cursor: default; }
+.opd-links small { color: #6b7280; }
+.checkin-list-table .ui-table td, .checkin-list-table .ui-table th { text-align: left; }
+.checkin-list-table .opd-cell { align-items: flex-start; text-align: left; }
+.checkin-list-table .opd-links button {
+  background: none !important; border: 0 !important; box-shadow: none !important; min-height: 0; height: auto;
+  padding: 2px 0 !important; border-radius: 0; color: #0b6b4f !important; font-weight: 600; font-size: .9rem; width: auto;
+}
+.checkin-list-table .opd-links button:hover { text-decoration: underline; }
+
+.checkin-toolbar { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.checkin-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; padding: 0; }
+.opd-uhid { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.opd-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.opd-followup { flex-basis: 100%; text-align: right; color: var(--color-text-secondary); font-size: 12px; }
+
+/* Filters and page buttons on one line. */
+.checkin-list-filters { flex-wrap: nowrap; }
+.checkin-list-filters .ui-field { padding-bottom: 0; min-width: 130px; }
+.checkin-list-filters__actions { display: flex; gap: 8px; margin-left: auto; flex: none; padding-bottom: 2px; }
+@media (max-width: 900px) { .checkin-list-filters { flex-wrap: wrap; } .checkin-list-filters__actions { width: 100%; justify-content: flex-end; } }
+
+/* Admitted / returning patient notes */
+.checkin-admitted-tag { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #fde8e8; color: #b42318; font-size: 11px; font-style: normal; font-weight: 700; vertical-align: middle; }
+.checkin-patient-note { margin-top: 8px; padding: 8px 12px; border-radius: 8px; background: #eef7f2; border: 1px solid #cfe6da; color: #1f3d31; font-size: 13px; line-height: 1.45; }
+.checkin-patient-note--admitted { background: #fdf0f0; border-color: #f3c2c2; color: #8a1c1c; }
+.checkin-patient-note__link { border: 0; background: none; padding: 0; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+/* Let the page shrink to the screen; wide tables scroll inside their own box. */
+.checkin-page { grid-template-columns: minmax(0, 1fr); }
+.checkin-page > * { min-width: 0; }
+@media (max-width: 760px) {
+  .checkin-list-filters .ui-field { flex: 1 1 calc(50% - 6px); min-width: 0; max-width: none; }
+  .checkin-list-filters__actions .ui-btn { flex: 1; }
+}
+
+/* Patients already matching the mobile / name typed at registration */
+.checkin-duplicates { margin-top: 10px; padding: 10px 12px; border: 1px solid #f0c36d; background: #fff8e6; border-radius: 8px; font-size: 0.88rem; }
+.checkin-duplicates ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.checkin-duplicates li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.checkin-duplicates__new { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; border-top: 1px dashed #e2c37f; padding-top: 8px; }
+
+/* UHID in the OPD list opens the patient record. */
+.opd-uhid--link { color: #13804e; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.opd-uhid--link:hover { color: #0b5e37; }

@@ -21,20 +21,36 @@ export function PrintDocument({ children }: { children: ReactNode }) {
   return createPortal(children, host);
 }
 
+/**
+ * Opens the print dialog and runs `done` (e.g. take the printout off the page) only after the dialog closes.
+ * Some browsers build the preview after window.print() returns, so removing the printout straight away printed a blank page.
+ */
+export function printThen(done: () => void) {
+  let finished = false;
+  const finish = () => { if (finished) return; finished = true; window.removeEventListener('afterprint', finish); done(); };
+  window.addEventListener('afterprint', finish);
+  window.print();
+  // Safety net for browsers that never send "afterprint": tidy up after a minute.
+  window.setTimeout(finish, 60_000);
+}
+
 /** Hospital header used on every printout. */
-export function PrintLetterhead({ letterhead, title }: { letterhead: Letterhead | null; title: string }) {
+export function PrintLetterhead({ letterhead, title }: { letterhead: Letterhead | null; title?: string }) {
   const address = letterhead ? [letterhead.address, letterhead.city, letterhead.state, letterhead.pincode].filter(Boolean).join(', ') : '';
-  const contact = letterhead ? [letterhead.contactNumber && `Ph: ${letterhead.contactNumber}`, letterhead.email, letterhead.website].filter(Boolean).join(' · ') : '';
-  return <header className="print-letterhead">
-    {isImageSrc(letterhead?.logoData) ? <img src={letterhead!.logoData!} alt="" /> : null}
-    <div className="print-letterhead__text">
-      <h1>{letterhead?.hospitalName || 'VRSI'}</h1>
-      {address ? <p>{address}</p> : null}
-      {contact ? <p>{contact}</p> : null}
-      {letterhead?.registrationNumber ? <p>Reg. No. {letterhead.registrationNumber}</p> : null}
-    </div>
-    <div className="print-letterhead__title">{title}</div>
-  </header>;
+  const contact = letterhead ? [letterhead.contactNumber && `Ph: ${letterhead.contactNumber}`, letterhead.email, letterhead.website?.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')].filter(Boolean).join(' · ') : '';
+  // The document title prints as its own line under the letterhead, so it never squeezes the hospital's details.
+  return <>
+    <header className="print-letterhead">
+      {isImageSrc(letterhead?.logoData) ? <img src={letterhead!.logoData!} alt="" /> : null}
+      <div className="print-letterhead__text">
+        <h1>{letterhead?.hospitalName || 'VRSI'}</h1>
+        {address ? <p>{address}</p> : null}
+        {contact ? <p>{contact}</p> : null}
+        {letterhead?.registrationNumber || letterhead?.gstNumber ? <p>{[letterhead.registrationNumber && `Reg. No. ${letterhead.registrationNumber}`, letterhead.gstNumber && `GSTIN: ${letterhead.gstNumber}`].filter(Boolean).join(' · ')}</p> : null}
+      </div>
+    </header>
+    {title ? <div className="print-letterhead__title">{title}</div> : null}
+  </>;
 }
 
 export const formatPrintDate = (value: string | Date | null | undefined, withTime = false) => {

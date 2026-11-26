@@ -22,8 +22,15 @@ router.use(authenticate);
 
 router.get('/', authorize('doctors.view'), asyncHandler(doctorController.list));
 router.get('/consultants', authorizeAny('visits.view', 'visits.checkin', 'appointments.create', 'billing.create', 'inpatient.create', 'patients.create', 'patients.update', 'surgery.view', 'doctors.view'), asyncHandler(async (_req, res) => {
-  const doctors = await AppDataSource.getRepository(Doctor).find({ where: { isActive: true }, select: { id: true, doctorCode: true, name: true, departmentId: true, isActive: true }, order: { name: 'ASC' } });
-  return sendSuccess(res, doctors);
+  const doctors = await AppDataSource.getRepository(Doctor).find({ where: { isActive: true }, relations: { consultationFee: true }, order: { name: 'ASC' } });
+  // Fees let the OP bill add the consultation charge in one tap (set them under Doctors > Edit > Fees).
+  const fee = (value: unknown) => (value === null || value === undefined ? null : Number(value));
+  return sendSuccess(res, doctors.map((d) => ({
+    id: d.id, doctorCode: d.doctorCode, name: d.name, departmentId: d.departmentId, isActive: d.isActive,
+    qualification: d.qualification, reviewValidityDays: d.reviewValidityDays,
+    newConsultationFee: fee(d.consultationFee?.newConsultationFee), followUpConsultationFee: fee(d.consultationFee?.followUpConsultationFee),
+    emergencyConsultationFee: fee(d.consultationFee?.emergencyConsultationFee),
+  })));
 }));
 router.get('/me/workspace', authorize('doctors.workspace.view'), asyncHandler(doctorWorkspaceController.getMine));
 router.get('/account-candidates', authorize('doctors.account_link'), validate(accountCandidateSchema, 'query'), asyncHandler(doctorAccountController.candidates));

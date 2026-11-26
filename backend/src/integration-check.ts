@@ -9,6 +9,48 @@ import type { NextFunction, Request, Response } from 'express';
 import { rateLimit } from './middleware/rateLimit.js';
 
 dotenv.config();
+
+/** Opens a Server-Sent Events stream and lets a check wait for a named event. */
+async function openEventStream(url: string, bearer: string) {
+  const controller = new AbortController();
+  const response = await fetch(url, { headers: { authorization: `Bearer ${bearer}`, accept: 'text/event-stream' }, signal: controller.signal });
+  if (!response.ok || !response.body) throw new Error(`Stream ${url} failed: ${response.status}`);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const events: string[] = [];
+  const waiters: Array<() => void> = [];
+  void (async () => {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let index: number;
+        while ((index = buffer.indexOf('\n\n')) >= 0) {
+          const block = buffer.slice(0, index); buffer = buffer.slice(index + 2);
+          const name = block.split('\n').find((line) => line.startsWith('event: '))?.slice(7);
+          if (name) { events.push(name); waiters.splice(0).forEach((wake) => wake()); }
+        }
+      }
+    } catch { /* aborted */ }
+  })();
+  return {
+    status: response.status,
+    contentType: response.headers.get('content-type') ?? '',
+    async waitFor(name: string, timeoutMs = 3000) {
+      const deadline = Date.now() + timeoutMs;
+      for (;;) {
+        const at = events.indexOf(name);
+        if (at >= 0) { events.splice(0, at + 1); return true; }
+        const left = deadline - Date.now();
+        if (left <= 0) return false;
+        await new Promise<void>((resolve) => { const t = setTimeout(resolve, left); waiters.push(() => { clearTimeout(t); resolve(); }); });
+      }
+    },
+    close() { controller.abort(); },
+  };
+}
 const limiter = rateLimit({ windowMs: 60_000, max: 2, keyPrefix: `integration-${randomBytes(4).toString('hex')}` });
 let rateLimitError: unknown;
 let retryAfter = '';
@@ -77,12 +119,28 @@ try {
   assert.deepEqual(readiness, { service: 'medora-backend', database: 'ready' });
   token = (await ok('POST', '/api/auth/login', { username: 'integration_admin', password: 'Temporary!Pass123' })).token;
   assert.ok(token);
+  // Remember me: the session cookie lasts 30 days instead of 8 hours.
+  const loginCookie = async (rememberMe?: boolean) => (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'integration_admin', password: 'Temporary!Pass123', ...(rememberMe === undefined ? {} : { rememberMe }) }) })).headers.get('set-cookie') ?? '';
+  assert.match(await loginCookie(true), /Max-Age=2592000;/, 'Remember me: cookie lasts 30 days');
+  const { authService: auth } = await import('./modules/auth/services/auth.service.js');
+  assert.equal((await auth.login({ username: 'integration_admin', password: 'Temporary!Pass123' })).sessionSeconds, 28800, 'Normal sign-in lasts 8 hours');
+  assert.equal((await auth.login({ username: 'integration_admin', password: 'Temporary!Pass123', rememberMe: true })).sessionSeconds, 30 * 86400);
   const adminToken = token;
   const trialVaccine = await ok('POST', '/api/vaccination/vaccines', { code: 'IT-VACCINE', name: 'Integration vaccine' }, 201);
   assert.equal((await request('POST', '/api/vaccination/vaccines', { code: 'IT-VACCINE', name: 'Duplicate' })).status, 409);
   const immunization = await ok('POST', '/api/vaccination/records', { patientId: 1, vaccineId: trialVaccine.id, doseNumber: 1, administeredOn: '2026-01-15', lotNumber: 'IT-LOT' }, 201);
   assert.equal((await ok('GET', '/api/vaccination/patients/1/records'))[0].id, immunization.id);
   assert.equal((await ok('GET', '/api/vaccination/report?from=2026-01-01&to=2026-01-31')).some((row: { id: number }) => row.id === immunization.id), true);
+  // Several vaccines at one visit, each with a price for the bill; all-or-nothing.
+  const priced = await ok('POST', '/api/vaccination/vaccines', { code: 'IT-VAC-2', name: 'Integration vaccine two', price: 450 }, 201);
+  assert.equal(priced.price, 450);
+  assert.equal((await ok('PATCH', `/api/vaccination/vaccines/${trialVaccine.id}`, { price: 300 })).price, 300);
+  const batch = await ok('POST', '/api/vaccination/records/batch', { patientId: 1, administeredOn: '2026-01-20', items: [{ vaccineId: trialVaccine.id, doseNumber: 2 }, { vaccineId: priced.id, doseNumber: 1, nextDueOn: '2026-02-20' }] }, 201);
+  assert.deepEqual(batch.map((row: { price: number | null }) => row.price), [300, 450]);
+  const repeatBatch = await request('POST', '/api/vaccination/records/batch', { patientId: 1, administeredOn: '2026-01-21', items: [{ vaccineId: priced.id, doseNumber: 2 }, { vaccineId: trialVaccine.id, doseNumber: 1 }] });
+  assert.equal(repeatBatch.status, 409, 'An already-recorded dose rejects the whole batch');
+  assert.equal((await ok('GET', '/api/vaccination/patients/1/records')).filter((row: { vaccineId: number; doseNumber: number }) => row.vaccineId === priced.id && row.doseNumber === 2).length, 0, 'Nothing from the rejected batch was saved');
+  assert.equal((await request('POST', '/api/vaccination/records/batch', { patientId: 1, administeredOn: '2026-01-21', items: [{ vaccineId: priced.id, doseNumber: 3 }, { vaccineId: priced.id, doseNumber: 3 }] })).status, 422);
   assert.equal((await request('POST', '/api/vaccination/records', { patientId: 1, vaccineId: trialVaccine.id, doseNumber: 1, administeredOn: '2026-01-15' })).status, 409);
   const glucose = await ok('POST', '/api/glucose-monitoring/patients/1/readings', { valueMgDl: 110, context: 'fasting', measuredAt: '2026-01-15T08:00:00.000Z' }, 201);
   assert.equal((await ok('GET', '/api/glucose-monitoring/patients/1/readings'))[0].id, glucose.id);
@@ -209,7 +267,7 @@ try {
   assert.deepEqual(concurrentResourceBookings.map((result) => result.status).sort(), [200, 409]);
   assert.equal((await request('POST', `/api/radiology/orders/${imaging.id}/communications`, { outcome: 'attempted', method: 'phone', recipientName: 'Dr Test', findingSummary: 'Urgent finding', occurredAt: new Date().toISOString() })).status, 409);
   assert.equal((await request('POST', `/api/radiology/orders/${imaging.id}/addenda`, { reason: 'Clarify finding', addendum: 'Additional description' })).status, 409);
-  assert.equal((await request('PATCH', `/api/radiology/orders/${imaging.id}/report`, { status: 'reported', reportText: 'Final image report', reviewAttested: true })).status, 409);
+  assert.equal((await request('PATCH', `/api/radiology/orders/${imaging.id}/report`, { status: 'reported', reportText: 'Final image report', impression: 'No acute abnormality', reviewAttested: true })).status, 409);
   assert.equal((await ok('PATCH', `/api/radiology/orders/${imaging.id}/report`, { status: 'performed', reportText: 'Preliminary image report', impression: 'Preliminary impression' })).status, 'performed');
   const authorDraft = (await ok('GET', '/api/radiology/orders?patientId=1')).find((row: { id: number }) => row.id === imaging.id);
   assert.equal(authorDraft.reportText, 'Preliminary image report');
@@ -241,6 +299,7 @@ try {
   assert.equal((await ok('GET', `/api/radiology/orders/${imaging.id}/communications`)).map((row: { id: number }) => row.id).join(','), `${callAttempt.id},${callDelivered.id}`);
   assert.equal((await request('PATCH', `/api/radiology/orders/${imaging.id}/report`, { status: 'reported', reportText: 'Final image report' })).status, 422);
   assert.equal((await request('PATCH', `/api/radiology/orders/${imaging.id}/report`, { status: 'reported', reportText: 'Final image report', reviewAttested: false })).status, 422);
+  assert.equal((await request('PATCH', `/api/radiology/orders/${imaging.id}/report`, { status: 'reported', reportText: 'Final image report', impression: '  ', reviewAttested: true })).status, 422, 'A final report needs an impression (a blank one is refused)');
   assert.equal((await request('GET', `/api/radiology/orders/${imaging.id}/archive`)).status, 409);
   assert.equal((await ok('PATCH', `/api/radiology/orders/${imaging.id}/report`, { status: 'reported', reportText: 'Final image report', reviewAttested: true })).status, 'reported');
   const radiologyArchive = await ok('GET', `/api/radiology/orders/${imaging.id}/archive`);
@@ -265,7 +324,7 @@ try {
   assert.equal((await ok('GET', `/api/radiology/orders/${imaging.id}/communications`))[0].findingSummary, 'Urgent finding discussed');
   assert.equal((await ok('GET', `/api/radiology/orders/${imaging.id}/communications`))[0].note, 'Awaiting return call');
   token = adminToken;
-  assert.equal((await request('PATCH', `/api/radiology/orders/${imaging.id}/report`, { status: 'reported', reportText: 'Changed final report', reviewAttested: true })).status, 409);
+  assert.equal((await request('PATCH', `/api/radiology/orders/${imaging.id}/report`, { status: 'reported', reportText: 'Changed final report', impression: 'No acute abnormality', reviewAttested: true })).status, 409);
   assert.equal((await request('POST', `/api/radiology/orders/${imaging.id}/addenda`, { reason: 'Bad', addendum: 'Additional description' })).status, 422);
   const radiologyAddendum = await ok('POST', `/api/radiology/orders/${imaging.id}/addenda`, { reason: 'Clarify finding', addendum: 'Additional description' }, 201);
   const correctedImagingQueue = await ok('GET', '/api/radiology/communication-queue?page=1&pageSize=1');
@@ -297,7 +356,7 @@ try {
   assert.equal((await ok('GET', '/api/radiology/communication-queue')).items[0].attemptCount, 1);
   await ok('POST', `/api/radiology/orders/${urgentImaging.id}/communications`, { outcome: 'delivered', method: 'phone', recipientName: 'Dr Test', findingSummary: 'Urgent imaging observation', occurredAt: new Date().toISOString() }, 201);
   assert.equal((await ok('GET', '/api/radiology/communication-queue')).total, 0);
-  await ok('PATCH', `/api/radiology/orders/${urgentImaging.id}/report`, { status: 'reported', reportText: 'Final urgent imaging observation', reviewAttested: true });
+  await ok('PATCH', `/api/radiology/orders/${urgentImaging.id}/report`, { status: 'reported', reportText: 'Final urgent imaging observation', impression: 'No acute abnormality', reviewAttested: true });
   const finalizedImagingQueue = await ok('GET', '/api/radiology/communication-queue');
   assert.equal(finalizedImagingQueue.total, 1);
   assert.equal(finalizedImagingQueue.items[0].id, urgentImaging.id);
@@ -313,8 +372,8 @@ try {
   await ok('PATCH', `/api/radiology/orders/${concurrentImaging.id}/report`, { status: 'performed' });
   assert.equal((await request('PATCH', `/api/radiology/orders/${concurrentImaging.id}/report`, { status: 'reported', reportText: '', reviewAttested: true })).status, 422);
   const finalAttempts = await Promise.all([
-    request('PATCH', `/api/radiology/orders/${concurrentImaging.id}/report`, { status: 'reported', reportText: 'First final report', reviewAttested: true }),
-    request('PATCH', `/api/radiology/orders/${concurrentImaging.id}/report`, { status: 'reported', reportText: 'Second final report', reviewAttested: true }),
+    request('PATCH', `/api/radiology/orders/${concurrentImaging.id}/report`, { status: 'reported', reportText: 'First final report', impression: 'No acute abnormality', reviewAttested: true }),
+    request('PATCH', `/api/radiology/orders/${concurrentImaging.id}/report`, { status: 'reported', reportText: 'Second final report', impression: 'No acute abnormality', reviewAttested: true }),
   ]);
   assert.deepEqual(finalAttempts.map((attempt) => attempt.status).sort(), [200, 409]);
   token = (await ok('POST', '/api/auth/login', { username: 'integration_doctor', password: 'Temporary!Pass123' })).token;
@@ -446,6 +505,13 @@ try {
   assert.equal((await request('POST', '/api/ambulance/trips', tripPayload)).status, 404);
 
   const window = { plannedStart: '2027-01-10T09:00:00.000Z', plannedEnd: '2027-01-10T11:00:00.000Z' };
+  // Operating rooms can be added, renamed and switched off (inactive rooms leave the booking list).
+  const newRoom = await ok('POST', '/api/surgery/rooms', { code: 'IT-OT-3', name: 'Integration Theatre Three' }, 201);
+  assert.equal((await request('POST', '/api/surgery/rooms', { code: 'IT-OT-3', name: 'Duplicate' })).status, 409);
+  assert.equal((await ok('PATCH', `/api/surgery/rooms/${newRoom.id}`, { name: 'Minor OT' })).name, 'Minor OT');
+  await ok('PATCH', `/api/surgery/rooms/${newRoom.id}`, { isActive: false });
+  assert.ok(!(await ok('GET', '/api/surgery/rooms')).some((room: { id: number }) => room.id === newRoom.id));
+  assert.ok((await ok('GET', '/api/surgery/rooms?all=1')).some((room: { id: number; isActive: boolean }) => room.id === newRoom.id && !room.isActive));
   const surgery = await ok('POST', '/api/surgery/cases', { patientId: 1, surgeonId: 1, roomId: 1, procedure: 'Integration procedure', ...window }, 201);
   assert.equal((await request('POST', '/api/surgery/cases', { patientId: 2, surgeonId: 2, roomId: 1, procedure: 'Room overlap', ...window })).status, 409);
   assert.equal((await request('POST', '/api/surgery/cases', { patientId: 2, surgeonId: 1, roomId: 2, procedure: 'Surgeon overlap', ...window })).status, 409);
@@ -779,7 +845,10 @@ try {
   await Promise.all([3, 4].map((quantity) => ok('POST', '/api/pharmacy/inventory/receipts', { medicationId: 1, batchNumber: 'IT-BATCH', expiryDate: '2030-12-31', purchasePrice: 1, sellingPrice: 2, quantity, reorderLevel: 2 }, 201)));
   const inventoryAfterReceipts = await ok('GET', '/api/pharmacy/inventory?medicationId=1');
   assert.equal((await request('GET', '/api/pharmacy/inventory/patients?search=A')).status, 422);
-  assert.deepEqual((await ok('GET', '/api/pharmacy/inventory/patients?search=IT-MRD-001'))[0], { id: 1, mrdNumber: 'IT-MRD-001', fullName: 'Integration Patient' });
+  // The lookup also says if the patient is admitted (pharmacy can then charge the inpatient bill).
+  const { admissionNumber: lookupAdmission, ...lookedUp } = (await ok('GET', '/api/pharmacy/inventory/patients?search=IT-MRD-001'))[0];
+  assert.deepEqual(lookedUp, { id: 1, mrdNumber: 'IT-MRD-001', fullName: 'Integration Patient' });
+  assert.ok(lookupAdmission === null || typeof lookupAdmission === 'string');
   token = radiologyViewerToken;
   assert.equal((await request('GET', '/api/pharmacy/inventory/patients?search=IT-MRD-001')).status, 403);
   token = adminToken;
@@ -951,7 +1020,16 @@ try {
   assert.equal((await request('PATCH', `/api/inpatient/admissions/${admission.id}/discharge`, { dischargeSummary: 'Incomplete home history', medicationsReviewed: true, medicationReview: dischargeReview, homeMedicationsReviewed: true, homeMedicationReview: [homeDischargeReview[0]] })).status, 422);
   assert.equal((await request('PATCH', `/api/inpatient/admissions/${admission.id}/discharge`, { dischargeSummary: 'Unexplained admission change', medicationsReviewed: true, medicationReview: dischargeReview, homeMedicationsReviewed: true, homeMedicationReview: [homeDischargeReview[0], { homeMedicationId: stoppedHome.id, decision: 'continue', instructions: 'Resume supplement after clinician review' }] })).status, 422);
   assert.equal(Number((await dataSource.query('SELECT COUNT(*) AS total FROM discharge_home_medication_reviews WHERE admission_id = ?', [admission.id]))[0].total), 0);
-  await ok('PATCH', `/api/inpatient/admissions/${admission.id}/discharge`, { dischargeSummary: 'Integration discharge', medicationsReviewed: true, medicationReview: dischargeReview, homeMedicationsReviewed: true, homeMedicationReview: homeDischargeReview });
+  await ok('PATCH', `/api/inpatient/admissions/${admission.id}/discharge`, { dischargeSummary: 'Integration discharge', details: { presentingComplaints: 'Fever for 5 days', conditionAtDischarge: 'Stable', reviewDate: '2030-01-10' }, medicationsReviewed: true, medicationReview: dischargeReview, homeMedicationsReviewed: true, homeMedicationReview: homeDischargeReview });
+  // Printed discharge summary: doctor's sections plus what the system knows about the stay.
+  const dischargeReport = await ok('GET', `/api/inpatient/admissions/${admission.id}/discharge-report`);
+  assert.equal(dischargeReport.admission.dischargeSummary, 'Integration discharge');
+  assert.equal(dischargeReport.admission.details.conditionAtDischarge, 'Stable');
+  assert.equal(dischargeReport.admission.details.reviewDate, '2030-01-10');
+  assert.ok(dischargeReport.admission.lengthOfStayDays >= 1);
+  assert.ok(Array.isArray(dischargeReport.labs) && Array.isArray(dischargeReport.imaging) && Array.isArray(dischargeReport.surgeries));
+  assert.ok(dischargeReport.vitals.count >= 1, 'Nursing observations from the stay are included');
+  assert.equal((await request('GET', '/api/inpatient/admissions/99999999/discharge-report')).status, 404);
   const closedHandoff = (await ok('GET', `/api/inpatient/admissions/${admission.id}/handoffs`)).find((row: { id: number }) => row.id === dischargeHandoff.id);
   assert.ok(closedHandoff.closedOnDischargeAt);
   assert.equal(closedHandoff.acknowledgedAt, null);
@@ -1204,14 +1282,15 @@ try {
   assert.equal((await request('POST', '/api/laboratory/orders', { patientId: 1, testId: 1, doctorId: 999999 })).status, 404);
   assert.equal((await request('POST', '/api/laboratory/orders', { patientId: 1, testId: 1, priority: 'critical' })).status, 422);
   const laboratory = await ok('POST', '/api/laboratory/orders', { patientId: 1, testId: 1, doctorId: 1, priority: 'urgent', clinicalNotes: 'Fasting sample requested' }, 201);
-  assert.equal(Object.keys(laboratory.patient).sort().join(','), 'firstName,id,lastName,middleName,mrdNumber');
+  // Age and gender are included for the printed lab report.
+  assert.equal(Object.keys(laboratory.patient).sort().join(','), 'ageYears,firstName,gender,id,lastName,middleName,mrdNumber');
   assert.equal(Object.keys(laboratory.doctor).sort().join(','), 'id,name');
   assert.equal(laboratory.priority, 'urgent');
   assert.equal(laboratory.clinicalNotes, 'Fasting sample requested');
   const persistedLabOrder = (await ok('GET', '/api/laboratory/orders?patientId=1')).find((row: { id: number }) => row.id === laboratory.id);
   assert.equal(persistedLabOrder.priority, 'urgent');
   assert.equal(persistedLabOrder.clinicalNotes, 'Fasting sample requested');
-  assert.equal(Object.keys(persistedLabOrder.patient).sort().join(','), 'firstName,id,lastName,middleName,mrdNumber');
+  assert.equal(Object.keys(persistedLabOrder.patient).sort().join(','), 'ageYears,firstName,gender,id,lastName,middleName,mrdNumber');
   assert.equal(Object.keys(persistedLabOrder.doctor).sort().join(','), 'id,name');
   assert.equal((await ok('GET', '/api/patients/1/audit-logs')).some((row: { action: string; changeSummary: string }) => row.action === 'laboratory_order_created' && row.changeSummary.includes(laboratory.orderNumber)), true);
   const cancellableLab = await ok('POST', '/api/laboratory/orders', { patientId: 1, testId: 1 }, 201);
@@ -1238,7 +1317,7 @@ try {
   assert.equal((await ok('PATCH', `/api/laboratory/orders/${laboratory.id}/result`, { status: 'processing', resultValue: 'Normal' })).status, 'processing');
   const normalVerify = { patientAndSpecimenChecked: true, qualityControlChecked: true, criticalResult: false, criticalReason: null };
   assert.equal((await request('POST', `/api/laboratory/orders/${laboratory.id}/verify`, { ...normalVerify, patientAndSpecimenChecked: false })).status, 422);
-  assert.equal((await request('POST', `/api/laboratory/orders/${laboratory.id}/verify`, normalVerify)).status, 409);
+  // (The person who entered a result may now confirm it themselves; no second-person rule.)
   await dataSource.query("INSERT INTO permissions (code,module,action,description) VALUES ('laboratory.view','laboratory','view','View laboratory orders')");
   await dataSource.query("INSERT INTO role_permissions (role_id,permission_id) SELECT r.id,p.id FROM roles r JOIN permissions p ON p.code = 'laboratory.view' WHERE r.code = 'it_clinician'");
   token = (await ok('POST', '/api/auth/login', { username: 'integration_clinician', password: 'Temporary!Pass123' })).token;
@@ -1264,6 +1343,7 @@ try {
   assert.ok(verifiedLab.verifiedAt);
   assert.equal((await request('POST', `/api/laboratory/orders/${laboratory.id}/verify`, normalVerify)).status, 409);
   assert.equal((await request('PATCH', `/api/laboratory/orders/${laboratory.id}/result`, { status: 'processing', resultValue: 'Changed after verification' })).status, 409);
+  token = laboratoryVerifierToken;
   token = adminToken;
   const verifiedLabQueue = await ok('GET', '/api/laboratory/communication-queue');
   assert.equal(verifiedLabQueue.total, 1);
@@ -1767,7 +1847,7 @@ try {
   assert.equal((await request('GET', reportPath)).status, 403);
   token = adminToken;
   const { runFeatureChecks } = await import('./integration/index.js');
-  const featureChecks = await runFeatureChecks({ ok, request, dataSource, asAdmin: () => { token = adminToken; }, asLimitedUser: () => { token = driverToken; } });
+  const featureChecks = await runFeatureChecks({ ok, request, dataSource, openStream: (path: string) => openEventStream(`${base}${path}`, token), asAdmin: () => { token = adminToken; }, asLimitedUser: () => { token = driverToken; } });
   if (featureChecks.length) console.log(`Feature checks passed: ${featureChecks.join(', ')}`);
   const systemAudit = await ok('GET', '/api/audit-logs?limit=20&page=1');
   const actorEntry = systemAudit.rows.find((row: { user?: { id: number } | null }) => row.user);

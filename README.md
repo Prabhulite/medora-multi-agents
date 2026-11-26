@@ -1,140 +1,75 @@
-# Medora HMS
+# Medora HMS – VRSI Multi Speciality Hospital
 
-Hospital Management System under active development with:
+Hospital management software: patient registration (numeric UHID), appointments and OP queue, doctor
+consultation on a tablet with digital prescriptions, patient history, pharmacy, OP/IP billing with the hospital
+letterhead, inpatient admissions and discharge summaries, laboratory, radiology, operation theatre, emergency,
+nursing, vaccination, medical certificates, reports, and user/role/department administration.
 
-- React + TypeScript frontend
-- Node.js + TypeScript (tsx) backend
-- MySQL database
-- Clean module architecture (controllers → services → repositories)
-- TypeORM + MySQL entities/relations
-- Migration-based DB workflow (`synchronize: false`)
-- JWT auth + permission middleware (RBAC, no hardcoded access checks)
-- Seeded super admin from `.env`
-- Patient registration, OPD/IPD, emergency, surgery, nursing, billing, pharmacy, laboratory, radiology, roster, and ambulance workflows
-- Theme/logo aligned to `Medora Software CC.pdf`
+Two web portals share one API and one MySQL database:
 
-## Project structure
+| Part | Folder | Default local address |
+|---|---|---|
+| API (Node.js + Express + TypeORM) | `backend/` | http://localhost:5163 |
+| Admin / reception / billing portal | `admin-frontend/` (code in `frontend/src`) | http://localhost:5164 |
+| Doctor portal (tablet) | `doctor-frontend/` | http://127.0.0.1:5165/doctor |
 
-```text
-medora/
-├── backend/
-│   └── src/
-│       ├── config/              # env + TypeORM DataSource
-│       ├── database/entities|migrations|ensure-db|seed
-│       ├── middleware/          # authenticate, authorize, validate, errors
-│       ├── modules/auth|users|roles|permissions
-│       └── shared/
-└── frontend/
-    └── src/
-        ├── components/ui|layout
-        ├── features/auth|users|roles|dashboard
-        ├── lib/
-        ├── routes/
-        └── styles/theme.css     # PDF color tokens
-```
+## Requirements
 
-## Prerequisites
+- Node.js 20 or newer, npm
+- MySQL 8
 
-- Node.js 20+
-- MySQL (XAMPP MySQL is fine)
-- npm
-
-## Setup
-
-### Install + setup
+## Install and run (single PC / LAN server)
 
 ```bash
-# from project root
-cp backend/.env.example backend/.env
+cp backend/.env.example backend/.env     # then edit: DB_*, JWT_SECRET, SUPER_ADMIN_*
 npm run install:all
-npm run db:setup
+npm run db:setup                          # creates the database, applies migrations, creates the super admin
+npm run dev                               # API + both portals
 ```
 
-### Run the API and both frontends
+To fill the VRSI hospital profile (name, address, logo) in one step: `npm --prefix backend run db:hospital-profile`.
+
+Sign in with the `SUPER_ADMIN_USERNAME` / `SUPER_ADMIN_PASSWORD` from `backend/.env`, then set up, in order:
+Hospital Profile (letterhead, GSTIN, logo) → Departments → Doctors (with fees) → Users and roles (link each
+doctor's login under Doctors → Account) → Services → Medicines → Wards, beds and room rates.
+
+**Tablets on the hospital Wi-Fi:** start the doctor portal so it listens on the network, e.g.
+`npm --prefix frontend run dev:doctor -- --host 0.0.0.0`, then open `http://<server-ip>:5165` on the tablet.
+
+## Deploy with Docker
 
 ```bash
-npm run dev
+cp .env.example .env                      # fill in every value
+docker compose up -d --build
 ```
 
-- API: `http://localhost:5163`
-- Admin: `http://localhost:5164`
-- Doctor: `http://127.0.0.1:5165/doctor`
+The API applies database migrations and creates the super admin on start. The admin portal is served on
+`FRONTEND_PORT` (80) and the doctor portal on `DOCTOR_FRONTEND_PORT` (8081). Set `BIND_ADDRESS=0.0.0.0` in `.env`
+to reach them from other computers and tablets on the network. Production mode expects HTTPS addresses in
+`APP_URL`, `FRONTEND_URL` and `DOCTOR_FRONTEND_URL` (put the portals behind an HTTPS reverse proxy).
 
-Optional single-app scripts: `npm run dev:backend`, `npm run dev:frontend`, `npm run dev:doctor`. The different local hostnames keep the admin and doctor login cookies separate.
+Health checks: `GET /health` (process up) and `GET /health/ready` (database reachable).
 
-## Verification
+## Backup and restore
 
-Run the same build and database checks as the GitHub Actions workflow:
+From `backend/`:
 
 ```bash
-npm --prefix frontend ci
+npm run db:backup                              # writes backups/<database>-<time>.sql plus a checksum manifest
+npm run db:restore -- <backup.sql> <new_database_name>
+```
+
+Take a backup every day and keep copies off the server.
+
+## Database changes
+
+The schema is managed by migrations in `backend/src/database/migrations` (`synchronize` is off).
+`npm --prefix backend run migration:run` applies pending migrations after an update.
+
+## Checks
+
+```bash
 npm --prefix frontend run build
-npm --prefix backend ci
 npm --prefix backend run build
-npm --prefix backend run test:integration
+npm --prefix backend run test:integration   # needs a reachable MySQL; uses a temporary database
 ```
-
-The integration command requires a reachable MySQL server and credentials in `backend/.env` or environment variables. It creates a uniquely named temporary database, applies all migrations, checks the API workflows, and removes that database when finished. The CI workflow is in `.github/workflows/ci.yml` and uses a disposable MySQL service; its fixture credentials must never be reused for a real deployment.
-
-## Super admin
-
-Set `SUPER_ADMIN_*` values in `backend/.env` (see `.env.example`). They are seeded by `npm run db:seed`. Do not commit real credentials.
-
-## Database migrations (production approach)
-
-Schema changes are versioned TypeORM CLI migrations. Runtime `synchronize` is disabled. Production databases are provisioned externally; local first-run uses `db:ensure`.
-
-```bash
-cd backend
-
-# After editing entities: generate + apply automatically
-npm run migration:generate
-
-# Optional custom name
-npm run migration:generate -- AddUserPhone
-
-# Fresh local setup (create DB + migrate + seed)
-npm run db:setup
-
-# Apply pending only (new machine / deploy — no generate)
-npm run migration:run
-
-# Optional
-npm run migration:revert
-npm run migration:show
-npm run db:ensure
-npm run db:seed
-```
-
-Workflow:
-1. Update entities (the design)
-2. `npm run migration:generate` — auto-names if omitted, then auto-runs
-3. Commit the new file under `src/database/migrations/`
-4. Others / deploy only need `npm run migration:run` or `npm run db:setup`
-
-## Backup and recovery
-
-From `backend/`, run `npm run db:backup -- <backup.sql>` to create a SQL dump and checksum manifest. Run `npm run db:restore -- <backup.sql> <medora_restore_new_database>` to restore into a new database. `npm run db:backup-check` verifies a synthetic round trip. See [database backup and restore](docs/DB-BACKUP-RESTORE.md) for requirements and recovery steps.
-
-## Deployment health checks
-
-`GET /health` confirms the API process is alive. `GET /health/ready` also runs a minimal database probe and returns `503` when the database is unavailable. Docker Compose uses the readiness endpoint for backend health; do not expose its output as a substitute for monitoring, backups, or alerting.
-
-For release, recovery, first-line support, and sign-off procedures, use the [operator runbook](docs/OPERATOR-RUNBOOK.md).
-
-For the read-only released laboratory-report export contract and interoperability limits, see [FHIR R4 Laboratory DiagnosticReport export](docs/FHIR-R4-LABORATORY-DIAGNOSTIC-REPORT.md).
-
-## Theme
-
-Primary brand color from PDF: `#015b2d`  
-Supporting palette tokens live in `frontend/src/styles/theme.css`.
-
-Logo assets extracted from the PDF are under `frontend/public/assets/logos/`.
-
-## First modules
-
-1. Login (username + password)
-2. User Management
-3. Role Management (permission mapping from DB)
-
-Access is enforced by permission codes such as `users.view`, `roles.update`. Super admin bypasses checks via `is_super_admin`.

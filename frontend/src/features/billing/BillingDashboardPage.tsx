@@ -6,7 +6,10 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Select } from '../../components/ui/Select';
-import { Table, type TableColumn } from '../../components/ui/Table';
+import { Table, dateSorts, type TableColumn } from '../../components/ui/Table';
+import type { BillingInvoice as InvoiceRow } from './billing.api';
+/** Newest bill on top by default. */
+const INVOICE_SORTS = dateSorts<InvoiceRow>((row) => row.invoiceDate);
 import { getErrorMessage } from '../../lib/api';
 import { hasPermission } from '../../lib/permissions';
 import { useAuth } from '../auth/AuthContext';
@@ -15,6 +18,7 @@ import type { Patient } from '../../types';
 import { billingApi, type BillingCharge, type BillingInvoice, type CreateInvoicePayload, type RecordPaymentPayload } from './billing.api';
 import './BillingDashboardPage.css';
 import { RefundPanel } from './RefundPanel';
+import { ReturnRefundPanel } from './ReturnRefundPanel';
 import { InsuranceClaimPanel } from './InsuranceClaimPanel';
 import { PatientLedgerPanel } from './PatientLedgerPanel';
 import { ChargeMasterPanel } from './ChargeMasterPanel';
@@ -55,6 +59,7 @@ export function BillingDashboardPage() {
   const [showInvoiceForm, setShowInvoiceForm] = useState(false);
   const [showPaymentForm, setShowPaymentForm] = useState(false);
   const [refundInvoice, setRefundInvoice] = useState<BillingInvoice | null>(null);
+  const [returnInvoiceId, setReturnInvoiceId] = useState<number | null>(null);
   const [claimInvoice, setClaimInvoice] = useState<BillingInvoice | null>(null);
   const [showLedger, setShowLedger] = useState(false);
   const [showCharges, setShowCharges] = useState(false);
@@ -92,7 +97,11 @@ export function BillingDashboardPage() {
     { key: 'balance', header: 'Balance', render: (row) => <strong className={Number(row.balanceAmount || 0) > 0 ? 'billing-amount--due' : ''}>{amount(row.balanceAmount ?? (Number(row.totalAmount || 0) - Number(row.paidAmount || 0)))}</strong> },
     { key: 'status', header: 'Status', render: (row) => <Badge tone={statusTone(row.status)}>{(row.status || 'draft').replace('_', ' ')}</Badge> },
     { key: 'print', header: 'Patient bill', render: (row) => <Button size="sm" variant="secondary" onClick={() => setBillInvoice(row)}>Print bill</Button> },
-    { key: 'refunds', header: 'Refunds', render: (row) => (row.payments?.length || 0) > 0 ? <Button size="sm" variant="secondary" onClick={() => setRefundInvoice(row)}>View / refund</Button> : <span>—</span> },
+    { key: 'refunds', header: 'Refunds', render: (row) => <div className="billing-refund-actions">
+      {row.status !== 'cancelled' ? <Button size="sm" onClick={() => setReturnInvoiceId(row.id)} title="Items returned or not used: lower the bill and pay back">Return / refund</Button> : null}
+      {(row.payments?.length || 0) > 0 ? <Button size="sm" variant="secondary" onClick={() => setRefundInvoice(row)}>Payments</Button> : null}
+      {row.status === 'cancelled' && !(row.payments?.length) ? <span>—</span> : null}
+    </div> },
     { key: 'claim', header: 'Insurance', render: (row) => <Button size="sm" variant="secondary" onClick={() => setClaimInvoice(row)}>Claim</Button> },
   ], []);
 
@@ -129,10 +138,11 @@ export function BillingDashboardPage() {
     </div>
     <section className="billing-section">
       <div className="billing-section__heading"><div><h2>Invoices</h2><p>Search the billing ledger or filter it to one patient.</p></div><form className="billing-filter" onSubmit={(event) => { event.preventDefault(); void load(); }}><Input label="" aria-label="Patient ID" type="number" min="1" value={patientId} onChange={(event) => setPatientId(event.target.value)} placeholder="Patient ID" /><Button type="submit" variant="secondary" size="sm">Apply</Button><Button type="button" variant="ghost" size="sm" onClick={() => { setPatientId(''); void load(''); }}>Clear</Button></form></div>
-      <Table columns={columns} rows={invoices} rowKey={(row) => row.id} loading={loading} onRefresh={() => void load()} searchText={(row) => `${row.invoiceNumber} ${row.patientName || ''} ${row.patientMrdNumber || ''} ${row.status || ''}`} searchPlaceholder="Search invoices or patients" emptyMessage="No invoices found for this filter." />
+      <Table columns={columns} rows={invoices} sortOptions={INVOICE_SORTS} rowKey={(row) => row.id} loading={loading} onRefresh={() => void load()} searchText={(row) => `${row.invoiceNumber} ${row.patientName || ''} ${row.patientMrdNumber || ''} ${row.status || ''}`} searchPlaceholder="Search invoices or patients" emptyMessage="No invoices found for this filter." />
     </section>
     {showInvoiceForm ? <InvoiceForm saving={saving} onClose={() => setShowInvoiceForm(false)} onSubmit={(payload) => void saveInvoice(payload)} /> : null}
     {showPaymentForm ? <PaymentForm invoices={invoices} saving={saving} onClose={() => setShowPaymentForm(false)} onSubmit={(payload) => void savePayment(payload)} /> : null}
+    {returnInvoiceId ? <ReturnRefundPanel invoiceId={returnInvoiceId} onClose={() => { setReturnInvoiceId(null); void load(); }} /> : null}
     {refundInvoice ? <RefundPanel invoice={refundInvoice} onClose={() => setRefundInvoice(null)} onUpdated={async () => { await load(); }} onReceipt={(id) => { setRefundInvoice(null); setReceiptPaymentId(id); }} /> : null}
     {claimInvoice ? <InsuranceClaimPanel invoice={claimInvoice} onClose={() => setClaimInvoice(null)} /> : null}
     {showLedger ? <PatientLedgerPanel onClose={() => setShowLedger(false)} /> : null}
@@ -168,7 +178,7 @@ function InvoiceForm({ saving, onClose, onSubmit }: { saving: boolean; onClose: 
   };
   const total = items.reduce((sum, item) => sum + Number(item.quantity || 0) * Number(item.unitPrice || 0), 0);
   const submit = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!patientId) return; onSubmit({ patientId: Number(patientId), dueDate: dueDate || null, notes: notes || null, items: items.map((item) => ({ chargeId: item.chargeId ? Number(item.chargeId) : null, description: item.description, quantity: Number(item.quantity), unitPrice: Number(item.unitPrice) })) }); };
-  return <ModalShell title="Create invoice" eyebrow="NEW BILLING RECORD" onClose={onClose}>{lookupError && <Alert tone="error">{lookupError}</Alert>}<form onSubmit={submit} className="billing-form"><div className="billing-form__grid"><div><Input label="Search patient by name or UHID" value={patientQuery} onChange={(event) => { setPatientQuery(event.target.value); setPatientId(''); }} placeholder="Type at least 2 characters" />{patientResults.length > 0 && <Select label="Matching patients" value={patientId} onChange={(event) => { const patient = patientResults.find((row) => String(row.id) === event.target.value); setPatientId(event.target.value); if (patient) setPatientQuery(`${patient.fullName} (${patient.mrdNumber})`); }} options={[{ value: '', label: 'Select a patient' }, ...patientResults.map((row) => ({ value: row.id, label: `${row.fullName} · ${row.mrdNumber}` }))]} />}{patientId && <small>Selected patient ID: {patientId}</small>}</div><Input label="Due date" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></div><h3>Charges</h3>{items.map((item, index) => <div className="billing-form__grid" key={index}><Select label={`Catalog charge ${index + 1}`} value={item.chargeId} onChange={(event) => selectCharge(index, event.target.value)} options={[{ value: '', label: 'Custom charge' }, ...charges.filter((charge) => charge.isActive).map((charge) => ({ value: charge.id, label: `${charge.code} · ${charge.name} · ${amount(Number(charge.unitPrice))}` }))]} /><Input label={`Service or charge ${index + 1}`} required readOnly={!!item.chargeId} value={item.description} onChange={(event) => updateItem(index, 'description', event.target.value)} placeholder="e.g. OPD consultation" /><Input label="Quantity" type="number" min="0.01" step="0.01" required value={item.quantity} onChange={(event) => updateItem(index, 'quantity', event.target.value)} /><Input label="Unit price" type="number" min="0" step="0.01" required readOnly={!!item.chargeId} value={item.unitPrice} onChange={(event) => updateItem(index, 'unitPrice', event.target.value)} placeholder="0.00" />{items.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove charge</Button>}</div>)}<Button type="button" variant="secondary" size="sm" onClick={() => setItems((current) => [...current, { chargeId: '', description: '', quantity: '1', unitPrice: '' }])}>Add charge</Button><p><strong>Invoice total: {amount(total)}</strong></p><label className="billing-textarea"><span>Notes</span><textarea rows={3} maxLength={4000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional billing note" /></label><div className="billing-modal__footer"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={saving} disabled={!patientId}>Create invoice</Button></div></form></ModalShell>;
+  return <ModalShell title="Create invoice" eyebrow="NEW BILLING RECORD" onClose={onClose}>{lookupError && <Alert tone="error">{lookupError}</Alert>}<form onSubmit={submit} className="billing-form"><div className="billing-form__grid"><div><Input label="Search patient by name or UHID" value={patientQuery} onChange={(event) => { setPatientQuery(event.target.value); setPatientId(''); }} placeholder="Type at least 2 characters" />{patientResults.length > 0 && <Select label="Matching patients" value={patientId} onChange={(event) => { const patient = patientResults.find((row) => String(row.id) === event.target.value); setPatientId(event.target.value); if (patient) setPatientQuery(`${patient.fullName} (${patient.mrdNumber})`); }} options={[{ value: '', label: 'Select a patient' }, ...patientResults.map((row) => ({ value: row.id, label: `${row.fullName} · ${row.mrdNumber}` }))]} />}</div><Input label="Due date" type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></div><h3>Charges</h3>{items.map((item, index) => <div className="billing-form__grid" key={index}><Select label={`Catalog charge ${index + 1}`} value={item.chargeId} onChange={(event) => selectCharge(index, event.target.value)} options={[{ value: '', label: 'Custom charge' }, ...charges.filter((charge) => charge.isActive).map((charge) => ({ value: charge.id, label: `${charge.code} · ${charge.name} · ${amount(Number(charge.unitPrice))}` }))]} /><Input label={`Service or charge ${index + 1}`} required readOnly={!!item.chargeId} value={item.description} onChange={(event) => updateItem(index, 'description', event.target.value)} placeholder="e.g. OPD consultation" /><Input label="Quantity" type="number" min="0.01" step="0.01" required value={item.quantity} onChange={(event) => updateItem(index, 'quantity', event.target.value)} /><Input label="Unit price" type="number" min="0" step="0.01" required readOnly={!!item.chargeId} value={item.unitPrice} onChange={(event) => updateItem(index, 'unitPrice', event.target.value)} placeholder="0.00" />{items.length > 1 && <Button type="button" variant="ghost" size="sm" onClick={() => setItems((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Remove charge</Button>}</div>)}<Button type="button" variant="secondary" size="sm" onClick={() => setItems((current) => [...current, { chargeId: '', description: '', quantity: '1', unitPrice: '' }])}>Add charge</Button><p><strong>Invoice total: {amount(total)}</strong></p><label className="billing-textarea"><span>Notes</span><textarea rows={3} maxLength={4000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Optional billing note" /></label><div className="billing-modal__footer"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={saving} disabled={!patientId}>Create invoice</Button></div></form></ModalShell>;
 }
 
 function PaymentForm({ invoices, saving, onClose, onSubmit }: { invoices: BillingInvoice[]; saving: boolean; onClose: () => void; onSubmit: (payload: RecordPaymentPayload) => void }) {

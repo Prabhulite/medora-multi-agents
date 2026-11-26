@@ -8,12 +8,12 @@
 .op-muted { color: var(--color-text-secondary, #6c757d); font-size: 13px; margin: 2px 0; }
 .op-empty { text-align: center; padding: 28px; color: var(--color-text-secondary, #6c757d); }
 .op-link { display: inline-block; margin-top: 8px; font-size: 13px; }
-.op-linkbtn { background: none; border: 0; padding: 0; color: var(--color-primary, #2196f3); text-decoration: underline; cursor: pointer; font: inherit; }
+.op-linkbtn { background: none; border: 0; padding: 0; color: var(--color-primary, #168447); text-decoration: underline; cursor: pointer; font: inherit; }
 
-.op-token { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; height: 52px; padding: 0 8px; border: 2px solid var(--color-primary, #2196f3); color: var(--color-primary, #2196f3); font-size: 22px; font-weight: 700; border-radius: 3px; background: #fff; }
+.op-token { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; height: 52px; padding: 0 8px; border: 2px solid var(--color-primary, #168447); color: var(--color-primary, #168447); font-size: 22px; font-weight: 700; border-radius: 3px; background: #fff; }
 .op-state { display: inline-block; padding: 3px 10px; border-radius: 3px; font-size: 12px; font-weight: 700; text-transform: capitalize; border: 1px solid; white-space: nowrap; }
 .op-state--waiting { color: #8a5300; background: #fff8e1; border-color: #ffd180; }
-.op-state--with_doctor { color: #0d47a1; background: #e3f2fd; border-color: #90caf9; }
+.op-state--with_doctor { color: #0d47a1; background: #e3f3e8; border-color: #a9d8b8; }
 .op-state--seen { color: #1b5e20; background: #e8f5e9; border-color: #a5d6a7; }
 .op-state--checked_out, .op-state--cancelled { color: #555; background: #f1f1f1; border-color: #ccc; }
 
@@ -29,10 +29,10 @@
 .op-queue__tools > .ui-btn:last-child { margin-left: auto; }
 .op-toggle { display: inline-flex; border: 1px solid var(--color-input-border, #ced4da); border-radius: 3px; overflow: hidden; }
 .op-toggle button { min-height: 44px; padding: 0 16px; border: 0; background: #fff; font: inherit; cursor: pointer; }
-.op-toggle button.is-on { background: var(--color-primary, #2196f3); color: #fff; }
+.op-toggle button.is-on { background: var(--color-primary, #168447); color: #fff; }
 .op-queue__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .op-queue__row { display: grid; grid-template-columns: auto 1fr auto auto; gap: 14px; align-items: center; background: #fff; border: 1px solid var(--color-border, #dee2e6); border-left: 4px solid #ffd180; padding: 10px 12px; }
-.op-queue__row--with_doctor { border-left-color: #2196f3; background: #f7fbff; }
+.op-queue__row--with_doctor { border-left-color: #168447; background: #f7fbff; }
 .op-queue__row--seen, .op-queue__row--checked_out { border-left-color: #a5d6a7; }
 .op-queue__patient { display: grid; gap: 2px; min-width: 0; }
 .op-queue__patient strong { font-size: 16px; }
@@ -79,29 +79,42 @@
 
 /* Prescription pad */
 .rx-chip { min-height: 40px; min-width: 44px; padding: 0 12px; border: 1px solid var(--color-input-border, #ced4da); background: #fff; border-radius: 3px; font: inherit; font-size: 14px; cursor: pointer; color: #222; }
-.rx-chip:hover:not(:disabled) { border-color: var(--color-primary, #2196f3); }
-.rx-chip.is-on { background: var(--color-primary, #2196f3); border-color: var(--color-primary, #2196f3); color: #fff; font-weight: 700; }
+.rx-chip:hover:not(:disabled) { border-color: var(--color-primary, #168447); }
+.rx-chip.is-on { background: var(--color-primary, #168447); border-color: var(--color-primary, #168447); color: #fff; font-weight: 700; }
 .rx-chip:disabled { opacity: .5; cursor: default; }
 .rx-pad { display: grid; gap: 10px; }
 .rx-pad__search { position: relative; }
-.rx-pad__search input { width: 100%; min-height: 50px; font-size: 17px; padding: 0 14px; border: 2px solid var(--color-primary, #2196f3); border-radius: 3px; }
+.rx-pad__search input { width: 100%; min-height: 50px; font-size: 17px; padding: 0 14px; border: 2px solid var(--color-primary, #168447); border-radius: 3px; }
 .rx-pad__results { position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 0; list-style: none; background: #fff; border: 1px solid var(--color-border, #dee2e6); box-shadow: 0 4px 12px rgba(0,0,0,.15); max-height: 420px; overflow: auto; }
 .rx-pad__results button { width: 100%; display: flex; justify-content: space-between; gap: 10px; align-items: center; text-align: left; min-height: 48px; padding: 6px 14px; border: 0; border-bottom: 1px solid #f0f0f0; background: #fff; font: inherit; cursor: pointer; }
-.rx-pad__results button.is-active { background: var(--color-selected, #e3f2fd); }
+.rx-pad__results button.is-active { background: var(--color-selected, #e3f3e8); }
 .rx-pad__results span { color: var(--color-text-secondary, #6c757d); font-size: 13px; }
 .rx-pad__results em { font-style: normal; text-transform: capitalize; border: 1px solid #ccc; padding: 0 6px; margin-left: 6px; }
 .rx-pad__empty { padding: 12px 14px; color: var(--color-text-secondary, #6c757d); }
 .rx-pad__hint { margin: 0; color: var(--color-text-secondary, #6c757d); }
 .rx-pad__lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.rx-line { border: 1px solid var(--color-border, #dee2e6); border-left: 4px solid var(--color-primary, #2196f3); padding: 8px 10px; display: grid; gap: 6px; background: #fcfdff; }
+.rx-line { border: 1px solid var(--color-border, #dee2e6); border-left: 4px solid var(--color-primary, #168447); padding: 8px 10px; display: grid; gap: 6px; background: #fcfdff; }
 .rx-line__head { display: flex; align-items: center; gap: 10px; }
-.rx-line__num { font-weight: 700; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; background: var(--color-primary, #2196f3); color: #fff; border-radius: 50%; font-size: 13px; }
+.rx-line__num { font-weight: 700; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; background: var(--color-primary, #168447); color: #fff; border-radius: 50%; font-size: 13px; }
 .rx-line__name { flex: 1; display: grid; }
 .rx-line__name strong { font-size: 16px; }
 .rx-line__name small { color: var(--color-text-secondary, #6c757d); text-transform: capitalize; }
 .rx-line__remove { min-height: 40px; border: 1px solid #e0b4b4; color: #b71c1c; background: #fff; padding: 0 12px; border-radius: 3px; cursor: pointer; }
 .rx-line__row { display: flex; align-items: center; gap: 6px; }
 .rx-line__row--wrap { flex-wrap: wrap; }
+.rx-line__row select.rx-line__select { margin-left: 0; min-width: 150px; text-transform: none; }
+.rx-line--collapsed { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-left-color: #94a3b8; background: #f8fafc; }
+.rx-line__summary { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 0; text-align: left; font: inherit; cursor: pointer; }
+.rx-line__summary .rx-line__name { min-width: 0; display: flex; flex-direction: column; }
+.rx-line__summary .rx-line__name small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #475569; text-transform: none; }
+.rx-line__edit { margin-left: auto; color: var(--color-primary, #168447); font-weight: 600; font-size: 0.9em; }
+.rx-line--collapsed:hover { background: #eef6ff; }
+.rx-pad__outside-option { border-top: 1px dashed #cbd5e1; }
+.rx-pad__outside-option button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 12px; border: 0; background: #fff8e6; text-align: left; font: inherit; cursor: pointer; }
+.rx-pad__outside-option button:hover { background: #ffefc2; }
+.rx-pad__outside-option strong { color: #8a5a00; }
+.rx-pad__outside-option span { font-size: 0.85em; color: #6b5a2e; }
+.rx-line__outside { color: #8a5a00 !important; font-weight: 600; text-transform: none !important; }
 .rx-line__label { width: 44px; font-size: 12px; font-weight: 700; color: var(--color-text-secondary, #6c757d); text-transform: uppercase; }
 .rx-line__label--qty { width: auto; margin-left: 10px; }
 .rx-line__dose { width: 120px; min-height: 40px; padding: 0 8px; border: 1px solid var(--color-input-border, #ced4da); border-radius: 3px; font: inherit; font-size: 15px; }
@@ -142,3 +155,42 @@
   .op-rx__two { grid-template-columns: 1fr; }
   .rx-line__row select { margin-left: 0; }
 }
+
+/* Waiting patient opened on the tablet: the doctor starts the consultation here */
+.op-start { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 24px; }
+.op-start h2 { margin: 0; font-size: 1.35rem; }
+
+/* Step-by-step consultation: one tab at a time, next opens when the current one is completed or skipped */
+.op-steps__tabs { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 8px; border-bottom: 1px solid var(--color-border, #dee2e6); margin-bottom: 4px; }
+.op-steps__tab { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--color-border, #dee2e6); border-radius: 22px; background: #fff; color: #333; font-weight: 600; font-size: .92rem; cursor: pointer; }
+.op-steps__tab:disabled { opacity: .45; cursor: not-allowed; }
+.op-steps__num { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #e9ecef; font-size: .8rem; }
+.op-steps__tab.is-current { border-color: #0b6b4f; background: #0b6b4f; color: #fff; }
+.op-steps__tab.is-current .op-steps__num { background: #fff; color: #0b6b4f; }
+.op-steps__tab.is-done .op-steps__num { background: #16a34a; color: #fff; }
+.op-steps__tab.is-skipped .op-steps__num { background: #f59e0b; color: #fff; }
+.op-steps__body { display: grid; gap: 10px; min-height: 220px; }
+.op-steps__nav { display: flex; justify-content: space-between; align-items: center; }
+.op-summary { display: grid; gap: 8px; margin: 0; }
+.op-summary > div { border: 1px solid var(--color-border, #dee2e6); border-radius: 6px; padding: 8px 10px; }
+.op-summary dt { font-weight: 700; display: flex; justify-content: space-between; }
+.op-summary dd { margin: 4px 0 0; white-space: pre-wrap; }
+
+/* Portrait tablet: the consultation steps come first, patient details and history below */
+@media (max-width: 1100px) { .op-consult__main { order: -1; } }
+
+/* Laboratory / radiology ordering steps */
+.op-order-search, .op-order-add input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-input-border, #ced4da); border-radius: 3px; font: inherit; font-size: 15px; }
+.op-order-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; max-height: 360px; overflow: auto; margin: 8px 0; }
+.op-order { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px; border: 1px solid #dfe5e2; border-radius: 6px; background: #fff; cursor: pointer; }
+.op-order input { width: 20px; height: 20px; flex: none; }
+.op-order strong { display: block; font-size: 14px; }
+.op-order small { color: #6b7280; }
+.op-order.is-on { border-color: var(--color-primary, #168447); background: #eef6ff; }
+.op-order-picked { margin: 6px 0; }
+.op-order-add { display: flex; gap: 8px; margin: 10px 0 6px; }
+.op-order-studies { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; }
+.op-order-studies li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid #dfe5e2; border-radius: 6px; }
+.op-order-studies small { display: block; color: #6b7280; }
+.op-order-urgent { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; }
+.op-order-urgent input { width: 20px; height: 20px; }

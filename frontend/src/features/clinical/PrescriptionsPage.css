@@ -1,0 +1,13 @@
+.rx-page { display: grid; gap: 16px; }
+.rx-page__search { max-width: 520px; }
+.rx-page__recent { background: #fff; border: 1px solid #dee2e6; border-radius: 8px; padding: 14px 16px; }
+.rx-page__recent h2 { margin: 0 0 10px; font-size: 1.05rem; }
+.rx-page__recent table { width: 100%; border-collapse: collapse; }
+.rx-page__recent th, .rx-page__recent td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #eef1f3; vertical-align: top; }
+.rx-page__recent th { font-size: .85rem; color: #4b5563; }
+.rx-page__recent td small { display: block; color: #6b7280; font-size: .8rem; }
+.rx-page__recent tr.is-cancelled td { color: #9ca3af; }
+.rx-page__link { background: none; border: 0; padding: 0; color: #0b6b4f; font-weight: 600; cursor: pointer; text-align: left; }
+.rx-page__link:hover { text-decoration: underline; }
+.rx-page__muted { color: #6b7280; }
+.rx-page__error { color: #b91c1c; }

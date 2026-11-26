@@ -17,7 +17,7 @@ export default async function check(ctx: CheckContext) {
 
   // Cash in / out
   const cashIn = await ok('POST', '/api/cash-management/transactions', { drawerId: drawerA.id, txnType: 'cash_in', method: 'cash', amount: 1000, category: 'Opening float', reason: 'Float from main safe' }, 201);
-  assert.match(cashIn.txnNo, /^CMIN-/);
+  assert.match(cashIn.txnNo, /^CMIN\//);
   assert.equal((await request('POST', '/api/cash-management/transactions', { drawerId: drawerA.id, txnType: 'cash_in', method: 'cash', amount: 10.125, category: 'Float', reason: 'Bad precision' })).status, 422);
   const cashOut = await ok('POST', '/api/cash-management/transactions', { drawerId: drawerA.id, txnType: 'cash_out', amount: 300, category: 'Bank deposit', reason: 'Excess cash to safe' }, 201);
   assert.equal((await request('POST', '/api/cash-management/transactions', { drawerId: drawerA.id, txnType: 'cash_out', amount: 5000, category: 'Bank deposit', reason: 'Too much' })).status, 409);
@@ -55,7 +55,7 @@ export default async function check(ctx: CheckContext) {
 
   // Petty cash: request -> approve (different user) -> pay -> partial return
   const voucher = await ok('POST', '/api/cash-management/petty-cash', { payeeName: 'Synthetic Courier', category: 'CM-Courier', purpose: 'Sample dispatch', amount: 100, departmentId: 1 }, 201);
-  assert.match(voucher.voucherNo, /^CMPCV-/);
+  assert.match(voucher.voucherNo, /^CMPCV\//);
   assert.equal((await request('POST', `/api/cash-management/petty-cash/${voucher.id}/approve`, {})).status, 409);
   await raisedByPeer('petty_cash_vouchers', 'requested_by_user_id', voucher.id);
   assert.equal((await ok('POST', `/api/cash-management/petty-cash/${voucher.id}/approve`, {})).status, 'approved');

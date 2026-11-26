@@ -1,0 +1,8 @@
+.reports-page .register-table { min-width: 980px; font-size: 13px; }
+.reports-page .register-table td small { color: #5b6b63; }
+.reports-page .reports-section-head .reports-btn { margin-left: auto; }
+/* Printed register: landscape-friendly, compact. */
+.register-print .register-period { margin: 6px 0 8px !important; font-size: 10pt; }
+.register-print .register-table { width: 100%; font-size: 8.5pt; }
+.register-print .register-table th, .register-print .register-table td { padding: 3px 4px; }
+.register-print .register-table td small { font-size: 7.5pt; }

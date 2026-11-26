@@ -11,7 +11,7 @@ export const prescriptionsApi = {
     return data.data;
   },
   pendingDispense: async () => {
-    const { data } = await api.get<ApiResponse<Array<{ id: number; patientId: number; patientName: string; patientNumber: string; medicineName: string; quantityPrescribed: number; dispensedQuantity: string; remainingQuantity: number; createdAt: string }>>>('/pharmacy/prescriptions/pending-dispense');
+    const { data } = await api.get<ApiResponse<Array<{ id: number; patientId: number; patientName: string; patientNumber: string; medicineName: string; medicationId: number; dosage: string | null; frequency: string | null; durationDays: number | null; instructions: string | null; rxNumber: string | null; doctorName: string | null; inStock: number; unitPrice: number | null; lastPrice: number | null; admissionNumber: string | null; quantityPrescribed: number; dispensedQuantity: string; remainingQuantity: number; createdAt: string }>>>('/pharmacy/prescriptions/pending-dispense');
     return data.data;
   },
   create: async (payload: CreatePrescriptionPayload) => {

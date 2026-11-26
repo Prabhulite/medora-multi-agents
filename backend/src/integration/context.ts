@@ -9,6 +9,8 @@ export interface CheckContext {
   /** Calls the API without asserting; returns status, data and message. */
   request: (method: string, path: string, body?: unknown) => Promise<ApiResult>;
   dataSource: DataSource;
+  /** Opens a Server-Sent Events stream as the current user; `waitFor(name)` resolves true when that event arrives. */
+  openStream: (path: string) => Promise<{ status: number; contentType: string; waitFor: (name: string, timeoutMs?: number) => Promise<boolean>; close: () => void }>;
   /** Switch subsequent calls to the super admin session. */
   asAdmin: () => void;
   /** Switch subsequent calls to a non-admin user with no feature permissions (expect 403). */

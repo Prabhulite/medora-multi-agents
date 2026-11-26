@@ -36,11 +36,47 @@
 .radiology-report section { overflow-wrap: anywhere; }
 .radiology-report section article { border-top: 1px solid var(--color-border); padding: 10px 0; }
 @media print {
-  body:has(.radiology-report) * { visibility: hidden; }
-  body:has(.radiology-report) .radiology-report, body:has(.radiology-report) .radiology-report * { visibility: visible; }
+  body:not(.has-print-document):has(.radiology-report) * { visibility: hidden; }
+  body:not(.has-print-document):has(.radiology-report) .radiology-report, body:not(.has-print-document):has(.radiology-report) .radiology-report * { visibility: visible; }
   .radiology-report { position: fixed; inset: 0; width: 100%; max-height: none; overflow: visible; box-shadow: none; border: 0; border-radius: 0; color: #111; }
   .radiology-report__actions, .radiology-report__correction, .radiology-report__notice, .radiology-report .radiology-modal__header > button { display: none !important; }
   .radiology-report section article { break-inside: avoid; }
 }
 @media (max-width: 1000px) { .radiology-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .radiology-page { padding: 20px 16px 36px; } .radiology-kpis { grid-template-columns: 1fr 1fr; gap: 10px; } .radiology-kpis article { min-height: 112px; padding: 14px; } .radiology-kpis strong { font-size: 24px; } .radiology-form__grid { grid-template-columns: 1fr; } .radiology-modal-backdrop { padding: 12px; } .radiology-section__heading { flex-direction: column; } }
+
+.radiology-types__add{display:grid;grid-template-columns:120px 1fr 120px auto;gap:10px;align-items:end;margin-bottom:12px}.radiology-types__add .ui-field{padding-bottom:0}
+.radiology-types__list{list-style:none;margin:0;padding:0;display:grid;gap:6px}.radiology-types__list li{display:flex;align-items:center;gap:12px;padding:8px 10px;border:1px solid #dce6df;border-radius:8px}.radiology-types__list li.is-off{opacity:.6}.radiology-types__list li>strong{flex:1;min-width:0}.radiology-types__list li>input{flex:1;min-width:0;height:32px;padding:0 8px;border:1px solid #cbd5d1;border-radius:6px;font:inherit}.radiology-types__list li>input[type=number]{flex:0 0 110px}
+.radiology-types__code{flex:none;min-width:60px;font-weight:700;color:#0b6b4f}
+@media(max-width:600px){.radiology-types__add{grid-template-columns:1fr 1fr}.radiology-types__list li{flex-wrap:wrap}}
+
+/* ---------- Imaging types & prices (set-up pop-up) ---------- */
+.radiology-modal.rtypes { width: min(860px, calc(100vw - 32px)); }
+.rtypes__body { padding: 18px 22px 22px; display: flex; flex-direction: column; gap: 14px; }
+.rtypes h3 { margin: 0; font-size: .95rem; color: #11331f; }
+.rtypes__add { border: 1px solid #dfe8e3; border-radius: 12px; background: #f7fbf8; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.rtypes__add form { display: grid; grid-template-columns: 130px minmax(0, 1fr) 120px 150px auto; gap: 10px; align-items: end; }
+.rtypes__add .ui-field { padding-bottom: 0; margin: 0; }
+.rtypes__hint { margin: 0; font-size: .8rem; color: #5b6b63; }
+.rtypes__list-head { display: flex; align-items: baseline; justify-content: space-between; }
+.rtypes__list-head span { font-size: .8rem; color: #6b7280; }
+.rtypes__muted { margin: 0; color: #6b7280; font-size: .9rem; }
+.rtypes__table-wrap { border: 1px solid #dfe8e3; border-radius: 12px; overflow: auto; max-height: 46vh; }
+.rtypes__table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.rtypes__table th { position: sticky; top: 0; background: #f4f7f5; text-align: left; padding: 9px 14px; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: #5b6b63; border-bottom: 1px solid #e3ebe6; }
+.rtypes__table td { padding: 10px 14px; border-bottom: 1px solid #eef3f0; vertical-align: middle; }
+.rtypes__table tr:last-child td { border-bottom: 0; }
+.rtypes__table .num { text-align: right; white-space: nowrap; }
+.rtypes__code { font-weight: 700; color: #13804e; letter-spacing: .02em; white-space: nowrap; }
+.rtypes__name { font-weight: 600; color: #11331f; }
+.rtypes__table tr.is-off td { color: #9ca3af; }
+.rtypes__table tr.is-off .rtypes__code, .rtypes__table tr.is-off .rtypes__name { color: #9ca3af; }
+.rtypes__status { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .72rem; font-weight: 700; background: #eceff1; color: #546e7a; }
+.rtypes__status.is-on { background: #e3f3e8; color: #13804e; }
+.rtypes__actions { white-space: nowrap; text-align: right; }
+.rtypes__actions > * + * { margin-left: 6px; }
+.rtypes__table input, .rtypes__table select { width: 100%; min-width: 80px; padding: 6px 8px; border: 1px solid #cfd8d3; border-radius: 6px; font: inherit; }
+@media (max-width: 720px) {
+  .rtypes__add form { grid-template-columns: 1fr 1fr; }
+  .rtypes__add form > button { grid-column: 1 / -1; }
+}

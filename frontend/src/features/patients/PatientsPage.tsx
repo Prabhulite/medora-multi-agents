@@ -29,18 +29,14 @@ function formatDob(value: string | null | undefined) {
   if (!value) return '—';
   const date = new Date(`${value}T00:00:00`);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleDateString('en-US', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  return date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 function formatLatestVisit(value: string | null | undefined) {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return `${date.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  return `${date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}, ${date.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true })}`;
 }
 
 function genderLabel(gender: Patient['gender']) {
@@ -97,7 +93,7 @@ export function PatientsPage() {
 
   useEffect(() => {
     void load();
-    void departmentsApi.listActive().then(setDepartments).catch((err) => setError(getErrorMessage(err, 'Failed to load departments')));
+    void departmentsApi.listClinical().then(setDepartments).catch((err) => setError(getErrorMessage(err, 'Failed to load departments')));
     const raw = sessionStorage.getItem('medora.patient.registration.receipt');
     if (raw) {
       try {
@@ -238,10 +234,11 @@ export function PatientsPage() {
       },
       {
         key: 'dobAge',
-        header: 'DOB / Age',
+        header: 'Age / DOB',
         render: (row: Patient) => (
           <span className="ui-table__cell-title patient-dob-age">
-            {formatDob(row.dateOfBirth)} / {row.ageYears != null ? `${row.ageYears}${row.ageIsApproximate ? '~' : ''} yrs` : '—'}
+            {row.ageYears != null ? `${row.ageYears} yrs` : '—'}
+            {row.dateOfBirth ? <small> · {formatDob(row.dateOfBirth)}</small> : row.ageIsApproximate && row.ageYears != null ? <small> (approx.)</small> : null}
           </span>
         ),
       },
@@ -332,8 +329,7 @@ export function PatientsPage() {
         </div>
       </div>
       <div className="patient-visit-filters" aria-label="Filter patients by latest visit">
-        <span>Latest visit</span>
-        <DatePicker label="Date" value={visitDate} onChange={setVisitDate} fieldKey="patient-visit-date" />
+        <DatePicker label="Latest visit date" value={visitDate} onChange={setVisitDate} fieldKey="patient-visit-date" />
         <label className="patient-visit-filters__department">Department
           <select value={departmentId} onChange={(event) => setDepartmentId(event.target.value)}>
             <option value="">All departments</option>

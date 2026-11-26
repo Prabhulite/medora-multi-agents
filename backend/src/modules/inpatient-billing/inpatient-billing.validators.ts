@@ -1,3 +1,4 @@
+import { BILL_HEAD_KEYS } from './bill-heads.js';
 import { z } from 'zod';
 
 const twoDecimals = (v: number) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-7;
@@ -25,6 +26,10 @@ export const tariffSchema = z.object({
   wardId: z.number().int().positive(),
   bedId: z.number().int().positive().nullable().optional(),
   dailyRate: positiveMoney,
+  nursingRate: money.nullable().optional(),
+  housekeepingRate: money.nullable().optional(),
+  admissionFee: money.nullable().optional(),
+  gstRate: z.number().refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST must be 0, 5, 12, 18 or 28').nullable().optional(),
   effectiveFrom: z.iso.date(),
   notes: optionalText(500),
 }).strict();
@@ -32,7 +37,11 @@ export const tariffUpdateSchema = z.object({ isActive: z.boolean().optional(), n
   .refine((v) => Object.keys(v).length > 0, 'Supply at least one field');
 
 export const chargeSchema = z.object({
-  category: z.enum(['service', 'professional', 'other']),
+  // 'pharmacy' with medicationId: a medicine given to the patient, billed at the typed (or last imported) rate; stock is kept in the hospital's own pharmacy software.
+  category: z.enum(['service', 'professional', 'other', 'pharmacy']),
+  medicationId: z.number().int().positive().nullable().optional(),
+  billHead: z.enum(BILL_HEAD_KEYS).nullable().optional(),
+  gstRate: z.number().refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST must be 0, 5, 12, 18 or 28').nullable().optional(),
   chargeMasterId: z.number().int().positive().nullable().optional(),
   doctorId: z.number().int().positive().nullable().optional(),
   description: optionalText(200),
@@ -41,10 +50,21 @@ export const chargeSchema = z.object({
   chargeDate: z.iso.date().optional(),
 }).strict().superRefine((v, ctx) => {
   if (v.category === 'professional' && !v.doctorId) ctx.addIssue({ code: 'custom', path: ['doctorId'], message: 'Doctor is required for a professional fee' });
+  if (v.category === 'pharmacy' && !v.medicationId) ctx.addIssue({ code: 'custom', path: ['medicationId'], message: 'Choose the medicine' });
   if (!v.chargeMasterId && v.unitPrice == null) ctx.addIssue({ code: 'custom', path: ['unitPrice'], message: 'Unit price is required unless a charge master item is selected' });
-  if (!v.chargeMasterId && !v.description && v.category !== 'professional') ctx.addIssue({ code: 'custom', path: ['description'], message: 'Description is required unless a charge master item is selected' });
+  if (!v.chargeMasterId && !v.description && v.category !== 'professional' && v.category !== 'pharmacy') ctx.addIssue({ code: 'custom', path: ['description'], message: 'Description is required unless a charge master item is selected' });
 });
 export const cancelSchema = z.object({ reason }).strict();
+/** Edit a bill line in place (heading, wording, quantity, rate, GST, doctor). */
+export const updateChargeSchema = z.object({
+  billHead: z.enum(BILL_HEAD_KEYS).optional(),
+  description: z.string().trim().min(1).max(200).optional(),
+  quantity: quantity.optional(),
+  unitPrice: money.optional(),
+  gstRate: z.number().refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST must be 0, 5, 12, 18 or 28').nullable().optional(),
+  doctorId: z.number().int().positive().nullable().optional(),
+}).strict().refine((v) => Object.keys(v).length > 0, 'Nothing to change');
+export type UpdateChargeInput = z.infer<typeof updateChargeSchema>;
 
 export const advanceSchema = z.object({
   amount: positiveMoney,

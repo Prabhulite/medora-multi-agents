@@ -1,1 +1,120 @@
 .ipb{padding:24px}.ipb-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.ipb-card{background:#fff;border:1px solid #dce4ea;border-radius:12px;padding:20px;min-width:0;overflow:auto}.ipb-card h2{margin:0 0 14px;font-size:1.15rem}.ipb-card table{width:100%;border-collapse:collapse}.ipb-card th,.ipb-card td{text-align:left;padding:8px;border-bottom:1px solid #e8eef2}.ipb-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ipb-form label{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:.85rem}.ipb input,.ipb select,.ipb textarea{padding:8px;border:1px solid #aebec8;border-radius:6px;font:inherit}.ipb-wide{grid-column:1/-1}.ipb-actions{display:flex;gap:8px;flex-wrap:wrap}.ipb-print{display:none}@media(max-width:800px){.ipb-grid,.ipb-form{grid-template-columns:1fr}}@media print{.ipb>*:not(.ipb-print){display:none!important}.ipb-print{display:block}.ipb-print table{width:100%;border-collapse:collapse}.ipb-print td,.ipb-print th{border-bottom:1px solid #bbb;padding:8px}}
+
+.ipb-muted { color: #6b7280; font-size: .9rem; margin: 4px 0 10px; }
+.ipb-rates table { width: 100%; margin-top: 10px; }
+.ipb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.ipb-chip { border: 1px solid #0b6b4f; background: #e6f4ee; color: #0b6b4f; border-radius: 16px; padding: 5px 12px; font-size: .85rem; font-weight: 600; cursor: pointer; }
+.ipb-chip:hover { background: #0b6b4f; color: #fff; }
+
+/* Bill headings and price list */
+.ipb-price { display: grid; gap: 6px; margin-bottom: 10px; position: relative; }
+.ipb-price input { width: 100%; }
+.ipb-price__list { list-style: none; margin: 0; padding: 4px; max-height: 240px; overflow: auto; border: 1px solid #dce6df; border-radius: 8px; background: #fff; box-shadow: 0 6px 18px rgba(15, 23, 42, .08); }
+.ipb-price__list button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 10px; border: 0; border-radius: 6px; background: none; font: inherit; text-align: left; cursor: pointer; }
+.ipb-price__list button:hover { background: #eef7f2; }
+.ipb-price__list small { display: block; color: #64748b; font-size: 12px; }
+.ipb-muted { color: #64748b; }
+.ipb-picked { margin: 0 0 8px; padding: 8px 10px; border-radius: 6px; background: #eef7f2; font-size: 13px; }
+.ipb-link { border: 0; background: none; padding: 0; color: #0b6b4f; font: inherit; text-decoration: underline; cursor: pointer; }
+.ipb-summary { width: 100%; max-width: 420px; }
+.ipb-summary td { padding: 4px 0; border-bottom: 1px solid #eef0f4; }
+.ipb-num { text-align: right; font-variant-numeric: tabular-nums; }
+.ipb-line--cancelled td { color: #94a3b8; text-decoration: line-through; }
+
+/* ---------- Inpatient billing (patient list + one bill + one-task pop-ups) ---------- */
+.ipb2 { padding: 0 24px 24px; display: flex; flex-direction: column; gap: 14px; }
+.ipb2__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.ipb2__head h1 { margin: 0; font-size: 1.35rem; color: #0b3d20; }
+.ipb2__head p { margin: 4px 0 0; color: #5b6b63; font-size: .9rem; }
+.ipb2__head-actions { display: flex; gap: 8px; }
+.ipb2__layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+.ipb2__muted { color: #6b7280; font-size: .88rem; margin: 6px 0; }
+
+.ipb2__patients { background: #fff; border: 1px solid #dfe8e3; border-radius: 12px; padding: 12px; position: sticky; top: 72px; max-height: calc(100vh - 100px); overflow: auto; }
+.ipb2__search { width: 100%; padding: 9px 12px; border: 1px solid #cfd8d3; border-radius: 8px; font: inherit; }
+.ipb2__toggle { display: flex; align-items: center; gap: 6px; margin: 8px 2px 10px; font-size: .8rem; color: #4b5a52; }
+.ipb2__patients ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+:root .ipb2 .ipb2__patient { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 12px !important; border: 1px solid #e3ebe6 !important; border-radius: 10px !important; background: #fff !important; color: inherit !important; text-align: left; cursor: pointer; min-height: 0 !important; box-shadow: none !important; }
+:root .ipb2 .ipb2__patient:hover { border-color: #8ac7a2 !important; background: #f4faf6 !important; }
+:root .ipb2 .ipb2__patient.is-selected { border-color: #168447 !important; background: #e3f3e8 !important; box-shadow: inset 3px 0 #168447 !important; }
+.ipb2__patient-name { font-weight: 700; color: #11331f; }
+.ipb2__patient-meta { font-size: .8rem; color: #5b6b63; }
+.ipb2__pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .72rem; font-weight: 700; }
+.ipb2__pill--running { background: #e3f3e8; color: #13804e; }
+.ipb2__pill--pending { background: #fff4d6; color: #8a5a00; }
+.ipb2__pill--final { background: #eceff1; color: #455a64; }
+
+.ipb2__bill { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ipb2__empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 280px; border: 2px dashed #d5e2da; border-radius: 12px; color: #5b6b63; }
+.ipb2__empty strong { font-size: 1.05rem; color: #11331f; }
+.ipb2__who { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; background: #fff; border: 1px solid #dfe8e3; border-radius: 12px; padding: 14px 16px; }
+.ipb2__who h2 { margin: 0; font-size: 1.2rem; }
+.ipb2__who p { margin: 4px 0 0; color: #5b6b63; font-size: .88rem; }
+.ipb2__totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.ipb2__totals > div { background: #fff; border: 1px solid #dfe8e3; border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; gap: 4px; }
+.ipb2__totals span { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #6b7b73; }
+.ipb2__totals strong { font-size: 1.45rem; color: #11331f; }
+.ipb2__totals .is-due { border-color: #f5b5ad; background: #fdf3f1; }
+.ipb2__totals .is-due strong { color: #b42318; }
+.ipb2__totals .is-clear strong { color: #13804e; }
+.ipb2__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.ipb2__lines, .ipb2__summary { background: #fff; border: 1px solid #dfe8e3; border-radius: 12px; padding: 4px 0; overflow: auto; }
+.ipb2__lines-head { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 16px 6px; }
+.ipb2__lines-head h3 { margin: 0; font-size: 1rem; }
+.ipb2__lines-head span { color: #6b7280; font-size: .82rem; }
+.ipb2__lines .ipb2__muted { padding: 4px 16px 14px; }
+.ipb2 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.ipb2 th { text-align: left; padding: 8px 16px; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7b73; border-bottom: 1px solid #e8efeb; }
+.ipb2 td { padding: 9px 16px; border-bottom: 1px solid #f0f4f2; vertical-align: top; }
+.ipb2 td small { display: block; color: #7a8a82; font-size: .78rem; margin-top: 2px; }
+.ipb2 .num { text-align: right; white-space: nowrap; }
+.ipb2 .nowrap { white-space: nowrap; }
+.ipb2 tr.is-cancelled td { color: #9ca3af; text-decoration: line-through; }
+.ipb2 tr.is-cancelled td small { text-decoration: none; }
+:root .ipb2 .ipb2__link, :root .ipb2__form .ipb2__link { background: none !important; border: 0 !important; padding: 0 !important; min-height: 0 !important; color: #b42318 !important; text-decoration: underline; cursor: pointer; font-size: .85rem; box-shadow: none !important; }
+:root .ipb2__picked .ipb2__link { color: #13804e !important; }
+.ipb2__summary summary { cursor: pointer; padding: 10px 16px; font-weight: 600; }
+
+/* Pop-up forms */
+.ipb2__form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ipb2__form label { display: flex; flex-direction: column; gap: 5px; font-size: .85rem; font-weight: 600; color: #374151; }
+.ipb2__form input, .ipb2__form select { padding: 9px 10px; border: 1px solid #cfd8d3; border-radius: 8px; font: inherit; font-weight: 400; }
+.ipb2__wide { grid-column: 1 / -1; }
+.ipb2__chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ipb2__chips > span { font-size: .8rem; color: #6b7280; margin-right: 2px; }
+:root .ipb2__chips button { padding: 5px 10px !important; min-height: 0 !important; border: 1px solid #cfe3d6 !important; border-radius: 999px !important; background: #f4faf6 !important; color: #13512f !important; font-size: .8rem !important; box-shadow: none !important; cursor: pointer; }
+:root .ipb2__chips button.is-on { background: #168447 !important; border-color: #168447 !important; color: #fff !important; }
+.ipb2__price-list { list-style: none; margin: -4px 0 0; padding: 4px; border: 1px solid #dfe8e3; border-radius: 8px; max-height: 200px; overflow: auto; }
+:root .ipb2__price-list button { width: 100%; display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px !important; min-height: 0 !important; border: 0 !important; background: none !important; color: inherit !important; text-align: left; cursor: pointer; box-shadow: none !important; border-radius: 6px !important; }
+:root .ipb2__price-list button:hover { background: #e3f3e8 !important; }
+.ipb2__price-list small { display: block; color: #6b7280; font-size: .75rem; }
+.ipb2__picked { margin: 0; padding: 8px 10px; border-radius: 8px; background: #e3f3e8; color: #13512f; font-size: .88rem; }
+.ipb2__more summary { cursor: pointer; font-size: .85rem; color: #13804e; font-weight: 600; margin-bottom: 8px; }
+.ipb2__form-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; border-top: 1px solid #eef2ef; padding-top: 12px; }
+.ipb2__form-foot > span { margin-right: auto; color: #374151; }
+
+@media (max-width: 900px) {
+  .ipb2 { padding: 0 12px 16px; }
+  .ipb2__layout { grid-template-columns: 1fr; }
+  .ipb2__patients { position: static; max-height: 280px; }
+  .ipb2__totals { grid-template-columns: 1fr; }
+  .ipb2__form { grid-template-columns: 1fr; }
+}
+
+/* Room rates inside its pop-up: no second frame or title. */
+:root .ui-modal .ipb-rates { border: 0; padding: 0; overflow: visible; background: none; }
+:root .ui-modal .ipb-rates > h2 { display: none; }
+:root .ui-modal .ipb-rates .ipb-form { gap: 10px 14px; }
+:root .ui-modal .ipb-rates input, :root .ui-modal .ipb-rates select { padding: 8px 10px; border: 1px solid #cfd8d3; border-radius: 8px; height: auto; }
+.ipb2__hint { font-weight: 400; color: #6b7280; font-size: .75rem; }
+
+.ipb2__line-actions { display: inline-flex; gap: 12px; }
+/* Bill line buttons: Edit green, Remove red. */
+.ipb2__line-actions { display: inline-flex; gap: 6px; }
+.ipb2__line-actions .ipb2__line-btn { height: 28px; padding: 0 12px !important; border-radius: 6px !important; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: none !important; }
+.ipb2__line-actions .ipb2__line-btn.is-edit { background: #e3f3e8 !important; color: #13643a !important; border: 1px solid #9fd3b4 !important; }
+.ipb2__line-actions .ipb2__line-btn.is-edit:hover { background: #1f8a4c !important; color: #fff !important; }
+.ipb2__line-actions .ipb2__line-btn.is-remove { background: #fdecea !important; color: #b42318 !important; border: 1px solid #f0b4ad !important; }
+.ipb2__line-actions .ipb2__line-btn.is-remove:hover { background: #b42318 !important; color: #fff !important; }
+.ipb2__show-removed { display: inline-flex; align-items: center; gap: 5px; margin-left: 14px; font-size: 12px; color: #5b6b63; cursor: pointer; }

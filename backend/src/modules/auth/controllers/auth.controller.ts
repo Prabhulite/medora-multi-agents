@@ -6,9 +6,9 @@ import type { LoginInput } from '../validators/auth.validators.js';
 
 export const authController = {
   async login(req: Request, res: Response) {
-    const result = await authService.login(req.body as LoginInput);
+    const { sessionSeconds, ...result } = await authService.login(req.body as LoginInput);
     const secure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
-    res.setHeader('Set-Cookie', `medora_session=${result.token}; Max-Age=28800; Path=/; HttpOnly; SameSite=Lax${secure}`);
+    res.setHeader('Set-Cookie', `medora_session=${result.token}; Max-Age=${sessionSeconds}; Path=/; HttpOnly; SameSite=Lax${secure}`);
     return sendSuccess(res, result, 'Login successful');
   },
 

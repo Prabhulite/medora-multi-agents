@@ -15,6 +15,8 @@ router.get('/', canRead, validate(listOpPrescriptionSchema, 'query'), asyncHandl
   patientId: req.query.patientId ? Number(req.query.patientId) : undefined,
   visitId: req.query.visitId ? Number(req.query.visitId) : undefined,
 }))));
+router.get('/order-catalog', authorize('pharmacy.create'), asyncHandler(async (_req, res) => sendSuccess(res, await opPrescriptionService.orderCatalog())));
+router.get('/recent', canRead, asyncHandler(async (_req, res) => sendSuccess(res, await opPrescriptionService.recent(25))));
 router.post('/', authorize('pharmacy.create'), validate(createOpPrescriptionSchema), asyncHandler(async (req, res) => sendCreated(res, await opPrescriptionService.create(req.body, req.user?.id ?? null), 'Prescription saved')));
 router.get('/:id', canRead, validate(opPrescriptionIdSchema, 'params'), asyncHandler(async (req, res) => sendSuccess(res, await opPrescriptionService.get(Number(req.params.id)))));
 router.post('/:id/print', canRead, validate(opPrescriptionIdSchema, 'params'), asyncHandler(async (req, res) => sendSuccess(res, await opPrescriptionService.markPrinted(Number(req.params.id), req.user?.id ?? null))));

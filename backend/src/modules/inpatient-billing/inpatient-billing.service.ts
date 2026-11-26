@@ -1,6 +1,6 @@
 import { In, IsNull, Not, type EntityManager } from 'typeorm';
 import { AppDataSource } from '../../config/data-source.js';
-import { ChargeMaster, Invoice, InvoiceItem, Payment } from '../../database/entities/index.js';
+import { ChargeMaster, Invoice, InvoiceItem, PatientAuditLog, Payment } from '../../database/entities/index.js';
 import { InpatientAdvance } from '../../database/entities/InpatientAdvance.js';
 import { InpatientBillingAccount } from '../../database/entities/InpatientBillingAccount.js';
 import { InpatientCharge } from '../../database/entities/InpatientCharge.js';
@@ -8,7 +8,8 @@ import { InpatientRoomTariff } from '../../database/entities/InpatientRoomTariff
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors/AppError.js';
 import { nextSequenceNumber } from '../patients/services/number-sequence.service.js';
 import { addDays, admissionRow, assertInvoiceAmount, assertOpen, cancelCharge, cents, fromCents, lineAmountCents, lockAccount, today, type AdmissionRow } from './inpatient-billing.shared.js';
-import type { AdmissionListInput, AdvanceInput, ChargeInput, FinalizeInput, TariffInput, TariffUpdate } from './inpatient-billing.validators.js';
+import { BILL_HEADS, BILL_HEAD_LABEL, headFromText, headOfLine, totalsByHead } from './bill-heads.js';
+import type { AdmissionListInput, AdvanceInput, ChargeInput, FinalizeInput, TariffInput, TariffUpdate, UpdateChargeInput } from './inpatient-billing.validators.js';
 
 const CATEGORIES = ['room', 'service', 'professional', 'pharmacy', 'other'] as const;
 const CATEGORY_LABEL: Record<string, string> = { room: 'Room', service: 'Service', professional: 'Professional fee', pharmacy: 'Pharmacy', other: 'Other' };
@@ -47,45 +48,57 @@ async function accrueRoomCharges(manager: EntityManager, account: InpatientBilli
     beds.set(Number(b.id), { number: String(b.number), wardId: Number(b.wardId), wardName: String(b.wardName) });
   }
   const wardIds = [...new Set([...beds.values()].map((b) => b.wardId))];
-  const tariffs: Array<{ wardId: number; bedId: number | null; rate: string; effectiveFrom: string }> = wardIds.length ? (await manager.query(
-    `SELECT ward_id AS wardId, bed_id AS bedId, daily_rate AS rate, DATE_FORMAT(effective_from, '%Y-%m-%d') AS effectiveFrom FROM inpatient_room_tariffs WHERE is_active = 1 AND ward_id IN (${wardIds.map(() => '?').join(',')}) ORDER BY effective_from DESC, id DESC`, wardIds,
-  )).map((t: Record<string, unknown>) => ({ wardId: Number(t.wardId), bedId: t.bedId == null ? null : Number(t.bedId), rate: String(t.rate), effectiveFrom: String(t.effectiveFrom) })) : [];
+  const tariffs: Array<{ wardId: number; bedId: number | null; rate: string; effectiveFrom: string; gstRate: string | null; nursingRate: string | null; housekeepingRate: string | null; admissionFee: string | null }> = wardIds.length ? (await manager.query(
+    `SELECT ward_id AS wardId, bed_id AS bedId, daily_rate AS rate, gst_rate AS gstRate, nursing_rate AS nursingRate, housekeeping_rate AS housekeepingRate, admission_fee AS admissionFee, DATE_FORMAT(effective_from, '%Y-%m-%d') AS effectiveFrom FROM inpatient_room_tariffs WHERE is_active = 1 AND ward_id IN (${wardIds.map(() => '?').join(',')}) ORDER BY effective_from DESC, id DESC`, wardIds,
+  )).map((t: Record<string, unknown>) => ({ wardId: Number(t.wardId), bedId: t.bedId == null ? null : Number(t.bedId), rate: String(t.rate), effectiveFrom: String(t.effectiveFrom), gstRate: t.gstRate == null ? null : String(t.gstRate), nursingRate: t.nursingRate == null ? null : String(t.nursingRate), housekeepingRate: t.housekeepingRate == null ? null : String(t.housekeepingRate), admissionFee: t.admissionFee == null ? null : String(t.admissionFee) })) : [];
   const rateFor = (bedId: number, wardId: number, day: string) =>
     tariffs.find((t) => t.wardId === wardId && t.bedId === bedId && t.effectiveFrom <= day)
     ?? tariffs.find((t) => t.wardId === wardId && t.bedId === null && t.effectiveFrom <= day);
 
   const repo = manager.getRepository(InpatientCharge);
-  const existing = await repo.find({ where: { accountId: account.id, category: 'room', accrualKey: Not(IsNull()) } });
+  // Daily lines made here: room rent, plus nursing and housekeeping per day and the one-time admission charge when the
+  // ward's rate has them. Each has a key, so running this again updates lines instead of adding them twice.
+  const OURS = /^(ROOM|NURSE|HK|ADM):/;
+  const existing = (await repo.find({ where: { accountId: account.id, accrualKey: Not(IsNull()) } })).filter((c) => OURS.test(c.accrualKey!));
   const byKey = new Map(existing.map((c) => [c.accrualKey!, c]));
   const wanted = new Set<string>();
+  const sync = async (line: { key: string; day: string; category: 'room' | 'service'; billHead: string | null; description: string; rate: string | null; gstRate: string | null; wardId: number; bedId: number }) => {
+    const rate = line.rate == null ? 0 : cents(line.rate);
+    if (!(rate > 0)) return; // not set for this ward: an older line (if any) is taken off below
+    wanted.add(line.key);
+    const current = byKey.get(line.key);
+    if (current?.status === 'cancelled') { if (line.category === 'room') result.waived += 1; return; }
+    if (current) {
+      if (current.bedId === line.bedId && cents(current.unitPrice) === rate && Number(current.gstRate ?? 0) === Number(line.gstRate ?? 0)) { if (line.category === 'room') result.unchanged += 1; return; }
+      await repo.save(cancelCharge(current, 'Recalculated: bed or ward rate changed', userId));
+      result.cancelled += 1;
+    }
+    await repo.save(repo.create({
+      accountId: account.id, admissionId: adm.id, category: line.category, ...(line.billHead ? { billHead: line.billHead } : {}), chargeDate: line.day, description: line.description,
+      chargeMasterId: null, doctorId: null, wardId: line.wardId, bedId: line.bedId, allocationId: null, quantity: '1.00', unitPrice: fromCents(rate),
+      amount: fromCents(rate), gstRate: line.gstRate && Number(line.gstRate) > 0 ? line.gstRate : null, status: 'active', accrualKey: line.key, createdByUserId: userId,
+    }));
+    if (line.category === 'room') result.created += 1;
+  };
   for (const day of days) {
-    const key = `ROOM:${adm.id}:${day}`;
-    wanted.add(key);
-    const current = byKey.get(key);
-    if (current?.status === 'cancelled') { result.waived += 1; continue; }
     const bedId = bedFor(day);
     const bed = beds.get(bedId);
     const tariff = bed ? rateFor(bedId, bed.wardId, day) : undefined;
     if (!bed || !tariff) {
       result.missingTariffDays.push(day);
-      if (current) { await repo.save(cancelCharge(current, 'Recalculated: no room tariff applies to this day', userId)); result.cancelled += 1; }
+      const current = byKey.get(`ROOM:${adm.id}:${day}`);
+      if (current?.status === 'active') { await repo.save(cancelCharge(current, 'Recalculated: no room tariff applies to this day', userId)); result.cancelled += 1; }
       continue;
     }
-    if (current) {
-      if (current.bedId === bedId && cents(current.unitPrice) === cents(tariff.rate)) { result.unchanged += 1; continue; }
-      await repo.save(cancelCharge(current, 'Recalculated: bed or room tariff changed', userId));
-      result.cancelled += 1;
-    }
-    await repo.save(repo.create({
-      accountId: account.id, admissionId: adm.id, category: 'room', chargeDate: day, description: `Room charge - ${bed.wardName} / Bed ${bed.number}`,
-      chargeMasterId: null, doctorId: null, wardId: bed.wardId, bedId, allocationId: null, quantity: '1.00', unitPrice: fromCents(cents(tariff.rate)),
-      amount: fromCents(cents(tariff.rate)), status: 'active', accrualKey: key, createdByUserId: userId,
-    }));
-    result.created += 1;
+    const at = { day, wardId: bed.wardId, bedId };
+    await sync({ ...at, key: `ROOM:${adm.id}:${day}`, category: 'room', billHead: null, description: `Room charge - ${bed.wardName} / Bed ${bed.number}`, rate: tariff.rate, gstRate: tariff.gstRate });
+    await sync({ ...at, key: `NURSE:${adm.id}:${day}`, category: 'service', billHead: 'nursing', description: `Nursing charges - ${bed.wardName}`, rate: tariff.nursingRate, gstRate: null });
+    await sync({ ...at, key: `HK:${adm.id}:${day}`, category: 'service', billHead: 'housekeeping', description: 'Housekeeping', rate: tariff.housekeepingRate, gstRate: null });
+    if (day === days[0]) await sync({ ...at, key: `ADM:${adm.id}`, category: 'service', billHead: 'admission', description: 'Admission charges', rate: tariff.admissionFee, gstRate: null });
   }
   for (const charge of existing) {
     if (charge.status === 'active' && !wanted.has(charge.accrualKey!)) {
-      await repo.save(cancelCharge(charge, 'Recalculated: day is outside the billable stay', userId));
+      await repo.save(cancelCharge(charge, 'Recalculated: day is outside the billable stay or the ward rate no longer has it', userId));
       result.cancelled += 1;
     }
   }
@@ -96,12 +109,12 @@ async function loadBill(manager: EntityManager, admissionId: number) {
   const admission = await admissionRow(manager, admissionId);
   const account = await manager.getRepository(InpatientBillingAccount).findOne({ where: { admissionId } });
   const lines = account ? (await manager.query(
-    `SELECT c.id, c.category, DATE_FORMAT(c.charge_date, '%Y-%m-%d') AS chargeDate, c.description, c.charge_master_id AS chargeMasterId, c.doctor_id AS doctorId,
+    `SELECT c.id, c.category, c.bill_head AS billHead, c.gst_rate AS gstRate, DATE_FORMAT(c.charge_date, '%Y-%m-%d') AS chargeDate, c.description, c.charge_master_id AS chargeMasterId, c.doctor_id AS doctorId,
        d.name AS doctorName, c.allocation_id AS allocationId, c.quantity, c.unit_price AS unitPrice, c.amount, c.status, c.cancel_reason AS cancelReason,
        c.cancelled_at AS cancelledAt, cu.full_name AS cancelledByName, c.created_at AS createdAt, u.full_name AS createdByName
      FROM inpatient_charges c LEFT JOIN doctor_master d ON d.id = c.doctor_id LEFT JOIN users u ON u.id = c.created_by_user_id LEFT JOIN users cu ON cu.id = c.cancelled_by_user_id
      WHERE c.account_id = ? ORDER BY c.charge_date ASC, c.id ASC`, [account.id],
-  )).map((r: Record<string, unknown>) => ({ ...r, id: Number(r.id), quantity: Number(r.quantity), unitPrice: Number(r.unitPrice), amount: Number(r.amount), chargeMasterId: r.chargeMasterId == null ? null : Number(r.chargeMasterId), doctorId: r.doctorId == null ? null : Number(r.doctorId), allocationId: r.allocationId == null ? null : Number(r.allocationId) })) : [];
+  )).map((r: Record<string, unknown>) => ({ ...r, id: Number(r.id), quantity: Number(r.quantity), unitPrice: Number(r.unitPrice), amount: Number(r.amount), gstRate: r.gstRate == null ? null : Number(r.gstRate), chargeMasterId: r.chargeMasterId == null ? null : Number(r.chargeMasterId), doctorId: r.doctorId == null ? null : Number(r.doctorId), allocationId: r.allocationId == null ? null : Number(r.allocationId) })).map((r: Record<string, unknown>) => ({ ...r, head: headOfLine(r as { billHead: string | null; category: string; description: string }) })) : [];
   const advances = account ? (await manager.query(
     `SELECT a.id, a.receipt_number AS receiptNumber, a.amount, a.method, a.reference, a.status, a.received_at AS receivedAt, u.full_name AS receivedByName,
        a.applied_payment_id AS appliedPaymentId, a.applied_amount AS appliedAmount, a.cancel_reason AS cancelReason, a.cancelled_at AS cancelledAt
@@ -125,7 +138,7 @@ async function loadBill(manager: EntityManager, admissionId: number) {
   return {
     admission,
     account: account ? { id: account.id, status: account.status, invoiceId: account.invoiceId, finalizedAt: account.finalizedAt, discount: Number(account.discount), tax: Number(account.tax) } : { id: null, status: 'open' as const, invoiceId: null, finalizedAt: null, discount: 0, tax: 0 },
-    lines, advances, byCategory, invoice,
+    lines, advances, byCategory, byHead: totalsByHead(lines as Array<{ head: (typeof BILL_HEADS)[number][0]; status: string; amount: number }>), invoice,
     totals: {
       gross: Number(fromCents(grossCents)), discount: Number(fromCents(discountCents)), tax: Number(fromCents(taxCents)), net: Number(fromCents(netCents)),
       advances: Number(fromCents(advanceCents)), balanceDue: Number(fromCents(netCents - advanceCents)),
@@ -157,9 +170,49 @@ export const inpatientBillingService = {
     const beds = await AppDataSource.query('SELECT id, ward_id AS wardId, number FROM beds WHERE is_active = 1 ORDER BY number ASC');
     return wards.map((w: Record<string, unknown>) => ({ ...w, id: Number(w.id), beds: beds.filter((b: Record<string, unknown>) => Number(b.wardId) === Number(w.id)).map((b: Record<string, unknown>) => ({ id: Number(b.id), number: b.number })) }));
   },
+  billHeads() {
+    return BILL_HEADS.map(([key, label]) => ({ key, label }));
+  },
   async chargeItems(search: string) {
-    const rows = await AppDataSource.query('SELECT id, code, name, category, unit_price AS unitPrice FROM charge_master WHERE is_active = 1 AND (name LIKE ? OR code LIKE ? OR category LIKE ?) ORDER BY category ASC, name ASC LIMIT 50', [like(search), like(search), like(search)]);
-    return rows.map((r: Record<string, unknown>) => ({ ...r, id: Number(r.id), unitPrice: Number(r.unitPrice) }));
+    // Best matches first: exact name / code, then names starting with the text, then whole-word matches, then the rest
+    // (so "oxygen" lists "Oxygen (per hour)" before "...consumables (oxygenator...)").
+    const term = search.trim();
+    const esc = term.replace(/[%_\\]/g, '\\$&');
+    const rows = await AppDataSource.query(
+      `SELECT id, code, name, category, unit_price AS unitPrice FROM charge_master WHERE is_active = 1 AND (name LIKE ? OR code LIKE ? OR category LIKE ?)
+       ORDER BY CASE WHEN LOWER(name) = LOWER(?) OR LOWER(code) = LOWER(?) THEN 0
+                     WHEN name LIKE ? OR code LIKE ? THEN 1
+                     WHEN name LIKE ? OR name LIKE ? OR name LIKE ? THEN 2
+                     WHEN name LIKE ? OR code LIKE ? THEN 3 ELSE 4 END, name ASC LIMIT 50`,
+      [like(search), like(search), like(search), term, term, `${esc}%`, `${esc}%`, `% ${esc}%`, `%(${esc}%`, `%-${esc}%`, like(search), like(search)],
+    );
+    // Services (the same list the OP bill uses) come first, so one price per item across OP, OT, ER and IP bills.
+    // Only items for inpatient billing (IP / Both) with a real price (starter placeholders are left out).
+    const services = await AppDataSource.query(
+      `SELECT s.id, s.service_code AS code, s.service_name AS name, COALESCE(c.name, '') AS category, s.default_price AS unitPrice
+       FROM service_master s LEFT JOIN service_categories c ON c.id = s.category_id
+       WHERE s.is_active = 1 AND s.billing_applicable IN ('IP', 'Both') AND (s.description IS NULL OR s.description NOT LIKE 'Starter catalog: placeholder price%')
+         AND (s.service_name LIKE ? OR s.service_code LIKE ? OR c.name LIKE ?)
+       ORDER BY CASE WHEN LOWER(s.service_name) = LOWER(?) THEN 0 WHEN s.service_name LIKE ? THEN 1 ELSE 2 END, s.service_name ASC LIMIT 30`,
+      [like(search), like(search), like(search), term, `${esc}%`],
+    );
+    return [
+      ...services.map((r: Record<string, unknown>) => ({ ...r, id: Number(r.id), unitPrice: Number(r.unitPrice), source: 'service' })),
+      ...rows.map((r: Record<string, unknown>) => ({ ...r, id: Number(r.id), unitPrice: Number(r.unitPrice), source: 'charge' })),
+    ];
+  },
+  /** Medicines from the list with the rate from the last stock import (Excel), for adding to an inpatient bill. */
+  async medicineRates(search: string) {
+    const term = search.trim();
+    if (term.length < 2) return [];
+    const rows = await AppDataSource.query(
+      `SELECT m.id, m.brand_name AS name, m.generic_name AS genericName, m.strength, m.form,
+         (SELECT b.selling_price FROM inventory_batches b WHERE b.medication_id = m.id ORDER BY b.id DESC LIMIT 1) AS rate
+       FROM medications m WHERE m.is_active = 1 AND (m.brand_name LIKE ? OR m.generic_name LIKE ? OR m.medicine_code LIKE ?)
+       ORDER BY CASE WHEN m.brand_name LIKE ? THEN 0 ELSE 1 END, m.brand_name LIMIT 30`,
+      [like(search), like(search), like(search), `${term.replace(/[%_\\]/g, '\\$&')}%`],
+    );
+    return rows.map((r: Record<string, unknown>) => ({ ...r, id: Number(r.id), rate: r.rate == null ? null : Number(r.rate) }));
   },
   async doctors(search: string) {
     const rows = await AppDataSource.query('SELECT id, doctor_code AS doctorCode, name FROM doctor_master WHERE is_active = 1 AND (name LIKE ? OR doctor_code LIKE ?) ORDER BY name ASC LIMIT 50', [like(search), like(search)]);
@@ -171,7 +224,7 @@ export const inpatientBillingService = {
     const params: unknown[] = [];
     if (filters.wardId) { where.push('t.ward_id = ?'); params.push(filters.wardId); }
     const rows = await AppDataSource.query(
-      `SELECT t.id, t.ward_id AS wardId, w.name AS wardName, t.bed_id AS bedId, b.number AS bedNumber, t.daily_rate AS dailyRate,
+      `SELECT t.id, t.ward_id AS wardId, w.name AS wardName, t.bed_id AS bedId, b.number AS bedNumber, t.daily_rate AS dailyRate, t.gst_rate AS gstRate, t.nursing_rate AS nursingRate, t.housekeeping_rate AS housekeepingRate, t.admission_fee AS admissionFee,
          DATE_FORMAT(t.effective_from, '%Y-%m-%d') AS effectiveFrom, t.notes, t.is_active AS isActive, t.created_at AS createdAt
        FROM inpatient_room_tariffs t JOIN wards w ON w.id = t.ward_id LEFT JOIN beds b ON b.id = t.bed_id
        WHERE ${where.join(' AND ')} ORDER BY w.name ASC, b.number ASC, t.effective_from DESC LIMIT 500`, params);
@@ -187,7 +240,7 @@ export const inpatientBillingService = {
     const repo = AppDataSource.getRepository(InpatientRoomTariff);
     if (await repo.exist({ where: { wardId: input.wardId, bedId: input.bedId ?? IsNull(), effectiveFrom: input.effectiveFrom } })) throw new ConflictError('A tariff already exists for this ward/bed and effective date');
     try {
-      const saved = await repo.save(repo.create({ wardId: input.wardId, bedId: input.bedId ?? null, dailyRate: input.dailyRate.toFixed(2), effectiveFrom: input.effectiveFrom, notes: input.notes || null, isActive: true, createdByUserId: userId }));
+      const saved = await repo.save(repo.create({ wardId: input.wardId, bedId: input.bedId ?? null, dailyRate: input.dailyRate.toFixed(2), gstRate: input.gstRate ? input.gstRate.toFixed(2) : null, nursingRate: input.nursingRate ? input.nursingRate.toFixed(2) : null, housekeepingRate: input.housekeepingRate ? input.housekeepingRate.toFixed(2) : null, admissionFee: input.admissionFee ? input.admissionFee.toFixed(2) : null, effectiveFrom: input.effectiveFrom, notes: input.notes || null, isActive: true, createdByUserId: userId }));
       return (await this.tariffs({ includeInactive: 'true', wardId: input.wardId })).find((t: { id: number }) => t.id === saved.id);
     } catch (error) {
       if ((error as { code?: string }).code === 'ER_DUP_ENTRY' || (error as { driverError?: { code?: string } }).driverError?.code === 'ER_DUP_ENTRY') throw new ConflictError('A tariff already exists for this ward/bed and effective date');
@@ -226,10 +279,26 @@ export const inpatientBillingService = {
       let description = input.description || null;
       let unitPrice = input.unitPrice ?? null;
       let chargeMasterId: number | null = null;
+      let billHead: string | null = input.billHead ?? null;
+      let gstRate: string | null = input.gstRate ? input.gstRate.toFixed(2) : null;
+      // A medicine from the list: named on the bill, filed under Pharmacy charges, priced from the last stock import
+      // unless a rate was typed. Medora's stock is not changed (stock lives in the hospital's pharmacy software).
+      if (input.category === 'pharmacy') {
+        const [med] = await manager.query('SELECT id, brand_name AS name, strength, gst_rate AS gst FROM medications WHERE id = ? AND is_active = 1', [input.medicationId]);
+        if (!med) throw new ValidationError('Medicine not found in the list');
+        const name = [med.name, med.strength && !String(med.name).includes(med.strength) ? med.strength : null].filter(Boolean).join(' ');
+        description = description ? `${name} - ${description}` : name;
+        billHead = 'pharmacy';
+        if (unitPrice == null) { const [last] = await manager.query('SELECT selling_price AS price FROM inventory_batches WHERE medication_id = ? ORDER BY id DESC LIMIT 1', [med.id]); unitPrice = last ? Number(last.price) : null; }
+        if (unitPrice == null) throw new ValidationError('No rate on file for this medicine; type the rate');
+        gstRate = med.gst && Number(med.gst) > 0 ? med.gst : null;
+      }
       if (input.chargeMasterId) {
         const charge = await manager.getRepository(ChargeMaster).createQueryBuilder('charge').setLock('pessimistic_read').where('charge.id = :id', { id: input.chargeMasterId }).getOne();
         if (!charge || !charge.isActive) throw new ValidationError('Selected charge is invalid or inactive');
         chargeMasterId = charge.id;
+        billHead = billHead ?? headFromText(charge.category) ?? headFromText(charge.name);
+        gstRate = charge.gstRate && Number(charge.gstRate) > 0 ? charge.gstRate : null;
         unitPrice = Number(charge.unitPrice);
         description = description ? `${charge.name} - ${description}` : charge.name;
       }
@@ -239,16 +308,54 @@ export const inpatientBillingService = {
         if (!doctor) throw new ValidationError('Doctor not found');
         doctorId = Number(doctor.id);
         if (!description) description = `Professional fee - ${doctor.name}`;
-        else if (input.category === 'professional' && !chargeMasterId) description = `${description} - ${doctor.name}`;
+        // Name the doctor on the bill line (also for price-list items such as "Surgeon fee - major surgery").
+        else if (!description.includes(doctor.name)) description = `${description} - ${doctor.name}`;
       }
       if (unitPrice == null || !description) throw new ValidationError('Description and unit price are required');
       const amount = lineAmountCents(input.quantity, unitPrice);
       const repo = manager.getRepository(InpatientCharge);
       await repo.save(repo.create({
-        accountId: account.id, admissionId, category: input.category, chargeDate, description: description.slice(0, 255), chargeMasterId, doctorId,
-        wardId: null, bedId: null, allocationId: null, quantity: input.quantity.toFixed(2), unitPrice: unitPrice.toFixed(2), amount: fromCents(amount),
+        accountId: account.id, admissionId, category: input.category, billHead: billHead ?? headOfLine({ category: input.category, description }), chargeDate, description: description.slice(0, 255), chargeMasterId, doctorId,
+        wardId: null, bedId: null, allocationId: null, quantity: input.quantity.toFixed(2), unitPrice: unitPrice.toFixed(2), amount: fromCents(amount), gstRate,
         status: 'active', accrualKey: null, createdByUserId: userId,
       }));
+    });
+    return this.bill(admissionId);
+  },
+
+  /**
+   * Corrects a bill line in place (no extra cancelled copy on the bill). What changed is written to the patient's
+   * audit log. Room rent (recalculated from the ward rate) and ward-issued medicines cannot be edited.
+   */
+  async updateCharge(admissionId: number, chargeId: number, input: UpdateChargeInput, userId: number) {
+    await AppDataSource.transaction(async (manager) => {
+      const account = await lockAccount(manager, admissionId);
+      assertOpen(account);
+      const repo = manager.getRepository(InpatientCharge);
+      const charge = await repo.createQueryBuilder('charge').setLock('pessimistic_write').where('charge.id = :chargeId AND charge.account_id = :accountId', { chargeId, accountId: account.id }).getOne();
+      if (!charge) throw new NotFoundError('Charge line not found on this admission');
+      if (charge.status !== 'active') throw new ConflictError('A removed line cannot be edited');
+      if (charge.category === 'room') throw new ConflictError('Room rent comes from the ward rate: change the rate and press Add room rent');
+      if (charge.category === 'pharmacy' && charge.allocationId) throw new ConflictError('Ward-issued medicines are corrected by returning the medicine to pharmacy');
+      const before = { description: charge.description, billHead: charge.billHead, quantity: charge.quantity, unitPrice: charge.unitPrice, gstRate: charge.gstRate, doctorId: charge.doctorId, amount: charge.amount };
+      if (input.doctorId !== undefined) {
+        if (input.doctorId !== null) {
+          const [doctor] = await manager.query('SELECT id FROM doctor_master WHERE id = ?', [input.doctorId]);
+          if (!doctor) throw new ValidationError('Doctor not found');
+        }
+        charge.doctorId = input.doctorId;
+        if (charge.category === 'professional' && input.doctorId === null) charge.category = 'service';
+        else if (input.doctorId !== null && charge.category === 'service') charge.category = 'professional';
+      }
+      if (input.description !== undefined) charge.description = input.description.slice(0, 255);
+      if (input.billHead !== undefined) charge.billHead = input.billHead;
+      if (input.quantity !== undefined) charge.quantity = input.quantity.toFixed(2);
+      if (input.unitPrice !== undefined) charge.unitPrice = input.unitPrice.toFixed(2);
+      if (input.gstRate !== undefined) charge.gstRate = input.gstRate && input.gstRate > 0 ? input.gstRate.toFixed(2) : null;
+      charge.amount = fromCents(Math.round(Number(charge.quantity) * cents(charge.unitPrice)));
+      await repo.save(charge);
+      const after = { description: charge.description, billHead: charge.billHead, quantity: charge.quantity, unitPrice: charge.unitPrice, gstRate: charge.gstRate, doctorId: charge.doctorId, amount: charge.amount };
+      await manager.getRepository(PatientAuditLog).save({ patientId: account.patientId, action: 'inpatient_charge_edited', changedById: userId, changeSummary: `Bill line edited: ${before.description} → ${after.description} (${before.amount} → ${after.amount})`.slice(0, 255), beforeData: JSON.stringify(before), afterData: JSON.stringify(after) });
     });
     return this.bill(admissionId);
   },
@@ -261,7 +368,8 @@ export const inpatientBillingService = {
       const charge = await repo.createQueryBuilder('charge').setLock('pessimistic_write').where('charge.id = :chargeId AND charge.account_id = :accountId', { chargeId, accountId: account.id }).getOne();
       if (!charge) throw new NotFoundError('Charge line not found on this admission');
       if (charge.status !== 'active') throw new ConflictError('Charge line is already cancelled');
-      if (charge.category === 'pharmacy') throw new ConflictError('Pharmacy lines are credited by returning the medicine to pharmacy');
+      // Ward-issued medicines (from Medora stock) are credited by returning them; a medicine added on the bill is removed like any charge.
+      if (charge.category === 'pharmacy' && charge.allocationId) throw new ConflictError('Ward-issued medicines are credited by returning the medicine to pharmacy');
       // Room lines keep their accrual key so the day stays waived on later recalculation.
       await repo.save(cancelCharge(charge, reason, userId, charge.category === 'room'));
     });
@@ -323,8 +431,8 @@ export const inpatientBillingService = {
       }));
       const itemRepo = manager.getRepository(InvoiceItem);
       await itemRepo.save(charges.map((c) => itemRepo.create({
-        invoiceId: invoice.id, chargeId: c.chargeMasterId, description: `${CATEGORY_LABEL[c.category]}: ${c.description} (${c.chargeDate})`.slice(0, 255),
-        quantity: c.quantity, unitPrice: c.unitPrice, total: c.amount,
+        invoiceId: invoice.id, chargeId: c.chargeMasterId, description: `${BILL_HEAD_LABEL[headOfLine(c)]}: ${c.description} (${c.chargeDate})`.slice(0, 255),
+        quantity: c.quantity, unitPrice: c.unitPrice, total: c.amount, gstRate: c.gstRate,
       })));
       let paid = 0;
       if (input.applyAdvances) {

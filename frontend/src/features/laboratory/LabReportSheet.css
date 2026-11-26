@@ -1,0 +1,37 @@
+/* Printed lab report: standard Indian lab-report layout under the hospital's own letterhead. */
+.lr { font-family: Arial, Helvetica, sans-serif; color: #000; font-size: 10pt; }
+.lr-patient { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; margin: 10px 0 12px; padding: 8px 12px; border: 1px solid #000; }
+.lr-patient dl { margin: 0; display: grid; gap: 2px; }
+.lr-patient dl > div { display: grid; grid-template-columns: 110px 1fr; }
+.lr-patient dl + dl > div { grid-template-columns: 130px 1fr; }
+.lr-patient dl + dl dd { text-align: right; }
+.lr-patient dt { color: #222; }
+.lr-patient dd { margin: 0; }
+.lr-dept { margin: 6px 0 4px; text-align: center; font-size: 10.5pt; font-weight: 700; letter-spacing: .02em; }
+.lr-testbox { border: 1.5px solid #000; text-align: center; font-weight: 700; padding: 3px 6px; margin-bottom: 4px; }
+.lr-table { width: 100%; border-collapse: collapse; }
+.lr-table th { text-align: left; font-weight: 700; padding: 4px 6px; border-bottom: 1px solid #000; }
+.lr-table td { padding: 3px 6px; vertical-align: top; }
+.lr-table th:nth-child(1), .lr-table td:nth-child(1) { width: 38%; }
+.lr-table th:nth-child(2), .lr-table td:nth-child(2) { width: 20%; }
+.lr-table th:nth-child(3), .lr-table td:nth-child(3) { width: 16%; }
+.lr-group td { font-weight: 700; text-decoration: underline; padding-top: 8px; }
+.lr-table tr.is-abnormal .lr-value { font-weight: 700; }
+.lr-flag { margin-left: 6px; font-size: 8.5pt; font-weight: 700; }
+.lr-table tbody tr { break-inside: avoid; }
+.lr-note { margin: 10px 0 0; font-size: 9.5pt; }
+.lr-critical { border: 1.5px solid #000; padding: 4px 8px; }
+.lr-addenda { margin-top: 10px; font-size: 9.5pt; }
+.lr-addenda p { margin: 2px 0; }
+.lr-end { margin: 18px 0 0; padding-top: 6px; border-top: 1px solid #000; text-align: center; font-family: 'Times New Roman', serif; font-size: 11pt; }
+.lr-foot { display: grid; grid-template-columns: 1.2fr 1fr 1fr; align-items: end; gap: 16px; margin-top: 46px; break-inside: avoid; }
+.lr-correlate { font-size: 8.5pt; }
+.lr-sign { display: flex; flex-direction: column; align-items: center; text-align: center; font-size: 9.5pt; }
+.lr-sign__line { display: block; width: 80%; border-top: 1px solid #000; margin-bottom: 4px; }
+/* No grid lines or shaded header (overrides the general print table style), as on standard lab reports. */
+.print-sheet.lr table, .print-sheet.lr th, .print-sheet.lr td { border: 0 !important; background: none !important; }
+.print-sheet.lr .lr-table thead th { border-bottom: 1px solid #000 !important; }
+.print-sheet.lr .lr-table td:first-child, .print-sheet.lr .lr-table th:first-child { padding-left: 2px; }
+.print-sheet.lr h2.lr-dept { border: 0 !important; padding: 0 !important; text-transform: uppercase; }
+.print-sheet.lr .lr-note { padding-left: 2px; }
+.lr-sign strong { display: block; min-height: 1.3em; }

@@ -87,7 +87,8 @@ export function MultiSelectSearch({
     const preferred = 240;
     const spaceBelow = window.innerHeight - rect.bottom - padding;
     const spaceAbove = rect.top - padding;
-    const placeAbove = spaceBelow < 100 && spaceAbove > spaceBelow;
+    // Opens upward so it never runs into the bottom of the window; downward only when there is not enough room above.
+    const placeAbove = spaceAbove >= 200 || spaceAbove > spaceBelow;
 
     if (placeAbove) {
       setPosition({

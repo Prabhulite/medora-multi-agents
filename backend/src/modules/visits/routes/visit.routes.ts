@@ -13,6 +13,8 @@ import {
 } from '../validators/visit.validators.js';
 import { authorizeAny } from '../../../middleware/authorize.js';
 import { z } from 'zod';
+import { queueStream } from '../queue-events.js';
+import { orderedTestsForVisit } from '../services/ordered-tests.js';
 
 const router = Router();
 router.use(authenticate);
@@ -37,6 +39,10 @@ router.post(
   validate(createOpCheckinWithVitalsSchema),
   asyncHandler(visitController.checkin),
 );
+
+// Live updates for the doctor queue (Server-Sent Events); the screen re-fetches /doctor-queue on each event.
+router.get('/:id/ordered-tests', authorizeAny('billing.create', 'visits.view', 'visits.checkin'), validate(z.object({ id: z.coerce.number().int().positive() }), 'params'), asyncHandler(async (req, res) => { res.json({ success: true, data: await orderedTestsForVisit(Number(req.params.id)) }); }));
+router.get('/queue-stream', authorizeAny('visits.consult', 'visits.view'), queueStream);
 
 router.get(
   '/doctor-queue',

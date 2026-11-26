@@ -65,3 +65,19 @@
   .mcert-print-root { display: block; position: absolute; inset: 0 auto auto 0; width: 100%; }
   .mcert-print-root .mcert-sheet { border: 0; max-width: none; padding: 0; }
 }
+
+/* Views as buttons with the paper size on the right (same style as Inpatient). */
+.mcert-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 4px 0 16px; }
+.mcert-views { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.mcert-views button { height: 34px; padding: 0 16px; border: 1px solid var(--color-border, #d5dfe3); border-radius: 6px; background: #fff; color: #3b5563; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.mcert-views button:hover { border-color: #0b6b4f; color: #0b6b4f; }
+.mcert-views button.is-active { background: #0b6b4f; border-color: #0b6b4f; color: #fff; }
+.mcert-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; padding: 0; }
+/* Keep the issue form inside its card: grid children may shrink, fields fill their cell. */
+.mcert-split > * { min-width: 0; }
+.mcert-form > * { min-width: 0; }
+.mcert-form input, .mcert-form select, .mcert-form textarea { width: 100%; max-width: 100%; box-sizing: border-box; }
+
+/* Templates list header with the Add button. */
+.mcert-templates-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.mcert-templates-head h2 { margin: 0; flex: 1; }

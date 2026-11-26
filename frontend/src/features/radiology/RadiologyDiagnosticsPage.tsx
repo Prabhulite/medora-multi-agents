@@ -12,6 +12,11 @@ import { getErrorMessage } from '../../lib/api';
 import { hasPermission } from '../../lib/permissions';
 import { useAuth } from '../auth/AuthContext';
 import { radiologyApi, type CreateRadiologyOrderPayload, type RadiologyAddendum, type RadiologyCommunication, type RadiologyCommunicationQueueItem, type RadiologyModality, type RadiologyOrder, type RadiologyOrderStatus, type RadiologyPatientCandidate, type RadiologyReportArchive, type RadiologyResource, type RadiologyScheduleEvent, type ReferringDoctor, type UpdateRadiologyReportPayload } from './radiology.api';
+import { PrintDocument, printThen } from '../../components/print/PrintDocument';
+import { DiagnosticReportSheet } from '../../components/print/DiagnosticReportSheet';
+import { useLetterhead } from '../../lib/hospital';
+import { GST_OPTIONS } from '../../lib/gst';
+import { QuickTestBill } from '../billing/QuickTestBill';
 import './RadiologyDiagnosticsPage.css';
 
 type Modal = 'order' | 'report' | 'communications' | 'schedule' | 'resources' | null;
@@ -29,9 +34,14 @@ export function RadiologyDiagnosticsPage() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const canCreate = hasPermission(user, 'radiology.create');
+  // Bill only (patient pays for a scan and goes): needs billing rights.
+  const canBill = hasPermission(user, 'billing.create');
+  // Dashboard "Lab bill" / "Imaging bill" tiles link here with ?bill=1 to open the bill window straight away.
+  const [quickBill, setQuickBill] = useState(() => canBill && searchParams.get('bill') === '1');
   const canUpdate = hasPermission(user, 'radiology.update');
   const canCancel = hasPermission(user, 'radiology.cancel');
   const canManageResources = hasPermission(user, 'radiology.resources.manage');
+  const [showTypes, setShowTypes] = useState(false);
   const [modalities, setModalities] = useState<RadiologyModality[]>([]);
   const [orders, setOrders] = useState<RadiologyOrder[]>([]);
   const [worklistTotal, setWorklistTotal] = useState(0);
@@ -140,7 +150,9 @@ export function RadiologyDiagnosticsPage() {
   };
 
   return <div className="radiology-page">
-    <PageHeader title="Radiology diagnostics" subtitle="Coordinate imaging work, review the modality queue, and publish reports." actions={<div className="radiology-actions">{canManageResources && <Button size="sm" variant="secondary" onClick={() => setModal('resources')}>Manage resources</Button>}{canCreate && <Button size="sm" onClick={() => setModal('order')}>Order imaging</Button>}</div>} />
+    {quickBill ? <QuickTestBill kind="radiology" onClose={() => setQuickBill(false)} /> : null}
+    {showTypes ? <ImagingTypesPanel onClose={() => setShowTypes(false)} /> : null}
+    <PageHeader title="Radiology diagnostics" subtitle="Coordinate imaging work, review the modality queue, and publish reports." actions={<div className="radiology-actions">{canBill && <Button size="sm" variant="secondary" onClick={() => setQuickBill(true)}>Bill imaging</Button>}{canManageResources && <Button size="sm" variant="secondary" onClick={() => setShowTypes(true)}>Imaging types &amp; prices</Button>}{canManageResources && <Button size="sm" variant="secondary" onClick={() => setModal('resources')}>Manage resources</Button>}{canCreate && <Button size="sm" onClick={() => setModal('order')}>Order imaging</Button>}</div>} />
     {error ? <Alert tone="error">{error}</Alert> : null}
     {notice ? <Alert tone="success">{notice}</Alert> : null}
     <div className="radiology-kpis" aria-label="Radiology summary">
@@ -149,14 +161,14 @@ export function RadiologyDiagnosticsPage() {
       <article className="radiology-kpi--blue"><span>In progress</span><strong>{summary.inProgress}</strong><small>Being acquired or read</small></article>
       <article className="radiology-kpi--green"><span>Reported</span><strong>{summary.reported}</strong><small>Reports available to care teams</small></article>
     </div>
+    <section className="radiology-section radiology-worklist">
+      <div className="radiology-section__heading"><div><span className="radiology-eyebrow">IMAGING WORKLIST</span><h2>Radiology orders</h2><p>Track studies from request through final report.</p></div><div className="radiology-actions"><Select label="Status" value={status} onChange={(event) => { setStatus(event.target.value as RadiologyOrderStatus | ''); setPage(1); }} options={[{ value: '', label: 'All statuses' }, ...(['ordered', 'scheduled', 'performed', 'reported', 'cancelled'] as const).map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }))]} /><Button variant="secondary" size="sm" onClick={() => void load()}>Refresh</Button></div></div>
+      <Table columns={columns} rows={orders} rowKey={(row) => row.id} loading={loading} searchPlaceholder="Search order, patient, or study (2+ characters)" emptyMessage="No matching radiology orders found." serverPagination={{ page, pageSize, total: worklistTotal, search, onPageChange: setPage, onPageSizeChange: (size) => { setPageSize(size); setPage(1); }, onSearchChange: (value) => { setSearch(value); setPage(1); } }} />
+    </section>
     <section className="radiology-section radiology-communication-queue" aria-label="Radiology finding communication follow-up">
       <div className="radiology-section__heading"><div><span className="radiology-eyebrow">FINDINGS / CONTACT FOLLOW-UP</span><h2>Finding communication follow-up ({queueTotal})</h2><p>Performed urgent and STAT studies, plus corrected final reports, awaiting confirmed delivery.</p></div><Button variant="secondary" size="sm" onClick={() => void loadQueue()}>Refresh queue</Button></div>
       {queueError && <Alert tone="error">{queueError}</Alert>}
       <Table columns={queueColumns} rows={queue} rowKey={(row) => row.id} loading={queueLoading} searchPlaceholder="Search order, patient, or study (2+ characters)" emptyMessage="No urgent, STAT, or corrected findings awaiting communication." serverPagination={{ page: queuePage, pageSize: queuePageSize, total: queueTotal, search: queueSearch, onPageChange: setQueuePage, onPageSizeChange: (size) => { setQueuePageSize(size); setQueuePage(1); }, onSearchChange: (value) => { setQueueSearch(value); setQueuePage(1); } }} />
-    </section>
-    <section className="radiology-section radiology-worklist">
-      <div className="radiology-section__heading"><div><span className="radiology-eyebrow">IMAGING WORKLIST</span><h2>Radiology orders</h2><p>Track studies from request through final report.</p></div><div className="radiology-actions"><Select label="Status" value={status} onChange={(event) => { setStatus(event.target.value as RadiologyOrderStatus | ''); setPage(1); }} options={[{ value: '', label: 'All statuses' }, ...(['ordered', 'scheduled', 'performed', 'reported', 'cancelled'] as const).map((value) => ({ value, label: value[0].toUpperCase() + value.slice(1) }))]} /><Button variant="secondary" size="sm" onClick={() => void load()}>Refresh</Button></div></div>
-      <Table columns={columns} rows={orders} rowKey={(row) => row.id} loading={loading} searchPlaceholder="Search order, patient, or study (2+ characters)" emptyMessage="No matching radiology orders found." serverPagination={{ page, pageSize, total: worklistTotal, search, onPageChange: setPage, onPageSizeChange: (size) => { setPageSize(size); setPage(1); }, onSearchChange: (value) => { setSearch(value); setPage(1); } }} />
     </section>
     {modal === 'order' ? <OrderForm modalities={modalities} saving={saving} onClose={() => setModal(null)} onSubmit={(payload) => void saveOrder(payload)} /> : null}
     {modal === 'report' && selectedOrder ? selectedOrder.status === 'reported' ? <FinalReportView order={selectedOrder} canUpdate={canUpdate} onClose={() => { setModal(null); setSelectedOrder(null); }} /> : <ReportForm order={selectedOrder} saving={saving} onClose={() => { setModal(null); setSelectedOrder(null); }} onSubmit={(payload) => void saveReport(payload)} /> : null}
@@ -192,7 +204,7 @@ function OrderForm({ modalities, saving, onClose, onSubmit }: { modalities: Radi
     return () => { active = false; window.clearTimeout(timer); };
   }, [doctorSearch]);
   return <ModalShell title="Order imaging" eyebrow="NEW RADIOLOGY ORDER" onClose={onClose}><form className="radiology-form" onSubmit={(event) => { event.preventDefault(); if (!form.patientId) return; onSubmit({ patientId: Number(form.patientId), modalityId: Number(form.modalityId), studyName: form.studyName, doctorId: form.doctorId ? Number(form.doctorId) : null, priority: form.priority, clinicalNotes: form.clinicalNotes || null }); }}>
-    <div><Input label="Search patient by name or UHID" value={patientQuery} onChange={(event) => { setPatientQuery(event.target.value); update('patientId', ''); }} placeholder="Type at least 2 characters" />{patients.length > 0 && <Select label="Matching patients" value={form.patientId} onChange={(event) => { const patient = patients.find((row) => String(row.id) === event.target.value); update('patientId', event.target.value); if (patient) setPatientQuery(`${patient.fullName} (${patient.mrdNumber})`); }} options={[{ value: '', label: 'Select a patient' }, ...patients.map((patient) => ({ value: patient.id, label: `${patient.fullName} ? ${patient.mrdNumber}` }))]} />}{form.patientId && <small>Selected patient ID: {form.patientId}</small>}{patientError && <Alert tone="error">{patientError}</Alert>}</div>
+    <div><Input label="Search patient by name or UHID" value={patientQuery} onChange={(event) => { setPatientQuery(event.target.value); update('patientId', ''); }} placeholder="Type at least 2 characters" />{patients.length > 0 && <Select label="Matching patients" value={form.patientId} onChange={(event) => { const patient = patients.find((row) => String(row.id) === event.target.value); update('patientId', event.target.value); if (patient) setPatientQuery(`${patient.fullName} (${patient.mrdNumber})`); }} options={[{ value: '', label: 'Select a patient' }, ...patients.map((patient) => ({ value: patient.id, label: `${patient.fullName} ? ${patient.mrdNumber}` }))]} />}{patientError && <Alert tone="error">{patientError}</Alert>}</div>
     <div className="radiology-form__grid"><Select label="Modality" required value={form.modalityId} onChange={(event) => update('modalityId', event.target.value)} options={[{ value: '', label: modalities.length ? 'Select a modality' : 'No modalities available' }, ...modalities.map((modality) => ({ value: modality.id, label: `${modality.name}${modality.code ? ` ? ${modality.code}` : ''}` }))]} /><Input label="Study name" required value={form.studyName} onChange={(event) => update('studyName', event.target.value)} placeholder="e.g. Chest X-ray AP view" /><Select label="Priority" value={form.priority} onChange={(event) => update('priority', event.target.value)} options={[{ value: 'routine', label: 'Routine' }, { value: 'urgent', label: 'Urgent' }, { value: 'stat', label: 'STAT' }]} /><Input label="Find referring doctor" value={doctorSearch} onChange={(event) => { setDoctorSearch(event.target.value); update('doctorId', ''); }} placeholder="Name, code, or registration" /><Select label="Referring doctor (optional)" value={form.doctorId} onChange={(event) => update('doctorId', event.target.value)} options={[{ value: '', label: 'No doctor selected' }, ...doctors.map((doctor) => ({ value: doctor.id, label: [doctor.name, doctor.doctorCode, doctor.medicalRegistrationNumber].join(' ? ') }))]} /></div>
     <label className="radiology-textarea"><span>Clinical notes</span><textarea rows={4} value={form.clinicalNotes} onChange={(event) => update('clinicalNotes', event.target.value)} placeholder="Symptoms, provisional diagnosis, or imaging instructions" /></label><FormFooter saving={saving} onClose={onClose} submitLabel="Create order" disabled={!modalities.length || !form.studyName.trim() || !form.patientId} /></form></ModalShell>;
 }
@@ -201,7 +213,7 @@ function ReportForm({ order, saving, onClose, onSubmit }: { order: RadiologyOrde
   const [form, setForm] = useState({ report: order.report || '', impression: order.impression || '', status: 'reported' as UpdateRadiologyReportPayload['status'] });
   const [reviewAttested, setReviewAttested] = useState(false);
   const update = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
-  return <ModalShell title={`Report · ${order.studyName}`} eyebrow={order.orderNumber} onClose={onClose}><form className="radiology-form" onSubmit={(event) => { event.preventDefault(); onSubmit({ report: form.report, impression: form.impression || null, status: form.status, ...(form.status === 'reported' ? { reviewAttested } : {}) }); }}><div className="radiology-result-context"><strong>{order.patientName || `Patient #${order.patientId}`}</strong><span>{order.patientMrdNumber || `Patient ID ${order.patientId}`} · {order.modalityName} · {order.priority || 'routine'} priority</span></div><label className="radiology-textarea"><span>Report</span><textarea rows={4} required value={form.report} onChange={(event) => update('report', event.target.value)} placeholder="Enter the radiologist's report" /></label><div className="radiology-form__grid"><label className="radiology-textarea"><span>Impression</span><textarea rows={3} value={form.impression} onChange={(event) => update('impression', event.target.value)} placeholder="Clinical impression" /></label></div><Alert tone="warning">Finalizing locks this report. Corrections are recorded as dated addenda.</Alert><Select label="Report action" value={form.status} onChange={(event) => update('status', event.target.value)} options={[{ value: 'reported', label: 'Finalize report' }, { value: 'performed', label: 'Save draft' }]} />{form.status === 'reported' && <label className="radiology-report-attestation"><input type="checkbox" checked={reviewAttested} onChange={(event) => setReviewAttested(event.target.checked)} />I reviewed the patient identifier, imaging study, report, and impression before finalizing.</label>}<FormFooter saving={saving} onClose={onClose} submitLabel={form.status === 'reported' ? 'Finalize report' : 'Save draft'} disabled={form.status === 'reported' && !reviewAttested} /></form></ModalShell>;
+  return <ModalShell title={`Report · ${order.studyName}`} eyebrow={order.orderNumber} onClose={onClose}><form className="radiology-form" onSubmit={(event) => { event.preventDefault(); onSubmit({ report: form.report, impression: form.impression || null, status: form.status, ...(form.status === 'reported' ? { reviewAttested } : {}) }); }}><div className="radiology-result-context"><strong>{order.patientName || `Patient #${order.patientId}`}</strong><span>{order.patientMrdNumber || `Patient ID ${order.patientId}`} · {order.modalityName} · {order.priority || 'routine'} priority</span></div><label className="radiology-textarea"><span>Report</span><textarea rows={4} required value={form.report} onChange={(event) => update('report', event.target.value)} placeholder="Enter the radiologist's report" /></label><div className="radiology-form__grid"><label className="radiology-textarea"><span>Impression{form.status === 'reported' ? ' *' : ''}</span><textarea rows={3} required={form.status === 'reported'} value={form.impression} onChange={(event) => update('impression', event.target.value)} placeholder="Conclusion, e.g. No active lung lesion. Normal cardiac size." /></label></div><Alert tone="warning">Finalizing locks this report. Corrections are recorded as dated addenda.</Alert><Select label="Report action" value={form.status} onChange={(event) => update('status', event.target.value)} options={[{ value: 'reported', label: 'Finalize report' }, { value: 'performed', label: 'Save draft' }]} />{form.status === 'reported' && <label className="radiology-report-attestation"><input type="checkbox" checked={reviewAttested} onChange={(event) => setReviewAttested(event.target.checked)} />I reviewed the patient identifier, imaging study, report, and impression before finalizing.</label>}<FormFooter saving={saving} onClose={onClose} submitLabel={form.status === 'reported' ? 'Finalize report' : 'Save draft'} disabled={form.status === 'reported' && (!reviewAttested || !form.impression.trim())} /></form></ModalShell>;
 }
 
 function FinalReportView({ order, canUpdate, onClose }: { order: RadiologyOrder; canUpdate: boolean; onClose: () => void }) {
@@ -228,7 +240,19 @@ function FinalReportView({ order, canUpdate, onClose }: { order: RadiologyOrder;
     finally { setSaving(false); }
   };
   const loadArchive = async () => { setLoadingArchive(true); setArchiveError(''); try { setArchive(await radiologyApi.getReportArchive(order.id)); } catch (err) { setArchiveError(getErrorMessage(err, 'Unable to load final report archive')); } finally { setLoadingArchive(false); } };
-  return <ModalShell title={`Final report · ${order.studyName}`} eyebrow={order.orderNumber} onClose={onClose} className="radiology-report">
+  // Letterhead print: mount the sheet, open the print dialog, then unmount.
+  const letterhead = useLetterhead();
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => { if (!printing) return; const timer = window.setTimeout(() => { printThen(() => setPrinting(false)); }, letterhead ? 150 : 2500); return () => window.clearTimeout(timer); }, [printing, letterhead]);
+  return <>{printing ? <PrintDocument><DiagnosticReportSheet letterhead={letterhead} title={`${order.modalityName || 'Imaging'} report`} footerRef={order.orderNumber}
+    fields={[{ label: 'Patient', value: order.patientName || `Patient #${order.patientId}` }, { label: 'UHID', value: order.patientMrdNumber }, { label: 'Study No', value: order.orderNumber }, { label: 'Referred by', value: order.doctorName || 'Self' }, { label: 'Performed', value: order.performedAt ? dateLabel(order.performedAt) : null }, { label: 'Reported', value: order.reportedAt ? dateLabel(order.reportedAt) : null }]}
+    signatures={['Radiographer', `${order.reportedBy || 'Radiologist'} · Radiologist`]}>
+    <h2>{order.studyName}</h2>
+    <div className="dx-report__body">{order.report || 'No report text recorded.'}</div>
+    {order.impression ? <><h2>Impression</h2><p className="dx-report__impression">{order.impression}</p></> : null}
+    {addenda.length ? <><h2>Addenda</h2>{addenda.map((row) => <p key={row.id}><strong>{dateLabel(row.createdAt)} · {row.authorName || 'Radiologist'}:</strong> {row.addendum} <small>(Reason: {row.reason})</small></p>)}</> : null}
+  </DiagnosticReportSheet></PrintDocument> : null}
+  <ModalShell title={`Final report · ${order.studyName}`} eyebrow={order.orderNumber} onClose={onClose} className="radiology-report">
     <div className="radiology-form">
       <div className="radiology-result-context"><strong>{order.patientName || `Patient #${order.patientId}`}</strong><span>{order.patientMrdNumber || `Patient ID ${order.patientId}`} · {order.modalityName}</span></div>
       <dl className="radiology-report__details"><div><dt>Study</dt><dd>{order.studyName}</dd></div><div><dt>Order number</dt><dd>{order.orderNumber}</dd></div><div><dt>Priority</dt><dd>{order.priority || 'routine'}</dd></div><div><dt>Ordered</dt><dd>{dateLabel(order.orderedAt)}</dd></div><div><dt>Performed</dt><dd>{dateLabel(order.performedAt)}</dd></div><div><dt>Finalized</dt><dd>{dateLabel(order.reportedAt)}</dd></div><div><dt>Reporting staff</dt><dd>{order.reportedBy || 'Not recorded'}</dd></div></dl>
@@ -240,9 +264,9 @@ function FinalReportView({ order, canUpdate, onClose }: { order: RadiologyOrder;
       {error && <Alert tone="error">{error}</Alert>}
       {archiveError && <Alert tone="error">{archiveError}</Alert>}
       {canUpdate && <form className="radiology-form radiology-report__correction" onSubmit={(event) => void saveAddendum(event)}><h3>Add a correction</h3><Input label="Reason" required minLength={5} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /><label className="radiology-textarea"><span>Addendum</span><textarea required rows={4} maxLength={10000} value={addendum} onChange={(event) => setAddendum(event.target.value)} /></label><Button type="submit" loading={saving} disabled={saving || reason.trim().length < 5 || !addendum.trim()}>Save addendum</Button></form>}
-      <div className="radiology-modal__footer radiology-report__actions"><Button type="button" variant="secondary" onClick={onClose}>Close</Button>{!archive && <Button type="button" variant="secondary" loading={loadingArchive} onClick={() => void loadArchive()}>View report archive</Button>}<Button type="button" disabled={loading || Boolean(error)} onClick={() => window.print()}>Print report</Button></div>
+      <div className="radiology-modal__footer radiology-report__actions"><Button type="button" variant="secondary" onClick={onClose}>Close</Button>{!archive && <Button type="button" variant="secondary" loading={loadingArchive} onClick={() => void loadArchive()}>View report archive</Button>}<Button type="button" disabled={loading || Boolean(error)} onClick={() => setPrinting(true)}>Print report</Button></div>
     </div>
-  </ModalShell>;
+  </ModalShell></>;
 }
 
 function ResourceManager({ modalities, onClose }: { modalities: RadiologyModality[]; onClose: () => void }) {
@@ -355,3 +379,58 @@ function FormFooter({ saving, onClose, submitLabel, disabled = false }: { saving
 }
 
 export default RadiologyDiagnosticsPage;
+
+/** Imaging types the doctor can order (X-ray, USG, CT…) and the price billed for each. */
+function ImagingTypesPanel({ onClose }: { onClose: () => void }) {
+  type Row = Awaited<ReturnType<typeof radiologyApi.allModalities>>[number];
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [form, setForm] = useState({ code: '', name: '', price: '', gst: '0' });
+  const [edits, setEdits] = useState<Record<number, { name: string; price: string; gst: string }>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const refresh = async () => setRows(await radiologyApi.allModalities());
+  useEffect(() => { void refresh().catch((err) => { setRows([]); setError(getErrorMessage(err, 'Unable to load imaging types')); }); }, []);
+  const run = async (task: () => Promise<unknown>) => { setBusy(true); setError(''); try { await task(); await refresh(); return true; } catch (err) { setError(getErrorMessage(err, 'Unable to save')); return false; } finally { setBusy(false); } };
+  const clearEdit = (id: number) => { const next = { ...edits }; delete next[id]; setEdits(next); };
+  const inUse = rows?.filter((r) => r.isActive).length ?? 0;
+  return <ModalShell title="Imaging types & prices" eyebrow="RADIOLOGY SET-UP" onClose={onClose} className="rtypes">
+    <div className="rtypes__body">
+      {error ? <Alert tone="error">{error}</Alert> : null}
+      <section className="rtypes__add">
+        <h3>Add imaging type</h3>
+        <form onSubmit={(event) => { event.preventDefault(); void run(() => radiologyApi.addModality({ modalityCode: form.code.trim(), modalityName: form.name.trim(), price: Number(form.price || 0), gstRate: Number(form.gst) || null })).then((done) => { if (done) setForm({ code: '', name: '', price: '', gst: '0' }); }); }}>
+          <Input label="Code" required maxLength={40} value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value.toUpperCase() })} placeholder="e.g. XRAY" />
+          <Input label="Name" required minLength={2} maxLength={180} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="e.g. Digital X-Ray" />
+          <Input label="Price (₹)" type="number" min="0" step="1" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} placeholder="0" />
+          <Select label="GST %" value={form.gst} onChange={(event) => setForm({ ...form, gst: event.target.value })} options={GST_OPTIONS} />
+          <Button type="submit" loading={busy} disabled={form.code.trim().length < 2 || form.name.trim().length < 2}>Add</Button>
+        </form>
+        <p className="rtypes__hint">Scans and X-rays done by the hospital are exempt from GST, so leave GST at 0% unless your accountant advises otherwise.</p>
+      </section>
+
+      <div className="rtypes__list-head"><h3>Imaging types</h3>{rows?.length ? <span>{inUse} in use{rows.length > inUse ? ` · ${rows.length - inUse} stopped` : ''}</span> : null}</div>
+      {rows === null ? <p className="rtypes__muted">Loading…</p> : rows.length === 0 ? <p className="rtypes__muted">No imaging types yet. Add X-ray, Ultrasound (USG), CT, MRI and so on above.</p> : <div className="rtypes__table-wrap"><table className="rtypes__table">
+        <thead><tr><th>Code</th><th>Imaging type</th><th className="num">Price</th><th>GST</th><th>Status</th><th /></tr></thead>
+        <tbody>{rows.map((row) => {
+          const edit = edits[row.id];
+          return <tr key={row.id} className={row.isActive ? '' : 'is-off'}>
+            <td className="rtypes__code">{row.modalityCode}</td>
+            {edit ? <>
+              <td><input aria-label="Name" value={edit.name} onChange={(event) => setEdits({ ...edits, [row.id]: { ...edit, name: event.target.value } })} /></td>
+              <td className="num"><input aria-label="Price" type="number" min="0" value={edit.price} onChange={(event) => setEdits({ ...edits, [row.id]: { ...edit, price: event.target.value } })} /></td>
+              <td><select aria-label="GST %" value={edit.gst} onChange={(event) => setEdits({ ...edits, [row.id]: { ...edit, gst: event.target.value } })}>{GST_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></td>
+            </> : <>
+              <td className="rtypes__name">{row.modalityName}</td>
+              <td className="num">₹{Number(row.price).toLocaleString('en-IN')}</td>
+              <td>{Number(row.gstRate) ? `${Number(row.gstRate)}%` : 'Exempt'}</td>
+            </>}
+            <td><span className={`rtypes__status ${row.isActive ? 'is-on' : ''}`}>{row.isActive ? 'In use' : 'Stopped'}</span></td>
+            <td className="rtypes__actions">{edit
+              ? <><Button size="sm" loading={busy} disabled={edit.name.trim().length < 2} onClick={() => void run(() => radiologyApi.updateModality(row.id, { modalityName: edit.name.trim(), price: Number(edit.price || 0), gstRate: Number(edit.gst) || null })).then((done) => { if (done) clearEdit(row.id); })}>Save</Button><Button size="sm" variant="ghost" onClick={() => clearEdit(row.id)}>Cancel</Button></>
+              : <><Button size="sm" variant="secondary" onClick={() => setEdits({ ...edits, [row.id]: { name: row.modalityName, price: String(Number(row.price)), gst: String(Number(row.gstRate) || 0) } })}>Edit</Button><Button size="sm" variant="ghost" loading={busy} onClick={() => void run(() => radiologyApi.updateModality(row.id, { isActive: !row.isActive }))}>{row.isActive ? 'Stop using' : 'Use again'}</Button></>}</td>
+          </tr>;
+        })}</tbody>
+      </table></div>}
+    </div>
+  </ModalShell>;
+}

@@ -15,6 +15,8 @@ export const envSchema = z.object({
   DB_NAME: z.string().min(1),
   JWT_SECRET: z.string().min(16),
   JWT_EXPIRES_IN: z.string().default('8h'),
+  /** "Remember me on this computer": how many days the sign-in lasts. */
+  REMEMBER_ME_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   SUPER_ADMIN_USERNAME: z.string().min(3),
   SUPER_ADMIN_PASSWORD: z.string().min(8),
   SUPER_ADMIN_FULL_NAME: z.string().min(2),

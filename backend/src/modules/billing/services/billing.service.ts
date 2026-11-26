@@ -9,7 +9,7 @@ const cents = (value: number | string) => Math.round(Number(value) * 100);
 const refundResponse = (row: Refund | null) => row ? { ...row, createdBy: row.createdBy ? { id: row.createdBy.id, fullName: row.createdBy.fullName } : null } : null;
 const toCents = (value: string) => { const [whole, fraction = ''] = value.split('.'); return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0')); };
 const money = (value: bigint) => `${value < 0n ? '-' : ''}${(value < 0n ? -value : value) / 100n}.${((value < 0n ? -value : value) % 100n).toString().padStart(2, '0')}`;
-async function lockCashier(manager: EntityManager, userId: number | null): Promise<{ date: string; postedAt: Date }> {
+export async function lockCashier(manager: EntityManager, userId: number | null): Promise<{ date: string; postedAt: Date }> {
   if (userId === null) throw new ValidationError('Cash posting requires an authenticated cashier');
   const user = await manager.getRepository(User).createQueryBuilder('user').setLock('pessimistic_write').where('user.id = :userId', { userId }).getOne();
   if (!user) throw new NotFoundError('Cashier not found');
@@ -20,6 +20,22 @@ async function lockCashier(manager: EntityManager, userId: number | null): Promi
   return { date, postedAt: clock.postedAt };
 }
 const closeoutResponse = (row: CashierCloseout) => ({ id: row.id, businessDate: row.businessDate, cashierId: row.cashierId, cashierName: row.cashier.fullName, cashReceived: row.cashReceived, cashRefunded: row.cashRefunded, expectedCash: row.expectedCash, countedCash: row.countedCash, variance: row.variance, reason: row.reason, closedAt: row.closedAt });
+
+/** Records a payment against an invoice inside the caller's transaction (cash also checks the cashier's day is open). */
+export async function addPaymentWithin(manager: EntityManager, invoiceId: number, input: PaymentInput, userId: number | null) {
+  const cashPosting = input.method === 'cash' ? await lockCashier(manager, userId) : null;
+  const invoice = await manager.getRepository(Invoice).createQueryBuilder('invoice').setLock('pessimistic_write').where('invoice.id = :id', { id: invoiceId }).getOne();
+  if (!invoice) throw new NotFoundError('Invoice not found');
+  if (invoice.status === 'cancelled') throw new ConflictError('Cancelled invoice cannot receive payments');
+  const balance = cents(invoice.balanceAmount);
+  const amountCents = cents(input.amount);
+  if (amountCents > balance) throw new ValidationError('Payment cannot exceed invoice balance');
+  await manager.getRepository(Payment).save(manager.getRepository(Payment).create({ invoiceId, amount: input.amount.toFixed(2), method: input.method, referenceNumber: input.referenceNumber ?? null, paidAt: cashPosting?.postedAt ?? new Date(), createdById: userId }));
+  const paid = cents(invoice.paidAmount) + amountCents; const nextBalance = cents(invoice.total) - paid;
+  invoice.paidAmount = (paid / 100).toFixed(2); invoice.balanceAmount = (nextBalance / 100).toFixed(2); invoice.status = nextBalance === 0 ? 'paid' : 'partially_paid';
+  await manager.getRepository(Invoice).save(invoice);
+  return manager.getRepository(Invoice).findOne({ where: { id: invoiceId }, relations: { patient: true, items: { doctor: true }, payments: true } });
+}
 
 export const billingService = {
   async closeouts(date: string) {
@@ -67,7 +83,7 @@ export const billingService = {
     });
   },
   list(filters: { patientId?: number; status?: string }) {
-    return AppDataSource.getRepository(Invoice).find({ where: { ...(filters.patientId ? { patientId: filters.patientId } : {}), ...(filters.status ? { status: filters.status as Invoice['status'] } : {}) }, relations: { patient: true, items: true, payments: true }, order: { createdAt: 'DESC' } });
+    return AppDataSource.getRepository(Invoice).find({ where: { ...(filters.patientId ? { patientId: filters.patientId } : {}), ...(filters.status ? { status: filters.status as Invoice['status'] } : {}) }, relations: { patient: true, items: { doctor: true }, payments: true }, order: { createdAt: 'DESC' } });
   },
   async refunds(invoiceId: number) {
     if (!(await AppDataSource.getRepository(Invoice).exist({ where: { id: invoiceId } }))) throw new NotFoundError('Invoice not found');
@@ -85,30 +101,23 @@ export const billingService = {
       }
       const items = input.items.map((item) => {
         const charge = item.chargeId ? charges.get(item.chargeId) : null;
-        return { chargeId: charge?.id ?? null, description: charge?.name ?? item.description, quantity: item.quantity, unitPrice: charge ? Number(charge.unitPrice) : item.unitPrice };
+        const gst = charge ? charge.gstRate : (item.gstRate === undefined || item.gstRate === null ? null : item.gstRate.toFixed(2));
+        return { chargeId: charge?.id ?? null, description: charge?.name ?? item.description, quantity: item.quantity, unitPrice: charge ? Number(charge.unitPrice) : item.unitPrice, gstRate: gst && Number(gst) > 0 ? gst : null, section: item.section?.trim() || null, doctorId: item.doctorId ?? null };
       });
+      const doctorIds = [...new Set(items.map((item) => item.doctorId).filter((id): id is number => !!id))];
+      if (doctorIds.length) {
+        const [{ n }] = await manager.query(`SELECT COUNT(*) AS n FROM doctor_master WHERE id IN (${doctorIds.map(() => '?').join(',')})`, doctorIds);
+        if (Number(n) !== doctorIds.length) throw new ValidationError('A doctor on the bill was not found');
+      }
       const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
       const total = Math.max(0, subtotal - input.discount + input.tax);
       const invoice = await manager.getRepository(Invoice).save(manager.getRepository(Invoice).create({ invoiceNumber: await nextSequenceNumber(manager, 'INV', 'INV', 6), patientId: input.patientId, status: 'open', subtotal: subtotal.toFixed(2), discount: input.discount.toFixed(2), tax: input.tax.toFixed(2), total: total.toFixed(2), paidAmount: '0.00', balanceAmount: total.toFixed(2), dueDate: input.dueDate ?? null, notes: input.notes ?? null, createdById: userId }));
-      await manager.getRepository(InvoiceItem).save(items.map((item) => manager.getRepository(InvoiceItem).create({ invoiceId: invoice.id, chargeId: item.chargeId, description: item.description, quantity: item.quantity.toFixed(2), unitPrice: item.unitPrice.toFixed(2), total: (item.quantity * item.unitPrice).toFixed(2) })));
-      return manager.getRepository(Invoice).findOne({ where: { id: invoice.id }, relations: { patient: true, items: true, payments: true } });
+      await manager.getRepository(InvoiceItem).save(items.map((item) => manager.getRepository(InvoiceItem).create({ invoiceId: invoice.id, chargeId: item.chargeId, gstRate: item.gstRate, section: item.section, doctorId: item.doctorId, description: item.description, quantity: item.quantity.toFixed(2), unitPrice: item.unitPrice.toFixed(2), total: (item.quantity * item.unitPrice).toFixed(2) })));
+      return manager.getRepository(Invoice).findOne({ where: { id: invoice.id }, relations: { patient: true, items: { doctor: true }, payments: true } });
     });
   },
   async addPayment(invoiceId: number, input: PaymentInput, userId: number | null) {
-    return AppDataSource.transaction(async (manager) => {
-      const cashPosting = input.method === 'cash' ? await lockCashier(manager, userId) : null;
-      const invoice = await manager.getRepository(Invoice).createQueryBuilder('invoice').setLock('pessimistic_write').where('invoice.id = :id', { id: invoiceId }).getOne();
-      if (!invoice) throw new NotFoundError('Invoice not found');
-      if (invoice.status === 'cancelled') throw new ConflictError('Cancelled invoice cannot receive payments');
-      const balance = cents(invoice.balanceAmount);
-      const amountCents = cents(input.amount);
-      if (amountCents > balance) throw new ValidationError('Payment cannot exceed invoice balance');
-      await manager.getRepository(Payment).save(manager.getRepository(Payment).create({ invoiceId, amount: input.amount.toFixed(2), method: input.method, referenceNumber: input.referenceNumber ?? null, paidAt: cashPosting?.postedAt ?? new Date(), createdById: userId }));
-      const paid = cents(invoice.paidAmount) + amountCents; const nextBalance = cents(invoice.total) - paid;
-      invoice.paidAmount = (paid / 100).toFixed(2); invoice.balanceAmount = (nextBalance / 100).toFixed(2); invoice.status = nextBalance === 0 ? 'paid' : 'partially_paid';
-      await manager.getRepository(Invoice).save(invoice);
-      return manager.getRepository(Invoice).findOne({ where: { id: invoiceId }, relations: { patient: true, items: true, payments: true } });
-    });
+    return AppDataSource.transaction((manager) => addPaymentWithin(manager, invoiceId, input, userId));
   },
   async addRefund(invoiceId: number, input: RefundInput, userId: number | null) {
     return AppDataSource.transaction(async (manager) => {

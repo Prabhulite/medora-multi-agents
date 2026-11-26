@@ -21,6 +21,10 @@ export class SurgeryCase {
   @Column({ name: 'started_at', type: 'datetime', nullable: true }) startedAt!: Date | null;
   @Column({ name: 'completed_at', type: 'datetime', nullable: true }) completedAt!: Date | null;
   @Column({ name: 'outcome_note', type: 'text', nullable: true }) outcomeNote!: string | null;
+  /** OT record: anaesthesia given, what was done (operative notes), implants / prosthesis used. */
+  @Column({ name: 'anaesthesia_type', type: 'varchar', length: 60, nullable: true }) anaesthesiaType!: string | null;
+  @Column({ name: 'operative_notes', type: 'text', nullable: true }) operativeNotes!: string | null;
+  @Column({ type: 'text', nullable: true }) implants!: string | null;
   @Column({ name: 'cancel_reason', type: 'varchar', length: 1000, nullable: true }) cancelReason!: string | null;
   @Column({ name: 'created_by_id', type: 'int', unsigned: true, nullable: true }) createdById!: number | null;
   @ManyToOne(() => User, { onDelete: 'SET NULL', nullable: true }) @JoinColumn({ name: 'created_by_id' }) createdBy!: User | null;

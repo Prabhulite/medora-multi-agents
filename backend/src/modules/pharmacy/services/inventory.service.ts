@@ -1,8 +1,38 @@
 import { AppDataSource } from '../../../config/data-source.js';
-import { InventoryBatch, Medication, Patient, PatientAuditLog, Prescription, StockTransaction } from '../../../database/entities/index.js';
+import { InpatientCharge, InventoryBatch, Invoice, InvoiceItem, Medication, Patient, PatientAuditLog, Prescription, StockTransaction } from '../../../database/entities/index.js';
+import { assertOpen, lockAccount, today as billingToday } from '../../inpatient-billing/inpatient-billing.shared.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/AppError.js';
-import type { AdjustStockInput, DispenseStockInput, DisposeStockInput, InventoryWorklistInput, ReceiveStockInput, StockMovementListInput } from '../validators/inventory.validators.js';
+import type { AdjustStockInput, DispensePrescriptionsInput, DispenseStockInput, DisposeStockInput, ImportStockInput, InventoryWorklistInput, ReceiveStockInput, StockMovementListInput } from '../validators/inventory.validators.js';
+import { checkImportRows } from './stock-import.js';
+import { addPaymentWithin } from '../../billing/services/billing.service.js';
+import { nextSequenceNumber } from '../../patients/services/number-sequence.service.js';
+import { In, type EntityManager } from 'typeorm';
 import { assertNoRecordedAllergy } from '../../clinical/services/allergy-check.js';
+
+/**
+ * Puts medicines given at the pharmacy counter onto an admitted patient's running inpatient bill
+ * (heading "Pharmacy charges"), to be paid at discharge. The patient must be admitted and the bill still open.
+ */
+async function chargeToAdmission(manager: EntityManager, patientId: number, lines: Array<{ description: string; quantity: number; unitPrice: number }>, userId: number | null) {
+  const [admission] = await manager.query("SELECT id, admission_number AS admissionNumber FROM admissions WHERE patient_id = ? AND status IN ('admitted', 'transferred') ORDER BY id DESC LIMIT 1", [patientId]);
+  if (!admission) throw new ValidationError('This patient is not admitted, so the medicines cannot go on an inpatient bill. Choose cash, card, UPI or credit.');
+  const account = await lockAccount(manager, Number(admission.id));
+  assertOpen(account, 'given more medicines');
+  const day = await billingToday(manager);
+  let totalCents = 0;
+  for (const line of lines) {
+    const unitCents = Math.round(line.unitPrice * 100);
+    const amountCents = unitCents * line.quantity;
+    totalCents += amountCents;
+    await manager.getRepository(InpatientCharge).save(manager.getRepository(InpatientCharge).create({
+      accountId: account.id, admissionId: Number(admission.id), category: 'pharmacy', billHead: 'pharmacy', chargeDate: day,
+      description: line.description.slice(0, 255), chargeMasterId: null, doctorId: null, wardId: null, bedId: null, allocationId: null,
+      quantity: line.quantity.toFixed(2), unitPrice: (unitCents / 100).toFixed(2), amount: (amountCents / 100).toFixed(2),
+      status: 'active', accrualKey: null, createdByUserId: userId,
+    }));
+  }
+  return { admissionId: Number(admission.id), admissionNumber: String(admission.admissionNumber), amount: totalCents / 100 };
+}
 
 export const inventoryService = {
   async medications(search: string) {
@@ -104,7 +134,9 @@ export const inventoryService = {
       .where('patient.is_active = 1 AND patient.merged_into_patient_id IS NULL')
       .andWhere('(patient.mrd_number LIKE :search OR patient.first_name LIKE :search OR patient.last_name LIKE :search)', { search: `%${escaped}%` })
       .orderBy('patient.id', 'DESC').take(10).getMany();
-    return rows.map((patient) => ({ id: patient.id, mrdNumber: patient.mrdNumber, fullName: [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(' ') }));
+    // Admitted patients are marked, so pharmacy can put their medicines on the inpatient bill.
+    const admitted = new Map<number, string>(rows.length ? (await AppDataSource.query("SELECT patient_id AS patientId, admission_number AS admissionNumber FROM admissions WHERE status IN ('admitted', 'transferred') AND patient_id IN (?)", [rows.map((r) => r.id)]) as Array<{ patientId: number; admissionNumber: string }>).map((r) => [Number(r.patientId), r.admissionNumber]) : []);
+    return rows.map((patient) => ({ id: patient.id, mrdNumber: patient.mrdNumber, fullName: [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(' '), admissionNumber: admitted.get(patient.id) ?? null }));
   },
   async dispenses(patientId: number) {
     const rows = await AppDataSource.getRepository(StockTransaction).find({ where: { patientId, type: 'dispense' }, relations: { batch: { medication: true }, prescription: true, createdBy: true }, order: { createdAt: 'DESC' }, take: 200 });
@@ -120,7 +152,65 @@ export const inventoryService = {
     return query.getMany();
   },
   async receive(input: ReceiveStockInput, userId: number | null) {
+    return AppDataSource.transaction((manager) => this.receiveWithin(manager, input, userId));
+  },
+  /** Checks an Excel/CSV stock sheet; with commit=true and no errors, adds new medicines and receives every row in one transaction. */
+  async importStock(input: ImportStockInput, userId: number | null) {
     return AppDataSource.transaction(async (manager) => {
+      const checked = await checkImportRows(manager, input.rows);
+      const summary = { rows: checked.length, errors: checked.filter((r) => r.status === 'error').length, newMedicines: new Set(checked.filter((r) => r.status === 'ok' && r.isNewMedicine).map((r) => r.medicineKey)).size, units: checked.reduce((t, r) => t + (r.status === 'ok' ? r.quantity : 0), 0), value: Number(checked.reduce((t, r) => t + (r.status === 'ok' ? r.quantity * r.purchasePrice : 0), 0).toFixed(2)) };
+      const preview = checked.map(({ row, status, message, isNewMedicine, medicineName, batchNumber, expiryDate, quantity, purchasePrice, sellingPrice }) => ({ row, status, message, isNewMedicine, medicineName, batchNumber, expiryDate, quantity, purchasePrice, sellingPrice }));
+      if (!input.commit) return { committed: false, summary, rows: preview };
+      if (summary.errors && !input.skipErrors) throw new ValidationError(`Fix the ${summary.errors} row(s) marked in red, then import again. Nothing was saved.`, { rows: preview });
+      // skipErrors: import the good rows and leave the red ones out (they are listed in the result).
+      if (!checked.some((r) => r.status === 'ok')) throw new ValidationError('No row can be imported. Nothing was saved.', { rows: preview });
+      const created = new Map<string, number>();
+      const touched = new Set<number>();
+      for (const row of checked.filter((r) => r.status === 'ok')) {
+        let medicationId: number | undefined = row.medicationId ?? undefined;
+        if (!medicationId) {
+          medicationId = created.get(row.medicineKey);
+          if (!medicationId) {
+            const medRepo = manager.getRepository(Medication);
+            const saved = await medRepo.save(medRepo.create({ medicineCode: row.medicineCode, brandName: row.brandName, genericName: row.genericName, form: row.form, strength: row.strength, unit: row.unit, hsnCode: row.hsnCode, gstRate: row.gstRate === null ? null : row.gstRate.toFixed(2), isActive: true }));
+            medicationId = saved.id; created.set(row.medicineKey, saved.id);
+          }
+        }
+        // A sheet that gives HSN / GST fills them in for medicines already on the list too.
+        if (row.medicationId && (row.hsnCode || row.gstRate !== null)) await manager.getRepository(Medication).update(row.medicationId, { ...(row.hsnCode ? { hsnCode: row.hsnCode } : {}), ...(row.gstRate !== null ? { gstRate: row.gstRate.toFixed(2) } : {}) });
+        // Replace mode (today's full stock from the pharmacy software): an existing batch is set to the sheet's
+        // quantity and price instead of being topped up; the difference is recorded as a stock-count adjustment.
+        const existing = input.mode === 'replace'
+          ? await manager.getRepository(InventoryBatch).findOne({ where: { medicationId, batchNumber: row.batchNumber }, lock: { mode: 'pessimistic_write' } })
+          : null;
+        if (existing) {
+          const difference = row.quantity - existing.quantity;
+          existing.quantity = row.quantity; existing.purchasePrice = row.purchasePrice.toFixed(2); existing.sellingPrice = row.sellingPrice.toFixed(2);
+          if (row.storageLocation) existing.storageLocation = row.storageLocation;
+          existing.isActive = true;
+          await manager.getRepository(InventoryBatch).save(existing);
+          if (difference !== 0) await manager.getRepository(StockTransaction).save(manager.getRepository(StockTransaction).create({ batchId: existing.id, type: 'adjustment', quantity: difference, reference: input.reference ?? 'Stock count import', notes: 'Set to the quantity in the stock sheet', createdById: userId }));
+          touched.add(existing.id);
+          continue;
+        }
+        await this.receiveWithin(manager, { medicationId, batchNumber: row.batchNumber, expiryDate: row.expiryDate, purchasePrice: row.purchasePrice, sellingPrice: row.sellingPrice, quantity: row.quantity, reorderLevel: row.reorderLevel, storageLocation: row.storageLocation, reference: input.reference ?? 'Excel import', notes: `Imported from sheet row ${row.row}` }, userId);
+        if (input.mode === 'replace') { const [b] = await manager.query('SELECT id FROM inventory_batches WHERE medication_id = ? AND batch_number = ?', [medicationId, row.batchNumber]); if (b) touched.add(Number(b.id)); }
+      }
+      // Replace mode: a batch with stock that is not in today's sheet has run out at the pharmacy, so it goes to 0.
+      let zeroed = 0;
+      if (input.mode === 'replace') {
+        const left: Array<{ id: number; quantity: number }> = await manager.query('SELECT id, quantity FROM inventory_batches WHERE quantity > 0');
+        for (const batch of left.filter((x) => !touched.has(Number(x.id)))) {
+          await manager.query('UPDATE inventory_batches SET quantity = 0 WHERE id = ?', [batch.id]);
+          await manager.getRepository(StockTransaction).save(manager.getRepository(StockTransaction).create({ batchId: Number(batch.id), type: 'adjustment', quantity: -Number(batch.quantity), reference: input.reference ?? 'Stock count import', notes: 'Not in the stock sheet: set to 0', createdById: userId }));
+          zeroed += 1;
+        }
+      }
+      return { committed: true, summary: { ...summary, zeroedBatches: zeroed }, rows: preview };
+    });
+  },
+  async receiveWithin(manager: EntityManager, input: ReceiveStockInput, userId: number | null) {
+    {
       const medication = await manager.getRepository(Medication).createQueryBuilder('medication').setLock('pessimistic_write').where('medication.id = :id', { id: input.medicationId }).andWhere('medication.is_active = 1').getOne();
       if (!medication) throw new NotFoundError('Medication not found or inactive');
       const repo = manager.getRepository(InventoryBatch);
@@ -135,10 +225,154 @@ export const inventoryService = {
       batch = await repo.save(batch);
       await manager.getRepository(StockTransaction).save(manager.getRepository(StockTransaction).create({ batchId: batch.id, type: 'receipt', quantity: input.quantity, reference: input.reference ?? null, notes: input.notes ?? null, createdById: userId }));
       return repo.findOne({ where: { id: batch.id }, relations: { medication: true } });
-    });
+    }
   },
   async dispense(input: DispenseStockInput, userId: number | null) {
     return AppDataSource.transaction(async (manager) => {
+      const result = await this.dispenseWithin(manager, input, userId);
+      // Emergency / counter issue to an admitted patient: goes on the running inpatient bill.
+      if (input.chargeToAdmission && input.patientId) {
+        const batch = await manager.getRepository(InventoryBatch).findOne({ where: { id: input.batchId }, relations: { medication: true } });
+        await chargeToAdmission(manager, input.patientId, [{ description: `${batch!.medication.brandName} / ${batch!.batchNumber}${input.prescriptionId ? '' : ' (no prescription)'}`, quantity: input.quantity, unitPrice: Number(batch!.sellingPrice) }], userId);
+      }
+      return result;
+    });
+  },
+  /** Dispenses the chosen prescription lines for one patient in one go, taking the earliest-expiry batches first. All or nothing. */
+  async dispensePrescriptions(input: DispensePrescriptionsInput, userId: number | null) {
+    return AppDataSource.transaction(async (manager) => {
+      const lines: Array<{ prescriptionId: number; medicineName: string; batchNumber: string; expiryDate: string; quantity: number; unitPrice: number; amount: number; gstRate?: string | null; withoutStock?: boolean; medicationId?: number }> = [];
+      const [clock] = await manager.query("SELECT DATE_FORMAT(CURRENT_DATE(), '%Y-%m-%d') AS today");
+      // 'inpatient': an admitted patient's medicines go on the running inpatient bill (paid at discharge), not a pharmacy bill.
+      const toAdmission = input.bill?.method === 'inpatient';
+      // The bill number is taken first so every stock movement can point to it (used to reprint the bill).
+      const invoiceNumber = input.bill && !toAdmission ? await nextSequenceNumber(manager, 'INV', 'INV', 6) : null;
+      const rxNumbers = new Set<string>();
+      for (const item of input.items) {
+        const rx = await manager.getRepository(Prescription).findOne({ where: { id: item.prescriptionId }, relations: { medication: true } });
+        if (!rx || rx.patientId !== input.patientId || rx.status !== 'active' || !rx.medicationId) throw new ValidationError('A selected prescription is no longer waiting for this patient. Refresh and try again.');
+        // The shelf has it but the system shows no stock: bill at the typed rate, leave stock alone, and list it for correction.
+        if (item.withoutStock) {
+          const [given] = await manager.query(
+            `SELECT COALESCE((SELECT SUM(-quantity) FROM stock_transactions WHERE type = 'dispense' AND prescription_id = ?), 0)
+                  + COALESCE((SELECT SUM(quantity) FROM pharmacy_unstocked_sales WHERE prescription_id = ?), 0) AS qty`, [rx.id, rx.id]);
+          const left = rx.quantityPrescribed == null ? item.quantity : Number(rx.quantityPrescribed) - Number(given.qty);
+          if (item.quantity > left) throw new ValidationError(`${rx.medicineName}: only ${left} left to give.`);
+          const unitPrice = Number(item.unitPrice!.toFixed(2));
+          lines.push({ prescriptionId: rx.id, medicationId: rx.medicationId, medicineName: rx.medicineName, batchNumber: '—', expiryDate: '', quantity: item.quantity, unitPrice, amount: Number((unitPrice * item.quantity).toFixed(2)), gstRate: rx.medication?.gstRate && Number(rx.medication.gstRate) > 0 ? rx.medication.gstRate : null, withoutStock: true });
+          continue;
+        }
+        const batches = await manager.getRepository(InventoryBatch).createQueryBuilder('b')
+          .setLock('pessimistic_write')
+          .where('b.medication_id = :medicationId AND b.is_active = 1 AND b.is_quarantined = 0 AND b.quantity > 0 AND b.expiry_date >= :today', { medicationId: rx.medicationId, today: clock.today })
+          .orderBy('b.expiry_date', 'ASC').addOrderBy('b.id', 'ASC').getMany();
+        const available = batches.reduce((total, b) => total + b.quantity, 0);
+        if (available < item.quantity) throw new ValidationError(`${rx.medicineName}: only ${available} in stock, ${item.quantity} selected.`);
+        let need = item.quantity;
+        for (const batch of batches) {
+          if (need <= 0) break;
+          const take = Math.min(need, batch.quantity);
+          await this.dispenseWithin(manager, { batchId: batch.id, quantity: take, patientId: input.patientId, prescriptionId: rx.id, reference: invoiceNumber ?? (rx.opPrescriptionId ? `Prescription ${rx.opPrescriptionId}` : 'Prescription dispense') }, userId);
+          const unitPrice = Number(batch.sellingPrice);
+          lines.push({ prescriptionId: rx.id, medicineName: rx.medicineName, batchNumber: batch.batchNumber, expiryDate: batch.expiryDate, quantity: take, unitPrice, amount: Number((unitPrice * take).toFixed(2)), gstRate: rx.medication?.gstRate && Number(rx.medication.gstRate) > 0 ? rx.medication.gstRate : null });
+          need -= take;
+        }
+      }
+      const total = Number(lines.reduce((t, l) => t + l.amount, 0).toFixed(2));
+      const recordUnstocked = async (invoiceId: number | null) => {
+        for (const l of lines.filter((x) => x.withoutStock)) {
+          await manager.query('INSERT INTO pharmacy_unstocked_sales (prescription_id, patient_id, medication_id, quantity, unit_price, invoice_id, invoice_number, created_by_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            [l.prescriptionId, input.patientId, l.medicationId, l.quantity, l.unitPrice.toFixed(2), invoiceId, invoiceId ? invoiceNumber : null, userId]);
+        }
+      };
+      if (toAdmission) {
+        const posted = await chargeToAdmission(manager, input.patientId, lines.map((l) => ({ description: `${l.medicineName} / ${l.withoutStock ? 'from shelf' : l.batchNumber}`, quantity: l.quantity, unitPrice: l.unitPrice })), userId);
+        await recordUnstocked(null);
+        return { patientId: input.patientId, lines, total, invoice: null, inpatient: posted };
+      }
+      if (!input.bill || !invoiceNumber) { await recordUnstocked(null); return { patientId: input.patientId, lines, total, invoice: null }; }
+      for (const item of input.items) {
+        const [row] = await manager.query('SELECT op.rx_number AS rx FROM prescriptions p LEFT JOIN op_prescriptions op ON op.id = p.op_prescription_id WHERE p.id = ?', [item.prescriptionId]);
+        if (row?.rx) rxNumbers.add(row.rx);
+      }
+      const received = input.bill.method === 'credit' ? 0 : Math.min(Number(input.bill.amountReceived ?? 0), total);
+      const invoiceRepo = manager.getRepository(Invoice);
+      const invoice = await invoiceRepo.save(invoiceRepo.create({
+        invoiceNumber, patientId: input.patientId, status: 'open', subtotal: total.toFixed(2), discount: '0.00', tax: '0.00', total: total.toFixed(2), paidAmount: '0.00', balanceAmount: total.toFixed(2), dueDate: null,
+        notes: `Pharmacy bill${rxNumbers.size ? ` - ${[...rxNumbers].join(', ')}` : ''}`, createdById: userId,
+      }));
+      await manager.getRepository(InvoiceItem).save(lines.map((l) => manager.getRepository(InvoiceItem).create({ invoiceId: invoice.id, chargeId: null, gstRate: l.gstRate ?? null, description: (l.withoutStock ? `${l.medicineName} · From shelf (not in system stock)` : `${l.medicineName} · Batch ${l.batchNumber}`).slice(0, 255), quantity: l.quantity.toFixed(2), unitPrice: l.unitPrice.toFixed(2), total: l.amount.toFixed(2) })));
+      await recordUnstocked(invoice.id);
+      if (received > 0) await addPaymentWithin(manager, invoice.id, { amount: received, method: input.bill.method as 'cash' | 'card' | 'upi' | 'bank_transfer', referenceNumber: input.bill.reference ?? 'Pharmacy counter' }, userId);
+      const saved = await invoiceRepo.findOneOrFail({ where: { id: invoice.id } });
+      return { patientId: input.patientId, lines, total, invoice: { id: saved.id, invoiceNumber: saved.invoiceNumber, total: Number(saved.total), paidAmount: Number(saved.paidAmount), balanceAmount: Number(saved.balanceAmount), status: saved.status } };
+    });
+  },
+  /** Medicines with their HSN code and GST %, for the "Medicine HSN & GST" screen. */
+  async medicationTaxList(search?: string) {
+    const q = AppDataSource.getRepository(Medication).createQueryBuilder('m').where('m.is_active = 1');
+    if (search) q.andWhere('(m.brand_name LIKE :s OR m.generic_name LIKE :s OR m.medicine_code LIKE :s)', { s: `%${search.replace(/[%_\\]/g, '\\$&')}%` });
+    const rows = await q.orderBy('m.brandName', 'ASC').take(500).getMany();
+    return rows.map((m) => ({ id: m.id, medicineCode: m.medicineCode, brandName: m.brandName, genericName: m.genericName, form: m.form, strength: m.strength, hsnCode: m.hsnCode, gstRate: m.gstRate === null ? null : Number(m.gstRate) }));
+  },
+  async updateMedicationTax(id: number, input: { hsnCode: string | null; gstRate?: number | null }) {
+    const repo = AppDataSource.getRepository(Medication);
+    const med = await repo.findOne({ where: { id } });
+    if (!med) throw new NotFoundError('Medicine not found');
+    med.hsnCode = input.hsnCode;
+    if (input.gstRate !== undefined) med.gstRate = input.gstRate === null ? null : input.gstRate.toFixed(2);
+    const saved = await repo.save(med);
+    return { id: saved.id, hsnCode: saved.hsnCode, gstRate: saved.gstRate === null ? null : Number(saved.gstRate) };
+  },
+  /**
+   * Sets HSN and/or GST % on many medicines at once. A field that is left out is not changed,
+   * so "set 5% GST on these 40" keeps each medicine's own HSN code.
+   */
+  async bulkUpdateMedicationTax(input: { ids: number[]; hsnCode?: string | null; gstRate?: number | null }) {
+    const ids = [...new Set(input.ids)];
+    return AppDataSource.transaction(async (manager) => {
+      const found = await manager.getRepository(Medication).createQueryBuilder('m').select('m.id', 'id').where('m.id IN (:...ids)', { ids }).getRawMany<{ id: number }>();
+      if (found.length !== ids.length) throw new NotFoundError('Some medicines were not found; refresh the list and try again');
+      const set: Record<string, unknown> = {};
+      if (input.hsnCode !== undefined) set.hsnCode = input.hsnCode;
+      if (input.gstRate !== undefined) set.gstRate = input.gstRate === null ? null : input.gstRate.toFixed(2);
+      await manager.getRepository(Medication).createQueryBuilder().update(Medication).set(set).where('id IN (:...ids)', { ids }).execute();
+      const rows = await manager.getRepository(Medication).findBy({ id: In(ids) });
+      return rows.map((m) => ({ id: m.id, hsnCode: m.hsnCode, gstRate: m.gstRate === null ? null : Number(m.gstRate) }));
+    });
+  },
+  /** Everything needed to print (or reprint) a pharmacy bill: lines come from the stock movements stamped with the bill number. */
+  async pharmacyBill(invoiceId: number) {
+    const invoice = await AppDataSource.getRepository(Invoice).findOne({ where: { id: invoiceId }, relations: { patient: true, payments: true } });
+    if (!invoice) throw new NotFoundError('Bill not found');
+    const lines = await AppDataSource.query(
+      `SELECT m.brand_name AS medicineName, m.generic_name AS genericName, m.hsn_code AS hsnCode, m.gst_rate AS gstRate, b.batch_number AS batchNumber,
+         DATE_FORMAT(b.expiry_date, '%Y-%m-%d') AS expiryDate, -t.quantity AS quantity, b.selling_price AS unitPrice
+       FROM stock_transactions t JOIN inventory_batches b ON b.id = t.batch_id JOIN medications m ON m.id = b.medication_id
+       WHERE t.type = 'dispense' AND t.reference = ? ORDER BY t.id`, [invoice.invoiceNumber]);
+    // Medicines billed without system stock (shelf had them) print too, without a batch.
+    const unstocked = await AppDataSource.query(
+      `SELECT m.brand_name AS medicineName, m.generic_name AS genericName, m.hsn_code AS hsnCode, m.gst_rate AS gstRate, '—' AS batchNumber,
+         NULL AS expiryDate, s.quantity, s.unit_price AS unitPrice
+       FROM pharmacy_unstocked_sales s JOIN medications m ON m.id = s.medication_id WHERE s.invoice_id = ? ORDER BY s.id`, [invoice.id]);
+    lines.push(...unstocked);
+    if (!lines.length) throw new NotFoundError('This invoice is not a pharmacy bill');
+    const [doctor] = await AppDataSource.query(
+      `SELECT DISTINCT d.name AS doctorName, op.rx_number AS rxNumber FROM prescriptions p
+       LEFT JOIN op_prescriptions op ON op.id = p.op_prescription_id LEFT JOIN doctor_master d ON d.id = op.doctor_id
+       WHERE p.id IN (SELECT prescription_id FROM stock_transactions WHERE reference = ? UNION SELECT prescription_id FROM pharmacy_unstocked_sales WHERE invoice_id = ?) LIMIT 1`, [invoice.invoiceNumber, invoice.id]);
+    const p = invoice.patient;
+    return {
+      invoiceId: invoice.id, invoiceNumber: invoice.invoiceNumber, billedAt: invoice.createdAt, status: invoice.status,
+      patientName: [p.firstName, p.middleName, p.lastName].filter(Boolean).join(' '), patientMrdNumber: p.mrdNumber,
+      doctorName: doctor?.doctorName ?? null, rxNumber: doctor?.rxNumber ?? null,
+      lines: lines.map((l: Record<string, unknown>) => { const quantity = Number(l.quantity); const unitPrice = Number(l.unitPrice); return { medicineName: l.medicineName, genericName: l.genericName, hsnCode: l.hsnCode ?? null, gstRate: l.gstRate == null ? null : Number(l.gstRate), batchNumber: l.batchNumber, expiryDate: l.expiryDate, quantity, unitPrice, amount: Number((quantity * unitPrice).toFixed(2)) }; }),
+      total: Number(invoice.total), paidAmount: Number(invoice.paidAmount), balanceAmount: Number(invoice.balanceAmount),
+      payments: (invoice.payments ?? []).map((pay) => ({ amount: Number(pay.amount), method: pay.method, paidAt: pay.paidAt })),
+    };
+  },
+  async dispenseWithin(manager: EntityManager, input: DispenseStockInput, userId: number | null) {
+    {
       if (input.patientId) {
         const patient = await manager.getRepository(Patient).createQueryBuilder('patient')
           .setLock('pessimistic_write')
@@ -166,7 +400,7 @@ export const inventoryService = {
         .where('candidate.medication_id = :medicationId AND candidate.is_active = 1 AND candidate.is_quarantined = 0 AND candidate.quantity >= :quantity AND candidate.expiry_date >= :today', { medicationId: batch.medicationId, quantity: input.quantity, today: clock.today })
         .orderBy('candidate.expiry_date', 'ASC').addOrderBy('candidate.id', 'ASC').getOne();
       const needsFefoReason = !!earliestEligible && earliestEligible.expiryDate < batch.expiryDate;
-      if (needsFefoReason && !input.fefoOverrideReason) throw new ValidationError(`Earlier eligible batch ${earliestEligible.batchNumber} is available. Provide a FEFO override reason`);
+      if (needsFefoReason && !input.fefoOverrideReason) throw new ValidationError(`Batch ${earliestEligible.batchNumber} expires sooner and has enough stock. Use that batch, or give a reason for using this one`);
       if (prescription) {
         if (batch.medicationId !== prescription.medicationId) throw new ValidationError('Batch medication does not match the prescription');
         const prescribedQuantity = prescription.quantityPrescribed;
@@ -182,6 +416,6 @@ export const inventoryService = {
       const transaction = await manager.getRepository(StockTransaction).save(manager.getRepository(StockTransaction).create({ batchId: batch.id, type: 'dispense', quantity: -input.quantity, patientId: input.patientId ?? null, prescriptionId: prescription?.id ?? null, reference: input.reference ?? null, notes: input.notes ?? null, fefoOverrideReason: needsFefoReason ? input.fefoOverrideReason ?? null : null, createdById: userId }));
       if (input.patientId) await manager.getRepository(PatientAuditLog).save({ patientId: input.patientId, action: 'pharmacy_dispensed', changedById: userId, changeSummary: `Medication dispensed: ${input.quantity} unit${input.quantity === 1 ? '' : 's'}`, beforeData: null, afterData: JSON.stringify({ transactionId: transaction.id, batchId: batch.id, prescriptionId: prescription?.id ?? null, medicationId: batch.medicationId, quantity: input.quantity }) });
       return repo.findOne({ where: { id: batch.id }, relations: { medication: true } });
-    });
+    }
   },
 };

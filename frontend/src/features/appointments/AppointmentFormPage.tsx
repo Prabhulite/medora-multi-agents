@@ -77,7 +77,7 @@ export function AppointmentFormPage({ modal = false, onClose, onSaved, initialPa
   useEffect(() => {
     let active = true;
     departmentsApi
-      .listActive()
+      .listClinical()
       .then((rows) => {
         if (active) setDepartments(rows);
       })
@@ -556,7 +556,7 @@ export function AppointmentFormPage({ modal = false, onClose, onSaved, initialPa
               if (selected) setDepartmentId(String(selected.departmentId));
             }}
             options={doctorOptions}
-            error={fieldErrors.doctorId}
+            error={fieldErrors.doctorId || (appointmentDate && doctorOptions.length <= 1 ? 'No doctor has OPD hours on this date. Set OPD days in Doctor master → Edit → Availability & Schedule.' : undefined)}
           />
           <Select
             label="Appointment Type"
@@ -571,11 +571,11 @@ export function AppointmentFormPage({ modal = false, onClose, onSaved, initialPa
       <section className="patient-form-card">
         <div className="patient-form-card__head">
           <h2>3. Available Time Slots</h2>
-          <p>Booked slots are disabled. Choose an open slot for the selected doctor.</p>
+          <p>Booked slots are disabled. Choose an open slot for the selected doctor. Only doctors with OPD hours on the chosen date are listed; set a doctor’s OPD days in Doctor master → Edit → Availability &amp; Schedule.</p>
         </div>
         <div className="appointment-form-grid">
           <div className="appointment-full">
-            {slotMessage ? <Alert tone="warning">{slotMessage}</Alert> : null}
+            {slotMessage ? <Alert tone="warning">{slotMessage}{/no schedule/i.test(slotMessage) ? '. Set the doctor’s OPD days and timings in Doctor master → Edit → Availability & Schedule, or choose another date.' : ''}</Alert> : null}
             {fieldErrors.appointmentTime ? (
               <Alert tone="error">{fieldErrors.appointmentTime}</Alert>
             ) : null}

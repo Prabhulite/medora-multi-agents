@@ -1,3 +1,4 @@
+import { patientStatuses } from './patient-status.js';
 import { RegistrationSource, type IdProofType } from '../../../database/entities/index.js';
 import { AppDataSource } from '../../../config/data-source.js';
 import { NotFoundError, ValidationError } from '../../../shared/errors/AppError.js';
@@ -78,14 +79,17 @@ export const patientService = {
     return patientRepository.findAll(includeInactive);
   },
 
-  search(query: {
+  async search(query: {
     q?: string;
     mrdNumber?: string;
     mobileNumber?: string;
     visitNumber?: string;
     includeInactive?: boolean;
   }) {
-    return patientRepository.search(query);
+    // Each result also says whether the patient is admitted now, and their last OP visit / discharge.
+    const rows = await patientRepository.search(query);
+    const statuses = await patientStatuses(rows.map((row) => row.id));
+    return rows.map((row) => ({ ...row, ...statuses.get(row.id) }));
   },
 
   async getById(id: number) {

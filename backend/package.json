@@ -16,6 +16,8 @@
     "db:ensure": "tsx src/database/ensure-db.ts",
     "db:seed": "tsx src/database/seed.ts",
     "db:seed:services": "tsx src/database/seed-starter-services.ts",
+    "db:seed:lab-catalog": "tsx src/database/seed-lab-catalog.ts",
+    "db:hospital-profile": "tsx src/database/setup-vrsi.ts",
     "db:seed:prod": "node dist/database/seed.js",
     "db:setup": "npm run db:ensure && npm run migration:run && npm run db:seed",
     "db:backup": "tsx src/database/backup.ts",
@@ -24,8 +26,6 @@
     "db:restore:prod": "node dist/database/restore.js",
     "db:backup-check": "npm run build && tsx src/database/backup-restore-check.ts",
     "smoke": "tsx src/smoke.ts",
-    "browser:smoke": "tsx src/browser-smoke.ts",
-    "browser:smoke:ci": "tsx src/browser-smoke-ci.ts",
     "test:integration": "tsx src/integration-check.ts"
   },
   "dependencies": {
@@ -39,7 +39,6 @@
     "mysql2": "^3.12.0",
     "reflect-metadata": "^0.2.2",
     "typeorm": "^0.3.28",
-    "ws": "^8.18.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -49,7 +48,6 @@
     "@types/jsonwebtoken": "^9.0.7",
     "@types/morgan": "^1.9.9",
     "@types/node": "^22.10.5",
-    "@types/ws": "^8.18.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3"
   }

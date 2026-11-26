@@ -18,7 +18,8 @@ const genderSchema = z
   .transform((value) => (value ? value : null));
 
 export const createUserSchema = z.object({
-  employeeId: z.string().trim().min(1, 'Employee ID is required').max(40),
+  // Left empty, the next ID (EMP-0001, EMP-0002, ...) is given automatically.
+  employeeId: z.string().trim().max(40).optional().transform((value) => value || undefined),
   fullName: z.string().trim().min(2, 'Employee name is required').max(160),
   mobileNumber: z
     .string()
@@ -38,8 +39,11 @@ export const createUserSchema = z.object({
     .trim()
     .min(3)
     .max(80)
-    .regex(/^[a-zA-Z0-9._-]+$/, 'Username may only contain letters, numbers, ., _, -'),
-  password: passwordSchema,
+    .regex(/^[a-zA-Z0-9._-]+$/, 'Username may only contain letters, numbers, ., _, -')
+    // Left empty: made from the name (Ravi Kumar → ravi.kumar, ravi.kumar2 if taken).
+    .optional().or(z.literal('').transform(() => undefined)),
+  // Left empty: username + last 4 digits of the mobile number (ravi.kumar4821). The person can change it later.
+  password: passwordSchema.optional().or(z.literal('').transform(() => undefined)),
   isActive: z.boolean().default(true),
   roleIds: z.array(z.number().int().positive()).min(1, 'At least one role is required'),
 });

@@ -42,6 +42,8 @@ export interface RadiologyOrder {
   patientMrdNumber?: string | null;
   modalityId: number;
   doctorId?: number | null;
+  /** Referring doctor's name, when the order has one. */
+  doctorName?: string | null;
   modalityName: string;
   modalityCode?: string | null;
   studyName: string;
@@ -126,6 +128,7 @@ function mapOrder(row: any): RadiologyOrder {
     report: row.report ?? row.reportText ?? row.report_text ?? null,
     findings: row.findings ?? null,
     impression: row.impression ?? null,
+    doctorName: row.doctor?.name ?? row.doctorName ?? null,
     reportedAt: row.reportedAt || row.reported_at || null,
     cancelledAt: row.cancelledAt || row.cancelled_at || null,
     cancelledById: row.cancelledById ?? row.cancelled_by_id ?? null,
@@ -195,6 +198,15 @@ export const radiologyApi = {
   async patients(search: string): Promise<RadiologyPatientCandidate[]> {
     const response = await api.get<ApiEnvelope<RadiologyPatientCandidate[]>>('/radiology/patients', { params: { search } });
     return response.data.data;
+  },
+  async allModalities(): Promise<Array<{ id: number; modalityCode: string; modalityName: string; category: string | null; price: string; isActive: boolean; gstRate?: string | null }>> {
+    return (await api.get<ApiEnvelope<any[]>>('/radiology/modalities', { params: { all: '1' } })).data.data;
+  },
+  async addModality(payload: { modalityCode: string; modalityName: string; price: number; gstRate?: number | null }) {
+    return (await api.post<ApiEnvelope<unknown>>('/radiology/modalities', payload)).data.data;
+  },
+  async updateModality(id: number, payload: { modalityName?: string; price?: number; isActive?: boolean; gstRate?: number | null }) {
+    return (await api.patch<ApiEnvelope<unknown>>(`/radiology/modalities/${id}`, payload)).data.data;
   },
   async listModalities(): Promise<RadiologyModality[]> {
     const response = await api.get<ApiEnvelope<any[]> | any[]>('/radiology/modalities');

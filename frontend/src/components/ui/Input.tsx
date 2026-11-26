@@ -1,4 +1,4 @@
-import { useState, type InputHTMLAttributes } from 'react';
+import { useId, useState, type InputHTMLAttributes } from 'react';
 import './Input.css';
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -44,7 +44,9 @@ export function Input({
   ...props
 }: InputProps) {
   const [visible, setVisible] = useState(false);
-  const inputId = id || props.name || label.toLowerCase().replace(/\s+/g, '-');
+  // Unique per field: repeated rows (e.g. several medicines) must not share an id, or their labels point at the first row.
+  const autoId = useId();
+  const inputId = id || `${props.name || label.toLowerCase().replace(/\s+/g, '-')}-${autoId.replace(/:/g, '')}`;
   const isPassword = type === 'password' || passwordToggle;
   const inputType = isPassword && passwordToggle ? (visible ? 'text' : 'password') : type;
 

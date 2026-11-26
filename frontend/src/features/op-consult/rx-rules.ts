@@ -16,7 +16,7 @@ export const FREQUENCIES = [
 
 export const FOOD_TIMINGS = ['After food', 'Before food', 'With food', 'Empty stomach', 'At bedtime'] as const;
 export const DAY_CHOICES = [1, 3, 5, 7, 10, 15, 30] as const;
-export const ROUTES = ['oral', 'topical', 'inhaled', 'injection', 'eye', 'ear', 'nasal', 'rectal', 'vaginal', 'iv'] as const;
+export const ROUTES = ['oral', 'sublingual', 'topical', 'inhaled', 'injection', 'eye', 'ear', 'nasal', 'rectal', 'vaginal', 'iv'] as const;
 
 const COUNTABLE = new Set(['tablet', 'capsule', 'sachet', 'respules', 'suppository']);
 

@@ -30,6 +30,7 @@ export function DepartmentFormPage() {
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [isActive, setIsActive] = useState(true);
+  const [isClinical, setIsClinical] = useState(true);
 
   const canSave = isEdit
     ? hasPermission(user, 'departments.update')
@@ -47,6 +48,7 @@ export function DepartmentFormPage() {
         setCode(department.code);
         setName(department.name);
         setIsActive(department.isActive);
+        setIsClinical(Boolean(department.isClinical));
       })
       .catch((err) => {
         if (active) setError(getErrorMessage(err, 'Failed to load department'));
@@ -80,12 +82,14 @@ export function DepartmentFormPage() {
           code: code.trim(),
           name: name.trim(),
           isActive,
+          isClinical,
         });
       } else {
         await departmentsApi.create({
           code: code.trim(),
           name: name.trim(),
           isActive,
+          isClinical,
         });
       }
       navigate('/departments');
@@ -160,6 +164,15 @@ export function DepartmentFormPage() {
             options={[
               { label: 'Active', value: 'active' },
               { label: 'Inactive', value: 'inactive' },
+            ]}
+          />
+          <Select
+            label="Type *"
+            value={isClinical ? 'clinical' : 'office'}
+            onChange={(event) => setIsClinical(event.target.value === 'clinical')}
+            options={[
+              { label: 'Clinical speciality (shown at check-in)', value: 'clinical' },
+              { label: 'Office / support (HR, Finance, IT…)', value: 'office' },
             ]}
           />
         </div>

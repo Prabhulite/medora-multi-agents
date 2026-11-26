@@ -9,15 +9,33 @@ export interface TableColumn<T> {
   render: (row: T, index: number) => ReactNode;
 }
 
+/** One way to order the rows, e.g. "Newest first". */
+export interface TableSort<T> { key: string; label: string; compare: (a: T, b: T) => number }
+
+const time = (value: string | Date | null | undefined) => (value ? new Date(value).getTime() || 0 : 0);
+/** "Newest first" / "Oldest first" by a date on the row (new entries on top by default). */
+export function dateSorts<T>(date: (row: T) => string | Date | null | undefined): TableSort<T>[] {
+  return [
+    { key: 'newest', label: 'Newest first', compare: (a, b) => time(date(b)) - time(date(a)) },
+    { key: 'oldest', label: 'Oldest first', compare: (a, b) => time(date(a)) - time(date(b)) },
+  ];
+}
+
 interface TableProps<T> {
+  /** Choices for the "Sort by" box; the first is used until the user picks another. */
+  sortOptions?: TableSort<T>[];
   columns: TableColumn<T>[];
   rows: T[];
   rowKey: (row: T) => string | number;
   emptyMessage?: string;
   searchPlaceholder?: string;
+  /** Text shown before the search box, e.g. "Patient". */
+  searchLabel?: string;
   searchText?: (row: T) => string;
   onRefresh?: () => void;
   toolbarLeft?: ReactNode;
+  /** Page buttons shown at the right of the search bar. */
+  toolbarRight?: ReactNode;
   pageSizeInFooter?: boolean;
   showIndex?: boolean;
   compactIndex?: boolean;
@@ -64,25 +82,30 @@ export function Table<T>({
   rowKey,
   emptyMessage = 'No records found',
   searchPlaceholder = 'Search...',
+  searchLabel,
   searchText,
   onRefresh,
   toolbarLeft,
-  pageSizeInFooter = false,
+  toolbarRight,
+  pageSizeInFooter = true,
   showIndex = true,
   compactIndex = false,
   loading = false,
   serverPagination,
+  sortOptions,
 }: TableProps<T>) {
   const [query, setQuery] = useState('');
+  const [sortKey, setSortKey] = useState(sortOptions?.[0]?.key ?? '');
   const [pageSize, setPageSize] = useState(25);
   const [page, setPage] = useState(1);
 
   const filteredRows = useMemo(() => {
     if (serverPagination) return rows;
     const normalized = query.trim().toLowerCase();
-    if (!normalized || !searchText) return rows;
-    return rows.filter((row) => searchText(row).toLowerCase().includes(normalized));
-  }, [query, rows, searchText, serverPagination]);
+    const found = !normalized || !searchText ? rows : rows.filter((row) => searchText(row).toLowerCase().includes(normalized));
+    const sort = sortOptions?.find((o) => o.key === sortKey) ?? sortOptions?.[0];
+    return sort ? [...found].sort(sort.compare) : found;
+  }, [query, rows, searchText, serverPagination, sortOptions, sortKey]);
 
   const effectivePage = serverPagination?.page ?? page;
   const effectivePageSize = serverPagination?.pageSize ?? pageSize;
@@ -119,15 +142,9 @@ export function Table<T>({
     <span className="ui-table-toolbar__count">{effectiveTotal} records.</span>
   </>;
 
-  return (
-    <div className={`ui-table-panel${compactIndex ? ' ui-table-panel--compact-index' : ''}`}>
-      <div className="ui-table-toolbar">
-        <div className="ui-table-toolbar__left">
-          {pageSizeInFooter ? toolbarLeft : pageSizeControl}
-        </div>
-
-        <div className="ui-table-toolbar__right">
-          {searchText || serverPagination ? (
+  const searchControl = searchText || serverPagination ? (
+    <label className="ui-table-search-field">
+      {searchLabel ? <span className="ui-table-search-field__label">{searchLabel}:</span> : null}
             <div className="ui-table-search">
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
                 <path
@@ -142,7 +159,28 @@ export function Table<T>({
                 aria-label="Search table"
               />
             </div>
-          ) : null}
+    </label>
+  ) : null;
+
+  const sortControl = sortOptions && sortOptions.length > 1 && !serverPagination ? (
+    <label className="ui-table-sort">
+      <span>Sort by</span>
+      <select value={sortKey} onChange={(event) => setSortKey(event.target.value)}>
+        {sortOptions.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+      </select>
+    </label>
+  ) : null;
+
+  return (
+    <div className={`ui-table-panel${compactIndex ? ' ui-table-panel--compact-index' : ''}`}>
+      <div className="ui-table-toolbar">
+        <div className="ui-table-toolbar__left">
+          {pageSizeInFooter ? <>{searchControl}{sortControl}{toolbarLeft}</> : <>{pageSizeControl}{sortControl}</>}
+        </div>
+
+        <div className="ui-table-toolbar__right">
+          {pageSizeInFooter ? null : searchControl}
+          {toolbarRight}
 
           {onRefresh ? (
             <button type="button" className="ui-table-refresh" onClick={onRefresh}>

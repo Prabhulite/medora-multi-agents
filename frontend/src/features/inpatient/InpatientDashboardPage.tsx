@@ -1,27 +1,35 @@
+import { PHARMACY_BILLING } from '../../lib/features';
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Loader } from '../../components/ui/Loader';
-import { PageHeader } from '../../components/ui/PageHeader';
 import { Select } from '../../components/ui/Select';
-import { Table, type TableColumn } from '../../components/ui/Table';
+import { Table, dateSorts, type TableColumn } from '../../components/ui/Table';
 import { getErrorMessage } from '../../lib/api';
 import { hasPermission } from '../../lib/permissions';
 import { useAuth } from '../auth/AuthContext';
 import { patientsApi } from '../patients/patients.api';
 import { doctorsApi } from '../doctors/doctors.api';
 import type { Patient } from '../../types';
-import { inpatientApi, type Admission, type Bed, type BedTransfer, type CreateAdmissionPayload, type DischargeMedicationReview, type DischargePayload, type DueCarePlanPage, type NursingObservation, type NursingObservationPayload, type PendingNursingHandoffPage, type Ward } from './inpatient.api';
+import { inpatientApi, type Admission, type AdmissionDues,type Bed, type BedTransfer, type CreateAdmissionPayload, type DischargeMedicationReview, type DischargePayload, type DischargeReport, type DueCarePlanPage, type NursingObservation, type NursingObservationPayload, type PendingNursingHandoffPage, type Ward } from './inpatient.api';
 import './InpatientDashboardPage.css';
+import { WardSetupPanel } from './WardSetupPanel';
 import { MedicationAdministrationPanel } from './MedicationAdministrationPanel';
 import { CarePlanPanel } from './CarePlanPanel';
 import { NursingHandoffPanel } from './NursingHandoffPanel';
 import { DischargeReviewForm } from './DischargeReviewForm';
+import { QuickRegisterPatient } from '../patients/QuickRegisterPatient';
+import { DischargeSummarySheet } from './DischargeSummarySheet';
+import { PrintDocument, printThen } from '../../components/print/PrintDocument';
+import { useLetterhead } from '../../lib/hospital';
 import { AdmissionMedicationReviewPanel } from './AdmissionMedicationReviewPanel';
 import { IntakeOutputPanel } from './IntakeOutputPanel';
+import { ActionMenu, type ActionMenuItem } from '../../components/ui/ActionMenu';
+/** Newest admission on top by default. */
+const ADMISSION_SORTS = dateSorts<Admission>((row) => row.admittedAt);
 
 type Tab = 'overview' | 'beds' | 'admissions';
 
@@ -32,6 +40,9 @@ const bedTone: Record<Bed['status'], 'success' | 'warning' | 'danger' | 'info' |
 const admissionTone: Record<Admission['status'], 'success' | 'warning' | 'danger' | 'info' | 'neutral'> = {
   planned: 'warning', admitted: 'success', transferred: 'info', discharged: 'neutral', cancelled: 'danger',
 };
+
+const inrFormat = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
+const inr = (value: number) => inrFormat.format(value);
 
 function formatDate(value: string | null) {
   if (!value) return '—';
@@ -45,7 +56,10 @@ export function InpatientDashboardPage() {
   const linkedTab = searchParams.get('tab');
   const canDischarge = ['inpatient.view', 'inpatient.update', 'clinical.view', 'clinical.update'].every((permission) => hasPermission(user, permission));
   const canReviewHomeMedications = ['inpatient.view', 'inpatient.update', 'clinical.view'].every((permission) => hasPermission(user, permission));
-  const [tab, setTab] = useState<Tab>(window.location.pathname === '/nursing' ? 'admissions' : 'overview');
+  // Opens on the first tab (Bed board); Ward overview is the last tab.
+  const [tab, setTab] = useState<Tab>('admissions');
+  const [showWardSetup, setShowWardSetup] = useState(false);
+  const canManageWards = hasPermission(user, 'inpatient.wards.manage');
   const [wards, setWards] = useState<Ward[]>([]);
   const [beds, setBeds] = useState<Bed[]>([]);
   const [admissions, setAdmissions] = useState<Admission[]>([]);
@@ -56,6 +70,11 @@ export function InpatientDashboardPage() {
   const [notice, setNotice] = useState('');
   const [dischargeTarget, setDischargeTarget] = useState<Admission | null>(null);
   const [dischargeView, setDischargeView] = useState<Admission | null>(null);
+  // Dues per admission (only for staff who can see bills).
+  const canSeeDues = hasPermission(user, 'inpatient_billing.view') || hasPermission(user, 'billing.view');
+  const [dues, setDues] = useState<Record<number, AdmissionDues>>({});
+  const [duesView, setDuesView] = useState<Admission | null>(null);
+  const navigate = useNavigate();
   const [observationTarget, setObservationTarget] = useState<Admission | null>(null);
   const [intakeOutputTarget, setIntakeOutputTarget] = useState<Admission | null>(null);
   const [transferTarget, setTransferTarget] = useState<Admission | null>(null);
@@ -99,6 +118,7 @@ export function InpatientDashboardPage() {
         inpatientApi.listWards(), inpatientApi.listBeds(), inpatientApi.listAdmissions(),
       ]);
       setWards(wardRows); setBeds(bedRows); setAdmissions(admissionRows);
+      if (canSeeDues) void inpatientApi.admissionDues(admissionRows.map((row) => row.id)).then((rows) => setDues(Object.fromEntries(rows.map((row) => [row.admissionId, row])))).catch(() => setDues({}));
     } catch (err) {
       setError(getErrorMessage(err, 'Unable to load inpatient dashboard'));
     } finally { setLoading(false); }
@@ -150,8 +170,25 @@ export function InpatientDashboardPage() {
     { key: 'doctor', header: 'Attending doctor', render: (row) => <span>{row.attendingDoctor}</span> },
     { key: 'type', header: 'Type', render: (row) => <span className="inpatient-capitalize">{row.admissionType.replace('_', ' ')}</span> },
     { key: 'status', header: 'Status', render: (row) => <Badge tone={admissionTone[row.status]}>{row.status}</Badge> },
-    { key: 'action', header: 'Action', render: (row) => <div className="inpatient-row-actions"><Button size="sm" variant="secondary" onClick={() => { setObservationTarget(row); void inpatientApi.listObservations(row.id).then(setObservations).catch((err) => setError(getErrorMessage(err))); }}>Observations</Button><Button size="sm" variant="secondary" onClick={() => setIntakeOutputTarget(row)}>Intake/output</Button><Button size="sm" variant="secondary" onClick={() => setCarePlanTarget(row)}>Care plans</Button><Button size="sm" variant="secondary" onClick={() => setHandoffTarget(row)}>Handoffs</Button><Button size="sm" variant="secondary" onClick={() => setMedicationTarget(row)}>Medications</Button>{['admitted', 'transferred'].includes(row.status) && canReviewHomeMedications ? <Button size="sm" variant="secondary" onClick={() => setAdmissionReviewTarget(row)}>Admission medication review</Button> : null}<Button size="sm" variant="secondary" onClick={() => { setTransferTarget(row); void inpatientApi.listTransfers(row.id).then(setTransfers).catch((err) => setError(getErrorMessage(err))); }}>Transfers</Button>{['admitted', 'transferred'].includes(row.status) && canDischarge ? <Button size="sm" variant="secondary" onClick={() => setDischargeTarget(row)}>Discharge</Button> : row.status === 'discharged' ? <Button size="sm" variant="secondary" onClick={() => setDischargeView(row)}>View discharge</Button> : null}</div> },
-  ], [canDischarge, canReviewHomeMedications]);
+    // On the row: dues, Discharge and Medications; everything else is in the "⋯" menu.
+    { key: 'action', header: 'Action', render: (row) => {
+      const open = ['admitted', 'transferred'].includes(row.status);
+      const items: ActionMenuItem[] = [
+        ...(open && canReviewHomeMedications ? [{ key: 'review', label: 'Admission medication review', onClick: () => setAdmissionReviewTarget(row) }] : []),
+        { key: 'transfers', label: 'Transfers', onClick: () => { setTransferTarget(row); void inpatientApi.listTransfers(row.id).then(setTransfers).catch((err) => setError(getErrorMessage(err))); } },
+        { key: 'observations', label: 'Observations', onClick: () => { setObservationTarget(row); void inpatientApi.listObservations(row.id).then(setObservations).catch((err) => setError(getErrorMessage(err))); } },
+        { key: 'io', label: 'Intake / output', onClick: () => setIntakeOutputTarget(row) },
+        { key: 'care', label: 'Care plans', onClick: () => setCarePlanTarget(row) },
+        { key: 'handoffs', label: 'Handoffs', onClick: () => setHandoffTarget(row) },
+      ];
+      return <div className="inpatient-row-actions">
+        {canSeeDues && dues[row.id] ? <button type="button" className={`inpatient-dues ${dues[row.id].totalDue > 0 ? 'is-due' : 'is-clear'}`} onClick={() => setDuesView(row)} title="What this patient still has to pay">{dues[row.id].totalDue > 0 ? `Due ${inr(dues[row.id].totalDue)}` : 'No dues'}</button> : null}
+        {open && canDischarge ? <Button size="sm" variant="secondary" onClick={() => setDischargeTarget(row)}>Discharge</Button> : row.status === 'discharged' ? <Button size="sm" variant="secondary" onClick={() => setDischargeView(row)}>View discharge</Button> : null}
+        <Button size="sm" variant="secondary" onClick={() => setMedicationTarget(row)}>Medications</Button>
+        <ActionMenu items={items} label={`Actions for ${row.patientName}`} />
+      </div>;
+    } },
+  ], [canDischarge, canReviewHomeMedications, canSeeDues, dues]);
 
   const saveAdmission = async (payload: CreateAdmissionPayload) => {
     setSaving(true); setNotice(''); setError('');
@@ -176,17 +213,21 @@ export function InpatientDashboardPage() {
   };
 
   return <div className="inpatient-page">
-    <PageHeader title="Inpatient Management" subtitle="Manage wards, bed occupancy, admissions, and discharge readiness." actions={<Button size="sm" onClick={() => setShowForm(true)}>New admission</Button>} />
+    <h1 className="inpatient-sr-only">Inpatient</h1>
+    <div className="inpatient-toolbar">
+      <div className="inpatient-views" role="group" aria-label="Inpatient views">
+        {(['admissions', 'beds', 'overview'] as Tab[]).map((item) => <button key={item} type="button" aria-pressed={tab === item} className={tab === item ? 'is-active' : ''} onClick={() => setTab(item)}>{item === 'overview' ? 'Ward overview' : item === 'beds' ? 'Bed board' : 'Admissions'}</button>)}
+      </div>
+      <span className="inpatient-toolbar__right"><Button size="sm" onClick={() => setShowForm(true)}>New admission</Button>{canManageWards ? <Button size="sm" variant="secondary" onClick={() => setShowWardSetup(true)}>Wards &amp; beds</Button> : null}</span>
+    </div>
+    {showWardSetup ? <WardSetupPanel onClose={() => setShowWardSetup(false)} onChanged={() => void load()} /> : null}
     {error ? <Alert tone="error">{error}</Alert> : null}
     {notice ? <Alert tone="success">{notice}</Alert> : null}
     <div className="inpatient-kpis" aria-label="Inpatient summary">
-      <div className="inpatient-kpi"><span>Active admissions</span><strong>{activeAdmissions.length}</strong><small>Patients currently admitted</small></div>
-      <div className="inpatient-kpi inpatient-kpi--green"><span>Available beds</span><strong>{availableBeds.length}</strong><small>Ready for allocation</small></div>
-      <div className="inpatient-kpi inpatient-kpi--amber"><span>Occupancy</span><strong>{beds.length ? Math.round((occupiedBeds.length / beds.length) * 100) : 0}%</strong><small>{occupiedBeds.length} of {beds.length} beds shown</small></div>
-      <div className="inpatient-kpi inpatient-kpi--slate"><span>Wards</span><strong>{wards.length}</strong><small>Configured inpatient units</small></div>
-    </div>
-    <div className="inpatient-tabs" role="tablist" aria-label="Inpatient views">
-      {(['overview', 'beds', 'admissions'] as Tab[]).map((item) => <button key={item} type="button" role="tab" aria-selected={tab === item} className={tab === item ? 'is-active' : ''} onClick={() => setTab(item)}>{item === 'overview' ? 'Ward overview' : item === 'beds' ? 'Bed board' : 'Admissions'}</button>)}
+      <div className="inpatient-kpi"><span>Active admissions</span><strong>{activeAdmissions.length}</strong></div>
+      <div className="inpatient-kpi inpatient-kpi--green"><span>Available beds</span><strong>{availableBeds.length}</strong></div>
+      <div className="inpatient-kpi inpatient-kpi--amber"><span>Occupancy</span><strong>{beds.length ? Math.round((occupiedBeds.length / beds.length) * 100) : 0}%</strong></div>
+      <div className="inpatient-kpi inpatient-kpi--slate"><span>Wards</span><strong>{wards.length}</strong></div>
     </div>
     {tab === 'overview' ? <section className="inpatient-section inpatient-due-plans" aria-label="Care plans due for review">
       <div className="inpatient-section-heading"><div><h2>Care plans due for review</h2><p>{dueCarePlans.total} active plan{dueCarePlans.total === 1 ? '' : 's'} past the scheduled review time.</p></div><Button variant="secondary" size="sm" onClick={() => void loadDueCarePlans()}>Refresh</Button></div>
@@ -206,8 +247,27 @@ export function InpatientDashboardPage() {
     </section> : null}
     {tab === 'overview' ? <section className="inpatient-section"><div className="inpatient-section-heading"><div><h2>Ward overview</h2><p>Occupancy at a glance across configured inpatient units.</p></div><Button variant="secondary" size="sm" onClick={() => void load()}>Refresh</Button></div><div className="ward-grid">{wards.map((ward) => { const available = ward.totalBeds - ward.occupiedBeds; const percent = ward.totalBeds ? Math.round((ward.occupiedBeds / ward.totalBeds) * 100) : 0; return <article className="ward-card" key={ward.id}><div className="ward-card__top"><div><span className="ward-card__code">{ward.code}</span><h3>{ward.name}</h3><p>{ward.floor || 'Floor not specified'} · {ward.specialty || 'General care'}</p></div><Badge tone={ward.status === 'active' ? 'success' : 'neutral'}>{ward.status}</Badge></div><div className="ward-card__meter" aria-label={`${percent}% occupied`}><span style={{ width: `${percent}%` }} /></div><div className="ward-card__stats"><div><strong>{ward.occupiedBeds}</strong><span>Occupied</span></div><div><strong>{available}</strong><span>Available</span></div><div><strong>{ward.totalBeds}</strong><span>Total beds</span></div></div><button type="button" className="ward-card__link" onClick={() => setTab('beds')}>View bed board <span aria-hidden="true">→</span></button></article>; })}</div>{!wards.length && !loading ? <div className="inpatient-empty">No wards are configured yet.</div> : null}</section> : null}
     {tab === 'beds' ? <section className="inpatient-section"><div className="inpatient-section-heading"><div><h2>Bed board</h2><p>See current bed status and patient placement.</p></div><Button variant="secondary" size="sm" onClick={() => void load()}>Refresh</Button></div><Table columns={bedColumns} rows={beds} rowKey={(row) => row.id} loading={loading} searchText={(row) => `${row.bedNumber} ${row.wardName} ${row.patientName || ''}`} searchPlaceholder="Search beds or patients" emptyMessage="No beds found." /></section> : null}
-    {tab === 'admissions' ? <section className="inpatient-section"><div className="inpatient-section-heading"><div><h2>Admissions</h2><p>Review current and planned inpatient stays.</p></div><Button size="sm" onClick={() => setShowForm(true)}>New admission</Button></div><Table columns={admissionColumns} rows={admissions} rowKey={(row) => row.id} loading={loading} searchText={(row) => `${row.admissionNumber} ${row.patientName} ${row.patientMrdNumber} ${row.wardName}`} searchPlaceholder="Search admissions" emptyMessage="No admissions found." /></section> : null}
+    {tab === 'admissions' ? <section className="inpatient-section"><Table columns={admissionColumns} rows={admissions} sortOptions={ADMISSION_SORTS} rowKey={(row) => row.id} loading={loading} searchText={(row) => `${row.admissionNumber} ${row.patientName} ${row.patientMrdNumber} ${row.wardName}`} searchPlaceholder="Search admissions" emptyMessage="No admissions found." /></section> : null}
     {showForm ? <AdmissionForm wards={wards} beds={availableBeds} saving={saving} onClose={() => setShowForm(false)} onSubmit={(payload) => void saveAdmission(payload)} /> : null}
+    {duesView && dues[duesView.id] ? (() => {
+      const d = dues[duesView.id];
+      return <div className="inpatient-modal-backdrop" role="presentation" onClick={() => setDuesView(null)}>
+        <section className="inpatient-modal inpatient-dues-modal" role="dialog" aria-modal="true" aria-labelledby="dues-title" onClick={(event) => event.stopPropagation()}>
+          <div className="inpatient-modal__header"><div><span className="inpatient-eyebrow">PAYMENT STATUS</span><h2 id="dues-title">{duesView.patientName}</h2><p>{duesView.admissionNumber}</p></div><button type="button" onClick={() => setDuesView(null)} aria-label="Close payment status">×</button></div>
+          <dl className="inpatient-dues-list">
+            <div><dt>This stay — running bill (not yet final)</dt><dd>{inr(d.runningBill)}</dd></div>
+            <div><dt>Unpaid bills ({d.unpaidInvoices}) — {PHARMACY_BILLING ? 'OP, pharmacy, final inpatient' : 'OP, final inpatient'}</dt><dd>{inr(d.invoiceBalance)}</dd></div>
+            {PHARMACY_BILLING ? <div className="is-part"><dt>of which pharmacy (medicines on this stay + unpaid pharmacy bills)</dt><dd>{d.pharmacyDue > 0 ? inr(d.pharmacyDue) : 'No pharmacy dues'}</dd></div> : null}
+            {d.advanceCredit > 0 ? <div><dt>Advance paid beyond charges</dt><dd>{inr(d.advanceCredit)}</dd></div> : null}
+            <div className="is-total"><dt>Total to collect</dt><dd>{inr(d.totalDue)}</dd></div>
+          </dl>
+          <div className="inpatient-modal__footer">
+            {d.unpaidInvoices > 0 ? <Button variant="secondary" onClick={() => navigate(`/billing?patientId=${d.patientId}`)}>Open unpaid bills</Button> : null}
+            <Button onClick={() => navigate(`/inpatient-billing?admissionId=${duesView.id}`)}>Open inpatient bill</Button>
+          </div>
+        </section>
+      </div>;
+    })() : null}
     {dischargeTarget ? <DischargeReviewForm admission={dischargeTarget} saving={saving} submitError={error} onClose={() => setDischargeTarget(null)} onSubmit={(payload) => void saveDischarge(payload)} /> : null}
     {dischargeView ? <DischargeSummaryView admission={dischargeView} onClose={() => setDischargeView(null)} /> : null}
     {intakeOutputTarget ? <IntakeOutputPanel admission={intakeOutputTarget} onClose={() => setIntakeOutputTarget(null)} /> : null}
@@ -224,6 +284,7 @@ interface AdmissionFormProps { wards: Ward[]; beds: Bed[]; saving: boolean; onCl
 function AdmissionForm({ wards, beds, saving, onClose, onSubmit }: AdmissionFormProps) {
   const [form, setForm] = useState({ patientId: '', wardId: wards[0]?.id ? String(wards[0].id) : '', bedId: '', doctorId: '', diagnosis: '', notes: '' });
   const [patientQuery, setPatientQuery] = useState('');
+  const [registering, setRegistering] = useState(false);
   const [patientResults, setPatientResults] = useState<Patient[]>([]);
   const [doctors, setDoctors] = useState<{ id: number; name: string; isActive: boolean }[]>([]);
   const [lookupError, setLookupError] = useState('');
@@ -237,39 +298,45 @@ function AdmissionForm({ wards, beds, saving, onClose, onSubmit }: AdmissionForm
   const wardBeds = beds.filter((bed) => String(bed.wardId) === form.wardId);
   const update = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value, ...(key === 'wardId' ? { bedId: '' } : {}) }));
   const submit = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!form.patientId || !form.bedId) return; onSubmit({ patientId: Number(form.patientId), bedId: Number(form.bedId), doctorId: form.doctorId ? Number(form.doctorId) : null, diagnosis: form.diagnosis || null, notes: form.notes || null }); };
-  return <div className="inpatient-modal-backdrop" role="presentation" onClick={onClose}><section className="inpatient-modal" role="dialog" aria-modal="true" aria-labelledby="admission-form-title" onClick={(event) => event.stopPropagation()}><div className="inpatient-modal__header"><div><span className="inpatient-eyebrow">INPATIENT REGISTRATION</span><h2 id="admission-form-title">New admission</h2><p>Assign a registered patient to an available bed.</p></div><button type="button" onClick={onClose} aria-label="Close admission form">×</button></div>{lookupError && <Alert tone="error">{lookupError}</Alert>}<form onSubmit={submit}><div className="inpatient-form-grid"><div><Input label="Search patient by name or UHID" value={patientQuery} onChange={(event) => { setPatientQuery(event.target.value); update('patientId', ''); }} placeholder="Type at least 2 characters" />{patientResults.length > 0 && <Select label="Matching patients" value={form.patientId} onChange={(event) => { const patient = patientResults.find((row) => String(row.id) === event.target.value); update('patientId', event.target.value); if (patient) setPatientQuery(`${patient.fullName} (${patient.mrdNumber})`); }} options={[{ value: '', label: 'Select a patient' }, ...patientResults.map((row) => ({ value: row.id, label: `${row.fullName} · ${row.mrdNumber}` }))]} />}{form.patientId && <small>Selected patient ID: {form.patientId}</small>}</div><Select label="Attending doctor" value={form.doctorId} onChange={(event) => update('doctorId', event.target.value)} options={[{ value: '', label: 'Not assigned' }, ...doctors.filter((doctor) => doctor.isActive).map((doctor) => ({ value: doctor.id, label: doctor.name }))]} /><Select label="Ward" required value={form.wardId} onChange={(event) => update('wardId', event.target.value)} options={wards.map((ward) => ({ value: ward.id, label: ward.name }))} /><Select label="Available bed" required value={form.bedId} onChange={(event) => update('bedId', event.target.value)} options={[{ value: '', label: wardBeds.length ? 'Select a bed' : 'No available beds' }, ...wardBeds.map((bed) => ({ value: bed.id, label: `${bed.bedNumber} · ${bed.bedType.replace('_', ' ')}` }))]} /><label className="inpatient-textarea"><span>Admission reason</span><textarea rows={3} value={form.diagnosis} onChange={(event) => update('diagnosis', event.target.value)} placeholder="Reason for admission" /></label><label className="inpatient-textarea"><span>Notes</span><textarea rows={3} value={form.notes} onChange={(event) => update('notes', event.target.value)} placeholder="Optional handover or placement notes" /></label></div><div className="inpatient-modal__footer"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={saving} disabled={!wardBeds.length || !form.patientId}>Create admission</Button></div></form></section></div>;
+  return <div className="inpatient-modal-backdrop" role="presentation" onClick={onClose}><section className="inpatient-modal" role="dialog" aria-modal="true" aria-labelledby="admission-form-title" onClick={(event) => event.stopPropagation()}><div className="inpatient-modal__header"><div><span className="inpatient-eyebrow">INPATIENT REGISTRATION</span><h2 id="admission-form-title">New admission</h2><p>Pick the patient (or register a new one) and assign an available bed.</p></div><button type="button" onClick={onClose} aria-label="Close admission form">×</button></div>{lookupError && <Alert tone="error">{lookupError}</Alert>}<form onSubmit={submit}><div className="inpatient-form-grid"><div><Input label="Search patient by name or UHID" value={patientQuery} onChange={(event) => { setPatientQuery(event.target.value); update('patientId', ''); }} placeholder="Type at least 2 characters" />{!form.patientId && !registering ? <button type="button" className="quick-register-link" onClick={() => setRegistering(true)}>+ New patient (direct admission)</button> : null}{patientResults.length > 0 && <Select label="Matching patients" value={form.patientId} onChange={(event) => { const patient = patientResults.find((row) => String(row.id) === event.target.value); update('patientId', event.target.value); if (patient) setPatientQuery(`${patient.fullName} (${patient.mrdNumber})`); }} options={[{ value: '', label: 'Select a patient' }, ...patientResults.map((row) => ({ value: row.id, label: `${row.fullName} · ${row.mrdNumber}` }))]} />}</div>{registering ? <QuickRegisterPatient onCancel={() => setRegistering(false)} onCreated={(patient) => { setRegistering(false); setPatientResults([]); update('patientId', String(patient.id)); setPatientQuery(`${patient.fullName} (${patient.mrdNumber})`); }} /> : null}<Select label="Attending doctor" value={form.doctorId} onChange={(event) => update('doctorId', event.target.value)} options={[{ value: '', label: 'Not assigned' }, ...doctors.filter((doctor) => doctor.isActive).map((doctor) => ({ value: doctor.id, label: doctor.name }))]} /><Select label="Ward" required value={form.wardId} onChange={(event) => update('wardId', event.target.value)} options={wards.map((ward) => ({ value: ward.id, label: ward.name }))} /><Select label="Available bed" required value={form.bedId} onChange={(event) => update('bedId', event.target.value)} options={[{ value: '', label: wardBeds.length ? 'Select a bed' : 'No available beds' }, ...wardBeds.map((bed) => ({ value: bed.id, label: `${bed.bedNumber} · ${bed.bedType.replace('_', ' ')}` }))]} /><label className="inpatient-textarea"><span>Admission reason</span><textarea rows={3} value={form.diagnosis} onChange={(event) => update('diagnosis', event.target.value)} placeholder="Reason for admission" /></label><label className="inpatient-textarea"><span>Notes</span><textarea rows={3} value={form.notes} onChange={(event) => update('notes', event.target.value)} placeholder="Optional handover or placement notes" /></label></div><div className="inpatient-modal__footer"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={saving} disabled={!wardBeds.length || !form.patientId}>Create admission</Button></div></form></section></div>;
 }
 
 export default InpatientDashboardPage;
 
 function TransferPanel({ admission, availableBeds, transfers, onClose, onSave }: { admission: Admission; availableBeds: Bed[]; transfers: BedTransfer[]; onClose: () => void; onSave: (toBedId: number, reason: string) => Promise<void> }) {
   const [bedId, setBedId] = useState(''); const [reason, setReason] = useState(''); const [saving, setSaving] = useState(false); const [error, setError] = useState('');
-  return <div className="inpatient-modal-backdrop" role="presentation" onClick={onClose}><section className="inpatient-modal" role="dialog" aria-modal="true" aria-labelledby="transfer-title" onClick={(event) => event.stopPropagation()}><div className="inpatient-modal__header"><div><span className="inpatient-eyebrow">BED TRANSFERS</span><h2 id="transfer-title">{admission.patientName}</h2><p>{admission.admissionNumber}</p></div><button type="button" onClick={onClose} aria-label="Close transfers">×</button></div>{error && <Alert tone="error">{error}</Alert>}{admission.status === 'admitted' && <form onSubmit={async (event) => { event.preventDefault(); setSaving(true); setError(''); try { await onSave(Number(bedId), reason); setBedId(''); setReason(''); } catch (err) { setError(getErrorMessage(err)); } finally { setSaving(false); } }}><div className="inpatient-form-grid"><Select label="Destination bed" required value={bedId} onChange={(event) => setBedId(event.target.value)} options={[{ value: '', label: 'Select available bed' }, ...availableBeds.map((bed) => ({ value: bed.id, label: `${bed.wardName} · ${bed.bedNumber}` }))]} /><Input label="Transfer reason" required minLength={2} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></div><div className="inpatient-modal__footer"><Button type="submit" loading={saving} disabled={!availableBeds.length}>Transfer patient</Button></div></form>}<div className="inpatient-observations"><h3>Transfer history</h3>{transfers.length ? transfers.map((item) => <article key={item.id}><strong>{new Date(item.transferredAt).toLocaleString()}</strong><span>{item.fromBed.ward.name} · {item.fromBed.number} → {item.toBed.ward.name} · {item.toBed.number}</span><p>{item.reason}</p><small>{item.transferredBy?.fullName || 'Staff'}</small></article>) : <p>No transfers recorded.</p>}</div></section></div>;
+  return <div className="inpatient-modal-backdrop" role="presentation" onClick={onClose}><section className="inpatient-modal" role="dialog" aria-modal="true" aria-labelledby="transfer-title" onClick={(event) => event.stopPropagation()}><div className="inpatient-modal__header"><div><span className="inpatient-eyebrow">BED TRANSFERS</span><h2 id="transfer-title">{admission.patientName}</h2><p>{admission.admissionNumber}</p></div><button type="button" onClick={onClose} aria-label="Close transfers">×</button></div>{error && <Alert tone="error">{error}</Alert>}{['admitted', 'transferred'].includes(admission.status) && <form onSubmit={async (event) => { event.preventDefault(); setSaving(true); setError(''); try { await onSave(Number(bedId), reason); setBedId(''); setReason(''); } catch (err) { setError(getErrorMessage(err)); } finally { setSaving(false); } }}><div className="inpatient-form-grid"><Select label="Destination bed" required value={bedId} onChange={(event) => setBedId(event.target.value)} options={[{ value: '', label: 'Select available bed' }, ...availableBeds.map((bed) => ({ value: bed.id, label: `${bed.wardName} · ${bed.bedNumber}` }))]} /><Input label="Transfer reason" required minLength={2} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} /></div><div className="inpatient-modal__footer"><Button type="submit" loading={saving} disabled={!availableBeds.length}>Transfer patient</Button></div></form>}<div className="inpatient-observations"><h3>Transfer history</h3>{transfers.length ? transfers.map((item) => <article key={item.id}><strong>{new Date(item.transferredAt).toLocaleString()}</strong><span>{item.fromBed.ward.name} · {item.fromBed.number} → {item.toBed.ward.name} · {item.toBed.number}</span><p>{item.reason}</p><small>{item.transferredBy?.fullName || 'Staff'}</small></article>) : <p>No transfers recorded.</p>}</div></section></div>;
 }
 
 function DischargeSummaryView({ admission, onClose }: { admission: Admission; onClose: () => void }) {
+  const letterhead = useLetterhead();
+  const [report, setReport] = useState<DischargeReport | null>(null);
   const [review, setReview] = useState<DischargeMedicationReview | null>(null);
-  const [loadingReview, setLoadingReview] = useState(true);
-  const [reviewError, setReviewError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [printing, setPrinting] = useState(false);
   useEffect(() => {
     let active = true;
-    inpatientApi.dischargeMedicationReview(admission.id).then((value) => { if (active) setReview(value); }).catch((err) => { if (active) setReviewError(getErrorMessage(err, 'Unable to load medication review')); }).finally(() => { if (active) setLoadingReview(false); });
+    Promise.all([inpatientApi.dischargeReport(admission.id), inpatientApi.dischargeMedicationReview(admission.id).catch(() => null)])
+      .then(([r, m]) => { if (active) { setReport(r); setReview(m); } })
+      .catch((err) => { if (active) setLoadError(getErrorMessage(err, 'Unable to load the discharge summary')); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [admission.id]);
+  useEffect(() => {
+    if (!printing) return;
+    const timer = window.setTimeout(() => { printThen(() => setPrinting(false)); }, 150);
+    return () => window.clearTimeout(timer);
+  }, [printing]);
   return <div className="inpatient-modal-backdrop" role="presentation" onClick={onClose}>
     <section className="inpatient-modal inpatient-discharge-sheet" role="dialog" aria-modal="true" aria-labelledby="discharge-summary-title" onClick={(event) => event.stopPropagation()}>
-      <div className="inpatient-modal__header"><div><span className="inpatient-eyebrow">DISCHARGE RECORD</span><h2 id="discharge-summary-title">Discharge summary</h2><p>{admission.admissionNumber}</p></div><button type="button" onClick={onClose} aria-label="Close discharge summary">×</button></div>
+      <div className="inpatient-modal__header"><div><span className="inpatient-eyebrow">DISCHARGE RECORD</span><h2 id="discharge-summary-title">Discharge summary</h2><p>{admission.admissionNumber} · {admission.patientName}</p></div><button type="button" onClick={onClose} aria-label="Close discharge summary">×</button></div>
       <div className="inpatient-discharge-sheet__body">
-        <dl><div><dt>Patient</dt><dd>{admission.patientName}</dd></div><div><dt>UHID</dt><dd>{admission.patientMrdNumber}</dd></div><div><dt>Attending doctor</dt><dd>{admission.attendingDoctor}</dd></div><div><dt>Ward and bed</dt><dd>{admission.wardName} · {admission.bedNumber}</dd></div><div><dt>Admitted</dt><dd>{formatDate(admission.admittedAt)}</dd></div><div><dt>Discharged</dt><dd>{admission.dischargedAt ? new Date(admission.dischargedAt).toLocaleString('en-IN') : 'Date not recorded'}</dd></div></dl>
-        <section><h3>Clinical summary</h3><p>{admission.dischargeSummary || 'No clinical summary recorded.'}</p></section>
-        <section><h3>Discharge diagnosis</h3><p>{admission.dischargeDiagnosis || 'Not recorded.'}</p></section>
-        <section><h3>Medication review</h3>{loadingReview ? <Loader size="sm" variant="block" label="Loading medication review…" /> : reviewError ? <Alert tone="error">{reviewError}</Alert> : review?.medicationsReviewedAt ? <><p>Reviewed {new Date(review.medicationsReviewedAt).toLocaleString('en-IN')}</p>{review.items.length ? review.items.map((item) => <article key={item.id} className="inpatient-discharge-sheet__medication"><strong>{item.medicineName} · {item.decision}</strong><p>{[item.dosage, item.frequency, item.route].filter(Boolean).join(' · ')}</p><p>{item.decision === 'continue' ? item.instructions : `Stopped: ${item.reason}`}</p></article>) : <p>No active prescriptions at discharge.</p>}</> : <p>Historical discharge: no structured medication review recorded.</p>}</section>
-        {review?.medicationsReviewedAt && <section><h3>Reported home medicine review</h3>{review.homeItems?.length ? review.homeItems.map((item) => <article key={item.id} className="inpatient-discharge-sheet__medication"><strong>{item.medicineName} · {item.decision}</strong><p>{[item.dosage, item.frequency, item.route, `Source: ${item.source}${item.sourceDetail ? ` (${item.sourceDetail})` : ''}`].filter(Boolean).join(' · ')}</p><p>{item.decision === 'continue' ? item.instructions : `Stopped: ${item.reason}`}</p>{item.changeReason ? <p>Change from admission plan: {item.changeReason}</p> : null}</article>) : <p>No current reported home medicines at discharge.</p>}</section>}
-        <section><h3>Additional medication instructions</h3><p>{admission.dischargeMedications || 'No additional instructions recorded. See medication review above.'}</p></section>
-        <section><h3>Follow-up instructions</h3><p>{admission.followUpInstructions || 'Not recorded.'}</p></section>
+        {loading ? <Loader size="sm" variant="block" label="Preparing discharge summary…" /> : loadError ? <Alert tone="error">{loadError}</Alert> : report ? <div className="ds-preview"><DischargeSummarySheet report={report} review={review} letterhead={letterhead} /></div> : null}
       </div>
-      <div className="inpatient-modal__footer inpatient-discharge-sheet__actions"><Button type="button" variant="secondary" onClick={onClose}>Close</Button><Button type="button" disabled={loadingReview || Boolean(reviewError)} onClick={() => window.print()}>Print summary</Button></div>
+      <div className="inpatient-modal__footer inpatient-discharge-sheet__actions"><Button type="button" variant="secondary" onClick={onClose}>Close</Button><Button type="button" disabled={!report} onClick={() => setPrinting(true)}>Print summary</Button></div>
     </section>
+    {printing && report ? <PrintDocument><DischargeSummarySheet report={report} review={review} letterhead={letterhead} /></PrintDocument> : null}
   </div>;
 }
 

@@ -24,6 +24,7 @@ export interface Department {
   code: string;
   name: string;
   isActive: boolean;
+  isClinical?: boolean;
   createdAt: string;
   updatedAt: string;
   userCount?: number;
@@ -33,12 +34,14 @@ export interface CreateDepartmentPayload {
   code: string;
   name: string;
   isActive: boolean;
+  isClinical?: boolean;
 }
 
 export interface UpdateDepartmentPayload {
   code?: string;
   name?: string;
   isActive?: boolean;
+  isClinical?: boolean;
 }
 
 export type ServiceCareType = 'OP' | 'IP' | 'Both';
@@ -345,6 +348,7 @@ export interface Permission {
 export interface LoginPayload {
   username: string;
   password: string;
+  rememberMe?: boolean;
 }
 
 export interface CreateUserPayload {
@@ -446,8 +450,13 @@ export type EmergencyRelationship =
   | 'guardian'
   | 'other';
 
+export interface PatientCurrentAdmission { admissionId: number; admissionNumber: string; wardName: string | null; bedNumber: string | null; admittedAt: string }
 export interface Patient {
   id: number;
+  /** Sent with search results: set while the patient is admitted (OP check-in is then refused). */
+  currentAdmission?: PatientCurrentAdmission | null;
+  lastVisit?: { visitAt: string; opNumber: string | null; doctorName: string | null } | null;
+  lastDischarge?: { admissionNumber: string; dischargedAt: string; diagnosis: string | null } | null;
   mrdNumber: string;
   familyId?: string | null;
   registrationAt: string;
@@ -662,6 +671,8 @@ export interface Prescription {
   instructions: string | null;
   status: 'active' | 'stopped' | 'completed';
   createdAt: string;
+  /** Set when the line was written in an OP consultation: the whole prescription can be printed from it. */
+  opPrescriptionId?: number | null;
 }
 
 export interface CreatePrescriptionPayload {

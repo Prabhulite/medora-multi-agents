@@ -13,6 +13,11 @@ import { billingApi } from '../billing/billing.api';
 import { prescriptionsApi } from '../clinical/prescriptions.api';
 import { laboratoryApi } from '../laboratory/laboratory.api';
 import { radiologyApi } from '../radiology/radiology.api';
+import { PrintDocument, printThen } from '../../components/print/PrintDocument';
+import { loadLetterhead, resetHospitalCache, type Letterhead } from '../../lib/hospital';
+import { opConsultApi, type RxDetail } from '../op-consult/opConsult.api';
+import { PrescriptionSheet } from '../op-consult/PrescriptionSheet';
+import { PrescriptionListSheet } from './PrescriptionListSheet';
 
 export type PatientRecordsMode = 'Visit' | 'Bills' | 'Tests' | 'Rx' | 'Appointment';
 type Row = { key: string; title: string; detail: string; at?: string | null; status?: string | null; prescription?: Prescription };
@@ -30,7 +35,28 @@ export function PatientRecordsTab({ patient, mode, previewPrescriptionIds = [] }
   const [error, setError] = useState('');
   const [preview, setPreview] = useState<Prescription | null>(null);
   const [previewGroupIds, setPreviewGroupIds] = useState<number[]>([]);
-  const printItems = preview ? rows.map((row) => row.prescription).filter((item): item is Prescription => !!item && (previewGroupIds.length ? previewGroupIds.includes(item.id) : preview.encounterId ? item.encounterId === preview.encounterId && item.prescriberName === preview.prescriberName : item.id === preview.id)) : [];
+  // Medicines that belong together: the same OP prescription, else the same encounter, else saved together by the same prescriber.
+  const printItems = preview ? rows.map((row) => row.prescription).filter((item): item is Prescription => !!item && (previewGroupIds.length ? previewGroupIds.includes(item.id)
+    : preview.opPrescriptionId ? item.opPrescriptionId === preview.opPrescriptionId
+    : preview.encounterId ? item.encounterId === preview.encounterId && item.prescriberName === preview.prescriberName
+    : !item.encounterId && item.prescriberName === preview.prescriberName && Math.abs(new Date(item.createdAt).getTime() - new Date(preview.createdAt).getTime()) <= 10 * 60 * 1000)) : [];
+  // Printing always waits for a freshly loaded letterhead (never prints a blank header); OP prescriptions print the full
+  // outpatient prescription, which carries its own letterhead from the server.
+  const [printing, setPrinting] = useState<{ items: Prescription[]; letterhead: Letterhead } | null>(null);
+  const [printingRx, setPrintingRx] = useState<RxDetail | null>(null);
+  const [printBusy, setPrintBusy] = useState(false);
+  useEffect(() => { if (!printing && !printingRx) return; const t = window.setTimeout(() => { printThen(() => { setPrinting(null); setPrintingRx(null); }); }, 300); return () => window.clearTimeout(t); }, [printing, printingRx]);
+  const startPrint = async (items: Prescription[]) => {
+    setPrintBusy(true); setError('');
+    try {
+      const opId = items.find((item) => item.opPrescriptionId)?.opPrescriptionId;
+      if (opId) setPrintingRx(await opConsultApi.rx(opId));
+      else { resetHospitalCache(); setPrinting({ items, letterhead: await loadLetterhead() }); }
+      setPreview(null);
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not load the hospital letterhead. Please try printing again.'));
+    } finally { setPrintBusy(false); }
+  };
 
   const permitted = mode === 'Visit' ? hasPermission(user, 'patients.view')
     : mode === 'Bills' ? hasPermission(user, 'billing.view')
@@ -95,10 +121,12 @@ export function PatientRecordsTab({ patient, mode, previewPrescriptionIds = [] }
             </dl>
           </section>)}
           <div className="rx-print__actions">
-            <Button onClick={() => window.print()}>Print prescription</Button>
+            <Button disabled={printBusy} onClick={() => void startPrint(printItems)}>{printBusy ? 'Preparing…' : 'Print prescription'}</Button>
             <Button variant="secondary" onClick={() => setPreview(null)}>Close preview</Button>
           </div>
         </section>
       </dialog>, document.body) : null}
+    {printing ? <PrintDocument><PrescriptionListSheet patient={patient} items={printing.items} letterhead={printing.letterhead} /></PrintDocument> : null}
+    {printingRx ? <PrintDocument><PrescriptionSheet rx={printingRx} /></PrintDocument> : null}
   </section>;
 }

@@ -16,6 +16,7 @@ const MedicalCertificatesPage = lazy(() => import('../../frontend/src/features/m
 const OpticianPage = lazy(() => import('../../frontend/src/features/optician/OpticianPage'));
 const ChannellingPage = lazy(() => import('../../frontend/src/features/channelling/ChannellingPage'));
 const QueueConsolePage = lazy(() => import('../../frontend/src/features/queue-tokens/QueueConsolePage'));
+const LaboratoryPage = lazy(() => import('../../frontend/src/features/laboratory/LaboratoryDiagnosticsPage').then((module) => ({ default: module.LaboratoryDiagnosticsPage })));
 const QueueDisplayPage = lazy(() => import('../../frontend/src/features/queue-tokens/QueueDisplayPage'));
 
 export default function DoctorApp() {
@@ -34,6 +35,8 @@ export default function DoctorApp() {
         <Route element={<ProtectedRoute permission="optician.view" />}><Route path="optician" element={<OpticianPage />} /></Route>
         <Route element={<ProtectedRoute permission="channelling.view" />}><Route path="channelling" element={<ChannellingPage />} /></Route>
         <Route element={<ProtectedRoute permission="queue.view" />}><Route path="queue-tokens" element={<QueueConsolePage />} /></Route>
+        {/* Lab orders and results: see, print, or enter results (what each person can do follows their permissions). */}
+        <Route element={<ProtectedRoute permission="laboratory.view" />}><Route path="laboratory" element={<LaboratoryPage />} /></Route>
         <Route element={<ProtectedRoute permission="patients.view" />}><Route path="patients/:id" element={<PatientDashboardPage />} /></Route>
         <Route path="*" element={<Navigate to="/doctor" replace />} />
       </Route>

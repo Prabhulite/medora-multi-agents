@@ -105,3 +105,10 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Shown once after a new login is created. */
+.um-created { max-width: 560px; }
+.um-created__creds { display: grid; gap: 10px; margin: 6px 0 14px; padding: 14px 16px; border: 1px solid #9fd3b4; border-radius: 10px; background: #f2faf5; }
+.um-created__creds div { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
+.um-created__creds dt { color: #4b5d55; font-size: 13px; }
+.um-created__creds dd { margin: 0; font: 700 18px/1.3 ui-monospace, SFMono-Regular, Consolas, monospace; color: #11331f; overflow-wrap: anywhere; }

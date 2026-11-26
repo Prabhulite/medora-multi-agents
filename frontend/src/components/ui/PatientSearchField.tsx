@@ -29,6 +29,8 @@ export function PatientSearchField({
   const [open, setOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+  // Shown under the box so staff can confirm who they picked (name, not just the UHID number).
+  const [selected, setSelected] = useState<Patient | null>(null);
 
   useEffect(() => {
     if (value !== undefined) setQuery(value);
@@ -74,6 +76,7 @@ export function PatientSearchField({
     onQueryChange?.(patient.mrdNumber);
     setOpen(false);
     setResults([]);
+    setSelected(patient);
     onSelect(patient);
   };
 
@@ -111,6 +114,7 @@ export function PatientSearchField({
           onChange={(event) => {
             const next = event.target.value;
             setQuery(next);
+            if (selected && next !== selected.mrdNumber) setSelected(null);
             onQueryChange?.(next);
           }}
           onKeyDown={onKeyDown}
@@ -144,6 +148,11 @@ export function PatientSearchField({
           </div>
         ) : null}
       </span>
+      {selected && query === selected.mrdNumber ? (
+        <span className="patient-search-field__selected">
+          ✓ {selected.fullName}{selected.mobileNumber ? ` · ${selected.mobileNumber}` : ''}
+        </span>
+      ) : null}
     </label>
   );
 }

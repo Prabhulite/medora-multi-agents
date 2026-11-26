@@ -5,6 +5,8 @@ import { validate } from '../../../middleware/validate.js';
 import { asyncHandler } from '../../../shared/utils/asyncHandler.js';
 import { clinicalController } from '../controllers/clinical.controller.js';
 import { allergyParamSchema, ceaseHomeMedicationSchema, clinicalEncounterIdParamSchema, consentParamSchema, createAllergySchema, createClinicalEncounterSchema, createConsentSchema, createDiagnosisTermSchema, createEncounterAddendumSchema, createHomeMedicationSchema, createMedicalHistorySchema, diagnosisTermParamSchema, diagnosisTermQuerySchema, homeMedicationParamSchema, medicalHistoryParamSchema, patientClinicalParamSchema, revokeConsentSchema, updateClinicalEncounterSchema } from '../validators/clinical.validators.js';
+import { z } from 'zod';
+import { allergyFamilyService } from '../services/allergy-family.service.js';
 
 const router = Router();
 router.use(authenticate);
@@ -22,6 +24,11 @@ router.post('/patients/:patientId/consents/:consentId/revoke', authorize('clinic
 router.get('/patients/:patientId/medical-history', authorize('clinical.view'), validate(patientClinicalParamSchema, 'params'), asyncHandler(clinicalController.listMedicalHistory));
 router.post('/patients/:patientId/medical-history', authorize('clinical.create'), validate(patientClinicalParamSchema, 'params'), validate(createMedicalHistorySchema), asyncHandler(clinicalController.createMedicalHistory));
 router.delete('/patients/:patientId/medical-history/:recordId', authorize('clinical.create'), validate(medicalHistoryParamSchema, 'params'), asyncHandler(clinicalController.removeMedicalHistory));
+// Drug families for the allergy check (see allergy-check.ts): everyone who prescribes sees them; clinicians edit them.
+const familyBody = z.object({ name: z.string().trim().min(2).max(80), aliases: z.string().max(500).optional(), members: z.string().trim().min(2).max(5000), isActive: z.boolean().optional() }).strict();
+router.get('/allergy-families', authorize('clinical.view'), asyncHandler(async (_req, res) => { res.json({ success: true, data: await allergyFamilyService.list() }); }));
+router.post('/allergy-families', authorize('clinical.update'), validate(familyBody), asyncHandler(async (req, res) => { res.status(201).json({ success: true, data: await allergyFamilyService.create(req.body) }); }));
+router.patch('/allergy-families/:id', authorize('clinical.update'), validate(z.object({ id: z.coerce.number().int().positive() }), 'params'), validate(familyBody.partial().refine((v) => Object.keys(v).length > 0, 'Nothing to change')), asyncHandler(async (req, res) => { res.json({ success: true, data: await allergyFamilyService.update(Number(req.params.id), req.body) }); }));
 router.get('/patients/:patientId/allergies', authorize('clinical.view'), validate(patientClinicalParamSchema, 'params'), asyncHandler(clinicalController.listAllergies));
 router.post('/patients/:patientId/allergies', authorize('clinical.create'), validate(patientClinicalParamSchema, 'params'), validate(createAllergySchema), asyncHandler(clinicalController.createAllergy));
 router.delete('/patients/:patientId/allergies/:allergyId', authorize('clinical.create'), validate(allergyParamSchema, 'params'), asyncHandler(clinicalController.removeAllergy));

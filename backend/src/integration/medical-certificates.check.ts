@@ -37,7 +37,7 @@ export default async function check(ctx: CheckContext) {
   assert.equal(cert.status, 'issued');
   assert.equal(cert.days, 3);
   assert.equal(cert.printCount, 0);
-  assert.match(cert.certificateNumber, /^MCERT-\d{2}-\d{6}$/);
+  assert.match(cert.certificateNumber, /^MCERT\/\d{2}\/\d{4,}$/);
   assert.ok(cert.renderedHtml.includes(cert.certificateNumber));
   assert.ok(cert.renderedHtml.includes('Rest &lt;advised&gt;'));
 

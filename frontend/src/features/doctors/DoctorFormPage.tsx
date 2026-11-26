@@ -107,7 +107,7 @@ export function DoctorFormPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([departmentsApi.listActive(), specializationsApi.listActive()])
+    Promise.all([departmentsApi.listClinical(), specializationsApi.listActive()])
       .then(([departments, specializations]) => {
         if (!active) return;
         setDepartmentOptions([

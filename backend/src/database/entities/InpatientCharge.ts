@@ -9,6 +9,8 @@ export class InpatientCharge {
   @Column({ name: 'account_id', type: 'int', unsigned: true }) accountId!: number;
   @Column({ name: 'admission_id', type: 'int', unsigned: true }) admissionId!: number;
   @Column({ type: 'enum', enum: ['room', 'service', 'professional', 'pharmacy', 'other'] }) category!: InpatientChargeCategory;
+  /** Heading on the printed bill (see bill-heads.ts); null on lines made before headings existed. */
+  @Column({ name: 'bill_head', type: 'varchar', length: 40, nullable: true }) billHead!: string | null;
   @Column({ name: 'charge_date', type: 'date' }) chargeDate!: string;
   @Column({ type: 'varchar', length: 255 }) description!: string;
   @Column({ name: 'charge_master_id', type: 'int', unsigned: true, nullable: true }) chargeMasterId!: number | null;
@@ -19,6 +21,8 @@ export class InpatientCharge {
   @Column({ type: 'decimal', precision: 10, scale: 2 }) quantity!: string;
   @Column({ name: 'unit_price', type: 'decimal', precision: 14, scale: 2 }) unitPrice!: string;
   @Column({ type: 'decimal', precision: 14, scale: 2 }) amount!: string;
+  /** GST % included in the price (null / 0 = exempt). */
+  @Column({ name: 'gst_rate', type: 'decimal', precision: 5, scale: 2, nullable: true }) gstRate!: string | null;
   @Column({ type: 'enum', enum: ['active', 'cancelled'], default: 'active' }) status!: 'active' | 'cancelled';
   @Column({ name: 'accrual_key', type: 'varchar', length: 60, nullable: true }) accrualKey!: string | null;
   @Column({ name: 'cancel_reason', type: 'varchar', length: 500, nullable: true }) cancelReason!: string | null;

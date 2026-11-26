@@ -7,12 +7,15 @@ interface PageHeaderProps {
   actions?: ReactNode;
 }
 
-export function PageHeader({ title, subtitle, actions }: PageHeaderProps) {
+/**
+ * Page title with its buttons. The one-line description (`subtitle`) is no longer shown: staff found it cluttered.
+ * Pages may still pass it (kept for existing callers and as documentation of the screen).
+ */
+export function PageHeader({ title, actions }: PageHeaderProps) {
   return (
     <div className="page-header">
       <div>
         <h1>{title}</h1>
-        {subtitle ? <p>{subtitle}</p> : null}
       </div>
       {actions ? <div className="page-header__actions">{actions}</div> : null}
     </div>

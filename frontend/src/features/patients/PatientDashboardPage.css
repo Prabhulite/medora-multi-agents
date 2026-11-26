@@ -355,3 +355,8 @@
     gap: 2px;
   }
 }
+/* Prescriptions tab: a button opens the prescription form (instead of a fold-out). */
+.pd-rx-actions { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.pd-rx-composer { margin-bottom: 14px; }
+.pd-rx-composer__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #e3ebe6; }
+.pd-rx-composer__head h3 { margin: 0; font-size: 1rem; }

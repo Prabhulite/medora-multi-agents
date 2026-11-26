@@ -195,6 +195,7 @@ const PERMISSIONS = [
   { code: 'inpatient.view', module: 'inpatient', action: 'view', description: 'View wards, beds, and admissions' },
   { code: 'inpatient.create', module: 'inpatient', action: 'create', description: 'Admit patients' },
   { code: 'inpatient.update', module: 'inpatient', action: 'update', description: 'Update and discharge admissions' },
+  { code: 'inpatient.wards.manage', module: 'inpatient', action: 'wards_manage', description: 'Add and edit wards and beds' },
   { code: 'inpatient.handoff.reassign', module: 'inpatient', action: 'handoff_reassign', description: 'Reassign an unacknowledged nursing handoff with a reason' },
   { code: 'inpatient.handoff.escalate', module: 'inpatient', action: 'handoff_escalate', description: 'Escalate an overdue nursing handoff to another staff member' },
   { code: 'billing.view', module: 'billing', action: 'view', description: 'View invoices and balances' },

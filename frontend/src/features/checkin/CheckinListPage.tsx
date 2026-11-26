@@ -1,23 +1,28 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Input } from '../../components/ui/Input';
-import { PageHeader } from '../../components/ui/PageHeader';
-import { PatientAvatar } from '../../components/ui/PatientAvatar';
 import { Select } from '../../components/ui/Select';
-import { Table } from '../../components/ui/Table';
+import { Table, dateSorts, type TableSort } from '../../components/ui/Table';
+/** Newest check-in on top by default; "Token order" for calling patients in turn. */
+const OPD_SORTS: TableSort<OpCheckinVisit>[] = [
+  ...dateSorts<OpCheckinVisit>((row) => row.checkedInAt),
+  { key: 'token', label: 'Token order', compare: (a, b) => (a.tokenNumber ?? 1e9) - (b.tokenNumber ?? 1e9) || new Date(a.checkedInAt).getTime() - new Date(b.checkedInAt).getTime() },
+];
 import { getErrorMessage } from '../../lib/api';
 import { hasPermission } from '../../lib/permissions';
 import type { OpCheckinVisit } from '../../types';
 import { useAuth } from '../auth/AuthContext';
 import { billingApi, type BillingInvoice } from '../billing/billing.api';
 import { PatientBillPanel } from '../billing/PatientBillPanel';
+import { OpBillHistory } from '../billing/OpBillHistory';
+import '../medicines/MedicinesPage.css';
 import '../billing/BillingDashboardPage.css';
 import { doctorsApi, type ConsultantOption } from '../doctors/doctors.api';
 import { checkinApi } from './checkin.api';
 import './CheckinPage.css';
+import { useNewDay } from '../../hooks/useNewDay';
 
 function todayIso() {
   const now = new Date();
@@ -27,17 +32,13 @@ function todayIso() {
   return `${y}-${m}-${d}`;
 }
 
-function formatDateTime(value: string | null | undefined) {
+/** Today's visits show just the time; older ones add the date. */
+function formatTime(value: string | null | undefined) {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(undefined, {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const time = date.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  return date.toDateString() === new Date().toDateString() ? time : `${date.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}, ${time}`;
 }
 
 function money(value: number | null | undefined) {
@@ -52,16 +53,21 @@ export function CheckinListPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
+  const canSeeBills = hasPermission(user, 'billing.view');
+  const [view, setView] = useState<'queue' | 'history'>('queue');
   const [rows, setRows] = useState<OpCheckinVisit[]>([]);
   const [doctors, setDoctors] = useState<ConsultantOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [fromDate, setFromDate] = useState(todayIso());
   const [toDate, setToDate] = useState(todayIso());
+  // The queue starts fresh each day: at midnight a screen showing "today" moves to the new day by itself.
+  // A date range someone picked on purpose (e.g. last week) is left as it is.
+  useNewDay((newDay, previousDay) => {
+    if (fromDate === previousDay && toDate === previousDay) { setFromDate(newDay); setToDate(newDay); }
+  });
   const [doctorId, setDoctorId] = useState('');
   const [status, setStatus] = useState<'all' | 'inside' | 'waiting' | 'consulting' | 'done'>('all');
-  const [busyId, setBusyId] = useState<number | null>(null);
-  const [checkoutTarget, setCheckoutTarget] = useState<OpCheckinVisit | null>(null);
   const [notice, setNotice] = useState('');
   const [billPicker, setBillPicker] = useState<{ patientName: string; invoices: BillingInvoice[] } | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<BillingInvoice | null>(null);
@@ -75,8 +81,6 @@ export function CheckinListPage() {
   }, [location.pathname, location.state, navigate]);
 
   const canCheckin = hasPermission(user, 'visits.checkin');
-  const canCheckout = hasPermission(user, 'visits.checkout');
-  const canConsult = hasPermission(user, 'visits.consult');
   const canOpenChart = hasPermission(user, 'clinical.view') && hasPermission(user, 'patients.view');
   const canBill = hasPermission(user, 'billing.create');
   const canPrintBill = hasPermission(user, 'billing.view');
@@ -129,207 +133,96 @@ export function CheckinListPage() {
     void load();
   }, [fromDate, toDate, doctorId, status]);
 
-  const requestCheckout = (row: OpCheckinVisit) => {
-    setCheckoutTarget(row);
-  };
-
-  const checkout = async (row: OpCheckinVisit) => {
-    setBusyId(row.id);
-    setError('');
-    try {
-      await checkinApi.checkout(row.id);
-      await load();
-    } catch (err) {
-      setError(getErrorMessage(err, 'Unable to check out'));
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const startConsultation = async (row: OpCheckinVisit) => {
-    setBusyId(row.id); setError('');
-    try { await checkinApi.startConsultation(row.id); await load(); }
-    catch (err) { setError(getErrorMessage(err, 'Unable to start consultation')); }
-    finally { setBusyId(null); }
-  };
-
   const columns = useMemo(
     () => [
+      {
+        key: 'token',
+        header: 'Token',
+        render: (row: OpCheckinVisit) => <span className="checkin-token">{row.tokenNumber ?? '—'}</span>,
+      },
       {
         key: 'patient',
         header: 'Patient',
         render: (row: OpCheckinVisit) => (
-          <div className="checkin-patient-cell">
-            <PatientAvatar
-              photo={row.patientPhotoData}
-              name={row.patientName || 'Patient'}
-              size={40}
-            />
-            <div className="checkin-patient-cell__meta">
-              <div className="ui-table__cell-title">{row.patientName || '—'}</div>
-              <div className="checkin-patient-cell__mrd">{row.patientMrdNumber || '—'}</div>
-              <div className="checkin-patient-cell__mobile">{row.patientMobile || '—'}</div>
-            </div>
+          <div className="opd-cell">
+            <strong>{row.patientName || '—'}</strong>
+            {row.patientMobile ? <span>{row.patientMobile}</span> : null}
           </div>
         ),
+      },
+      {
+        key: 'uhid',
+        header: 'UHID',
+        // UHID opens the patient's record (for staff who can view patients).
+        render: (row: OpCheckinVisit) => row.patientMrdNumber && hasPermission(user, 'patients.view')
+          ? <Link className="opd-uhid opd-uhid--link" to={`/patients/${row.patientId}`} title="Open patient record">{row.patientMrdNumber}</Link>
+          : <span className="opd-uhid">{row.patientMrdNumber || '—'}</span>,
       },
       {
         key: 'doctor',
         header: 'Doctor',
         render: (row: OpCheckinVisit) => (
-          <div>
-            <div className="ui-table__cell-title">{row.doctorName || '—'}</div>
-            <div className="ui-table__cell-sub">
-              {row.doctorQualification || row.departmentName || '—'}
-            </div>
+          <div className="opd-cell">
+            <strong>{row.doctorName || '—'}</strong>
           </div>
         ),
       },
       {
-        key: 'checkin',
-        header: 'Check In',
+        key: 'time',
+        header: 'Time',
         render: (row: OpCheckinVisit) => (
-          <div>
-            <div className="ui-table__cell-title">{formatDateTime(row.checkedInAt)}</div>
-            <div className="ui-table__cell-sub">{row.checkedInByName || '—'}</div>
+          <div className="opd-cell">
+            <strong>{formatTime(row.checkedInAt)}</strong>
           </div>
         ),
       },
       {
-        key: 'checkout',
-        header: 'Check Out',
-        render: (row: OpCheckinVisit) => (
-          <div>
-            <div className="ui-table__cell-title">{formatDateTime(row.checkedOutAt)}</div>
-            <div className="ui-table__cell-sub">{row.checkedOutByName || '—'}</div>
-          </div>
-        ),
-      },
-      {
-        key: 'duration',
-        header: 'Visit Duration',
-        render: (row: OpCheckinVisit) => (
-          <div>
-            <div className="ui-table__cell-title">{row.visitDuration}</div>
-            <span className={`checkin-state checkin-state--${row.visitState}`}>
-              {row.visitState === 'done' ? 'Done' : row.status === 'consulting' ? 'Consulting' : 'Waiting'}
-            </span>
-            {row.consultationStartedAt && <div className="ui-table__cell-sub">Called {formatDateTime(row.consultationStartedAt)}{row.consultationStartedByName ? ` by ${row.consultationStartedByName}` : ''}</div>}
-          </div>
-        ),
-      },
-      {
-        key: 'token',
-        header: 'Token',
-        render: (row: OpCheckinVisit) => (
-          <span className="checkin-token">{row.tokenNumber ?? '—'}</span>
-        ),
+        key: 'status',
+        header: 'Status',
+        render: (row: OpCheckinVisit) => {
+          const state = row.visitState === 'done' ? 'done' : row.status === 'consulting' ? 'consulting' : 'waiting';
+          return <span className={`opd-status opd-status--${state}`}>{state === 'done' ? 'Done' : state === 'consulting' ? 'With doctor' : 'Waiting'}</span>;
+        },
       },
       {
         key: 'bill',
         header: 'Bill',
-        render: (row: OpCheckinVisit) => (
-          <div className="checkin-bill">
-            <button
-              type="button"
-              className="checkin-bill__amount"
-              onClick={() => {
-                if (canBill) {
-                  navigate(`/checkin/${row.id}/bill`, { state: { visit: row } });
-                }
-              }}
-            >
-              {money(row.billAmount)}
-            </button>
-            {canBill ? (
-              <button
-                type="button"
-                className="checkin-bill__quick"
-                onClick={() =>
-                  navigate(`/checkin/${row.id}/bill`, { state: { visit: row } })
-                }
-              >
-                Quick Bill
-              </button>
-            ) : null}
-            {canPrintBill ? (
-              <button type="button" className="checkin-bill__quick" disabled={billLoadingId === row.id}
-                onClick={() => void openBills(row)}>
-                {billLoadingId === row.id ? 'Loading…' : 'Print bill'}
-              </button>
-            ) : null}
-          </div>
-        ),
-      },
-      {
-        key: 'next',
-        header: 'Next Appointment',
-        render: (row: OpCheckinVisit) => (
-          <div className="checkin-followup">
-            <button
-              type="button"
-              className="checkin-followup__btn"
-              onClick={() => navigate('/appointments/new')}
-            >
-              Follow-up
-            </button>
-            {row.nextAppointmentAt ? (
-              <span className="checkin-followup__date">{row.nextAppointmentAt}</span>
-            ) : null}
-          </div>
-        ),
-      },
-      {
-        key: 'actions',
-        header: 'Actions',
         render: (row: OpCheckinVisit) => {
-          const canStart = canConsult && row.status === 'in_progress' && row.visitState === 'inside' && busyId !== row.id;
-          const canFinish = canCheckout && row.visitState === 'inside' && busyId !== row.id;
-          const canChart = canOpenChart && row.status === 'consulting';
-          if (!canStart && !canFinish && !canChart) return <span className="checkin-actions-empty">—</span>;
+          const billed = Number(row.billAmount ?? 0) > 0;
           return (
-            <div className="checkin-actions-cell">
-              {canChart && <button type="button" className="checkin-consult-btn" onClick={() => navigate(`/patients/${row.patientId}?visitId=${row.id}`)}>Open chart</button>}
-              {canStart && <button type="button" className="checkin-consult-btn" onClick={() => void startConsultation(row)}>Start consultation</button>}
-              {canFinish && <button
-                type="button"
-                className="checkin-checkout-btn"
-                onClick={() => requestCheckout(row)}
-              >
-                Check Out
-              </button>}
-            </div>
+            <span className={billed ? 'opd-bill__amount' : 'opd-bill__none'}>{billed ? money(row.billAmount) : 'Not billed'}</span>
           );
         },
       },
+      {
+        key: 'actions',
+        header: '',
+        render: (row: OpCheckinVisit) => (
+          <div className="opd-actions">
+            {canBill ? <Button size="sm" variant={Number(row.billAmount ?? 0) > 0 ? 'secondary' : 'primary'} onClick={() => navigate(`/checkin/${row.id}/bill`, { state: { visit: row } })}>{Number(row.billAmount ?? 0) > 0 ? 'Add bill' : 'Bill'}</Button> : null}
+            {canPrintBill && Number(row.billAmount ?? 0) > 0 ? <Button size="sm" variant="secondary" loading={billLoadingId === row.id} onClick={() => void openBills(row)}>Print</Button> : null}
+            {canOpenChart && row.status === 'consulting' ? <Button size="sm" variant="ghost" onClick={() => navigate(`/patients/${row.patientId}?visitId=${row.id}`)}>Chart</Button> : null}
+            {row.nextAppointmentAt ? <small className="opd-followup">Follow-up {row.nextAppointmentAt}</small> : null}
+          </div>
+        ),
+      },
     ],
-    [busyId, billLoadingId, canBill, canPrintBill, canCheckout, canConsult, canOpenChart, navigate],
+    [billLoadingId, canBill, canPrintBill, canOpenChart, navigate],
   );
 
   return (
     <div className="checkin-page">
-      <PageHeader
-        title="Check-in"
-        subtitle="Track today's OP check-ins, tokens, and check-outs."
-        actions={
-          <>
-            {hasPermission(user, 'visits.consult') || hasPermission(user, 'visits.view') ? (
-              <Button size="sm" variant="secondary" onClick={() => navigate('/op-queue')}>
-                Doctor queue
-              </Button>
-            ) : null}
-            {canCheckin ? (
-              <Button size="sm" onClick={() => navigate('/checkin/new')}>
-                Create New
-              </Button>
-            ) : null}
-          </>
-        }
-      />
+      <h1 className="checkin-sr-only">Check-in</h1>
 
       {error ? <Alert tone="error">{error}</Alert> : null}
       {notice ? <Alert tone="success">{notice}</Alert> : null}
 
+      {/* OPD queue, or the history of every bill made (who came, what for, how much, paid or due). */}
+      {canSeeBills ? <div className="catalog-tabs" role="tablist" aria-label="OPD">
+        <button type="button" role="tab" aria-selected={view === 'queue'} className={view === 'queue' ? 'is-active' : ''} onClick={() => setView('queue')}>OPD queue</button>
+        <button type="button" role="tab" aria-selected={view === 'history'} className={view === 'history' ? 'is-active' : ''} onClick={() => setView('history')}>Bill history</button>
+      </div> : null}
+      {view === 'history' && canSeeBills ? <OpBillHistory /> : <>
       <div className="checkin-list-filters">
         <Input
           label="From date"
@@ -364,16 +257,31 @@ export function CheckinListPage() {
             { value: 'done', label: 'Done' },
           ]}
         />
+        <div className="checkin-list-filters__actions">
+            {hasPermission(user, 'visits.consult') || hasPermission(user, 'visits.view') ? (
+              <Button size="sm" variant="secondary" onClick={() => navigate('/op-queue')}>
+                Doctor queue
+              </Button>
+            ) : null}
+            {canCheckin ? (
+              <Button size="sm" onClick={() => navigate('/checkin/new')}>
+                Create New
+              </Button>
+            ) : null}
+        </div>
       </div>
 
       <div className="checkin-list-table appointments-table-panel">
         <Table
           columns={columns}
           rows={rows}
+          sortOptions={OPD_SORTS}
           rowKey={(row) => row.id}
+          showIndex={false}
           loading={loading}
           onRefresh={() => void load()}
-          searchPlaceholder="Search name, UHID, OP no, mobile..."
+          searchLabel="Patient"
+          searchPlaceholder="Name, UHID, OP no, mobile..."
           searchText={(row) =>
             [
               row.patientName,
@@ -391,25 +299,6 @@ export function CheckinListPage() {
           emptyMessage="No check-ins for the selected filters."
         />
       </div>
-
-      <ConfirmDialog
-        open={Boolean(checkoutTarget)}
-        title="Confirm check out"
-        message={
-          checkoutTarget
-            ? `Are you sure you want to check out ${checkoutTarget.patientName}?`
-            : ''
-        }
-        confirmLabel="Check Out"
-        tone="primary"
-        confirming={busyId != null}
-        onCancel={() => setCheckoutTarget(null)}
-        onConfirm={() => {
-          const target = checkoutTarget;
-          setCheckoutTarget(null);
-          if (target) void checkout(target);
-        }}
-      />
 
       {billPicker ? (
         <div className="billing-modal-backdrop" role="presentation" onClick={() => setBillPicker(null)}>
@@ -433,6 +322,7 @@ export function CheckinListPage() {
       ) : null}
       {selectedInvoice ? <PatientBillPanel invoice={selectedInvoice} onClose={() => setSelectedInvoice(null)} /> : null}
 
+      </>}
     </div>
   );
 }

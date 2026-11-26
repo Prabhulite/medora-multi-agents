@@ -2,7 +2,11 @@
 .print-root { display: none; }
 
 @media print {
-  @page { size: A4; margin: 10mm 12mm; }
+  /* No top/bottom page margin, so the browser has no room to print its own date, page title and URL. The sheet keeps
+     its white space with padding repeated on every page. */
+  @page { size: A4; margin: 0 12mm; }
+  body:not(.has-print-document) { padding: 10mm 0 !important; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  body.has-print-document .print-sheet { padding: 10mm 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   body.has-print-document > *:not(.print-root) { display: none !important; }
   body.has-print-document { background: #fff !important; }
   body.has-print-document .print-root { display: block; }
@@ -19,10 +23,10 @@
 
 .print-letterhead { display: flex; gap: 12px; align-items: center; padding-bottom: 6px; border-bottom: 2px solid #000; margin-bottom: 8px; }
 .print-letterhead__text { flex: 1; min-width: 0; }
-.print-letterhead img { flex: none; max-height: 60px; max-width: 120px; object-fit: contain; }
+.print-letterhead img { flex: none; max-height: 78px; max-width: 180px; object-fit: contain; }
 .print-letterhead__text h1 { margin: 0; font-size: 18pt; letter-spacing: .02em; }
 .print-letterhead__text p { margin: 0; font-size: 9.5pt; }
-.print-letterhead__title { flex: none; font-weight: 700; font-size: 11pt; text-transform: uppercase; border: 1.5px solid #000; padding: 4px 10px; white-space: nowrap; }
+.print-letterhead__title { margin: 2px 0 8px; text-align: center; font-weight: 700; font-size: 12pt; letter-spacing: .12em; text-transform: uppercase; }
 
 .print-info { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 14px; border: 1px solid #555; padding: 6px 8px; font-size: 10.5pt; }
 .print-info span { color: #333; }
@@ -36,3 +40,79 @@
 .ip-bill__totals { width: 55% !important; margin: 10px 0 0 auto; }
 .ip-bill__totals td { border: 1px solid #555; }
 .ip-bill__due td { font-size: 12.5pt; background: #eee; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+.op-bill-print__totals { width: 50% !important; margin: 8px 0 0 auto; }
+.op-bill-print__grand td { font-size: 12.5pt; background: #eee; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.op-bill-print__words { margin-top: 8px !important; }
+/* OP bill: signatory and printed line sit at the bottom of the page, not straight after the totals. */
+@media print {
+  .print-sheet.op-bill-print { display: flex; flex-direction: column; box-sizing: border-box; min-height: 295mm; }
+  .op-bill-print .print-signature { margin-top: auto; padding-top: 36px; break-inside: avoid; page-break-inside: avoid; }
+  .op-bill-print .print-footer { break-before: avoid; page-break-before: avoid; }
+}
+
+/* Discharge summary */
+.ds-block { margin-top: 8px; break-inside: avoid; }
+/* The inpatient screen draws a grey line above its own sections; keep that out of the printed summary. */
+.print-sheet.ds-sheet section { border-top: 0; padding-top: 0; }
+.ds-block h2 { margin: 8px 0 3px; }
+.ds-text { white-space: pre-wrap; margin: 2px 0 !important; }
+.ds-address { margin: 4px 0 !important; font-size: 10.5pt; }
+.ds-address span { color: #333; }
+.ds-allergy { border: 1.5px solid #000; padding: 3px 8px; margin: 6px 0 !important; }
+.ds-review { margin-top: 10px !important; font-size: 12pt; }
+.ds-warning { border: 1.5px solid #000; padding: 4px 8px; margin-top: 8px !important; }
+.ds-sheet table { margin-top: 2px; }
+.ds-preview { background: #fff; border: 1px solid #dee2e6; padding: 18px; max-height: 70vh; overflow: auto; }
+
+/* Inpatient bill runs long: tighter rows, keep the totals block and signature together. */
+.ip-bill { font-size: 10.5pt; }
+.ip-bill th, .ip-bill td { padding: 2.5px 6px; }
+.ip-bill__summary { width: 70% !important; }
+.ip-bill__totals, .ip-bill .print-signature, .ip-bill .print-footer { break-inside: avoid; page-break-inside: avoid; }
+.ip-bill .print-signature { margin-top: 26px; }
+
+/* Laboratory and imaging reports */
+.dx-report h2 { margin-top: 14px; }
+.dx-report__table td.dx-report__value { font-weight: 700; }
+.dx-report__body { white-space: pre-wrap; font-size: 11pt; line-height: 1.5; margin: 4px 0 6px; }
+.dx-report__impression { font-weight: 700; }
+.dx-report__remarks { margin-top: 8px !important; }
+.dx-report__signatures div:first-child { border-top: 1px solid #000; padding-top: 4px; min-width: 200px; }
+.dx-report__end { margin-top: 12px !important; text-align: center; color: #333; }
+
+/* Pharmacy bill */
+.pharmacy-bill table small { color: #333; }
+.pharmacy-bill__bottom { display: flex; gap: 14px; align-items: flex-start; margin-top: 8px; }
+.pharmacy-bill__gst { width: 45% !important; font-size: 9.5pt; }
+.pharmacy-bill__totals { width: 55% !important; }
+.pharmacy-bill__net td { font-size: 12.5pt; background: #eee; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+.dx-report__abnormal td { font-weight: 700; }
+
+/* GST summary on bills */
+.gst-summary { width: 70% !important; margin: 8px 0 0 auto; font-size: 9.5pt; }
+
+/* Inpatient bill: closing notes + signatures + footer move together; slightly tighter so one page is used when it fits. */
+.ip-bill__tail { break-inside: avoid; page-break-inside: avoid; }
+.ip-bill .print-signature { margin-top: 18px; }
+.ip-bill .print-footer { margin-top: 8px; }
+.ip-bill td, .ip-bill th { padding: 3px 6px; }
+/* Fits a typical bill on one A4 page: dates on one line, slightly smaller type. */
+.print-sheet.ip-bill { font-size: 10.5pt; line-height: 1.3; }
+.ip-bill .ip-bill__date { white-space: nowrap; }
+.ip-bill h2 { margin: 8px 0 3px; }
+.ip-bill .print-info { padding: 6px 10px; }
+
+.ds-sheet table.ds-rx { margin-bottom: 6px; }
+.ds-sheet table.ds-rx td:nth-child(1) { width: 22px; }
+
+/* Inpatient bill detail, hospital style: underlined section headings and section totals. */
+.ip-bill__detail .ip-bill__group td { border-left: 0; border-right: 0; padding-top: 8px; }
+.ip-bill__section { font-weight: 700; }
+.ip-bill__detail .ip-bill__subtotal td { border-left: 0; border-right: 0; }
+.ip-bill__section-total { font-weight: 700; }
+
+.op-bill-print__receipts { margin-top: 8px; }
+.op-bill-print__receipts th, .op-bill-print__receipts td { font-size: 10pt; }
+.op-bill-print__detail .ip-bill__date { white-space: nowrap; }

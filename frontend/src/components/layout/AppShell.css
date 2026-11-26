@@ -216,6 +216,14 @@
   transform: rotate(180deg);
 }
 
+/* Section head: the main page link with a small fold button on its right. */
+.app-shell__nav-section-head { display: flex; align-items: stretch; gap: 2px; }
+.app-shell__nav-section-head > .app-shell__nav-link { flex: 1; min-width: 0; }
+.app-shell__nav-section-head.has-active-child > .app-shell__nav-link { background: rgba(7, 95, 66, 0.08); }
+.app-shell__nav-caret-btn { flex: 0 0 34px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.app-shell__nav-caret-btn:hover { background: rgba(7, 95, 66, 0.08); }
+.app-shell__nav-caret-btn .app-shell__nav-caret { margin: 0; transition: transform .15s; }
+
 .app-shell__nav-children {
   display: grid;
   gap: 0.1rem;
@@ -526,3 +534,28 @@
 
 .app-shell__hospital-name { margin-left: 12px; padding-left: 12px; border-left: 1px solid var(--color-border, #dee2e6); color: var(--color-text-secondary, #6c757d); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) { .app-shell__hospital-name { display: none; } }
+
+/* ---------- Phone: the menu becomes a drawer over the page, the page uses the full width ---------- */
+.app-shell__backdrop { display: none; }
+@media (max-width: 760px) {
+  .app-shell,
+  .app-shell.is-sidebar-expanded,
+  .app-shell.is-sidebar-collapsed { grid-template-columns: minmax(0, 1fr); --sidebar-current-width: min(280px, 84vw); }
+  .app-shell__sidebar { position: fixed; z-index: 60; left: 0; top: 0; width: min(280px, 84vw); transform: translateX(-105%); transition: transform 200ms ease; box-shadow: 0 0 30px rgba(15, 42, 29, .25); }
+  .app-shell.is-sidebar-expanded .app-shell__sidebar { transform: none; }
+  .app-shell__backdrop { display: block; position: fixed; inset: 0; z-index: 55; border: 0; padding: 0; background: rgba(10, 34, 22, .45); }
+  .app-shell__main { grid-column: 1; min-width: 0; }
+  .app-shell__header { padding: .6rem .75rem; gap: .5rem; }
+  .app-shell__header-left { gap: .6rem; }
+  .app-shell__page-title { font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-shell__header-right { gap: 8px; flex-wrap: nowrap; }
+  .app-shell__header-right .patient-search-field { flex: 1; min-width: 0; }
+  .app-shell__content { padding: .75rem; }
+}
+@media (max-width: 760px) {
+  /* Row 1: menu + page title. Row 2: patient search with chat, alerts and account. */
+  .app-shell__header { flex-wrap: wrap; }
+  .app-shell__header-left { flex: 1 1 100%; }
+  .app-shell__header-right { order: 3; width: 100%; }
+  .app-shell__header-right > :first-child { flex: 1 1 auto; min-width: 0; }
+}

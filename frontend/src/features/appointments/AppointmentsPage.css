@@ -67,7 +67,7 @@
 }
 
 .appointment-stat-card__icon--booked {
-  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+  background: linear-gradient(135deg, #168447 0%, #22a05a 100%);
 }
 
 .appointment-stat-card__icon--confirmed {
@@ -216,8 +216,8 @@
 
 .appointment-status-badge--booked {
   color: #fff;
-  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
-  border-color: #1d4ed8;
+  background: linear-gradient(135deg, #22a05a 0%, #168447 100%);
+  border-color: #0f6334;
 }
 
 .appointment-status-badge--confirmed {
