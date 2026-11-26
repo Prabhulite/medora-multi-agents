@@ -115,11 +115,16 @@ $app = (Resolve-Path $p.Current).Path
 $code = Invoke-MedoraMigrations $p $app $setupLog
 if ($code -ne 0) { throw "Database setup failed - see $setupLog" }
 
-Write-Step 'Licence'
-if (-not $LicenseFile) { $cand = Join-Path $package 'license.key'; if (Test-Path $cand) { $LicenseFile = $cand } }
+# Only for packages built with --with-licence; normal packages need no licence.
 if ($LicenseFile) { Copy-Item -LiteralPath $LicenseFile -Destination $p.License -Force; Write-Host 'Licence installed.' }
-$machine = (& (Join-Path $app 'runtime\node.exe') (Join-Path $app 'backend\dist\licensing\cli.js') machine-code).Trim()
-Set-Content -LiteralPath (Join-Path $p.Data 'machine-code.txt') -Value $machine
+
+Write-Step 'Disk encryption (protects the program and patient data if the computer or disk is taken)'
+$drive = (Split-Path $Root -Qualifier)
+$encrypted = $null
+try { $encrypted = (Get-BitLockerVolume -MountPoint $drive -ErrorAction Stop).ProtectionStatus -eq 'On' } catch { }
+if ($encrypted -eq $true) { Write-Host "BitLocker is on for $drive." -ForegroundColor Green }
+elseif ($encrypted -eq $false) { Write-Host "WARNING: $drive is NOT encrypted. Turn on BitLocker (Control Panel > BitLocker Drive Encryption) and keep the recovery key safe." -ForegroundColor Yellow }
+else { Write-Host "Could not read the BitLocker state of $drive (Windows Home has no BitLocker: use Settings > Privacy & security > Device encryption if offered)." -ForegroundColor Yellow }
 
 Write-Step 'Opening the network ports (hospital network only)'
 foreach ($rule in @(@{ Name = 'Medora admin portal'; Port = $AdminPort }, @{ Name = 'Medora doctor portal'; Port = $DoctorPort })) {
@@ -163,9 +168,5 @@ Write-Host "  On this computer:     http://localhost:$AdminPort"
 foreach ($ip in $ips) { Write-Host "  Other computers:      http://${ip}:$AdminPort   (doctors / tablets: http://${ip}:$DoctorPort)" }
 Write-Host "  Sign in as:           $adminUser"
 Write-Host ''
-if (-not (Test-Path $p.License)) {
-  Write-Host 'NOT ACTIVATED YET. Send this machine code to your Medora provider:' -ForegroundColor Yellow
-  Write-Host "  $machine" -ForegroundColor Yellow
-  Write-Host "Then run: $scripts\install-license.ps1 -File <the licence file you receive>"
-}
+if ($encrypted -ne $true) { Write-Host "Reminder: turn on disk encryption for $drive before real patient data goes in." -ForegroundColor Yellow }
 Write-Host 'Give this computer a fixed IP address in the router so the address above never changes.'

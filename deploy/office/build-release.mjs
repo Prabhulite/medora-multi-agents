@@ -74,12 +74,16 @@ for (const file of walk(distSrc)) {
 }
 console.log(`  ${fileCount} files`);
 
-step('Server: switch licence checking on');
-const enforceFile = path.join(distOut, 'licensing', 'enforce.js');
-const enforceText = readFileSync(enforceFile, 'utf8');
-const enforced = enforceText.replace(/export const LICENSE_ENFORCED = false;/, 'export const LICENSE_ENFORCED = true;');
-if (enforced === enforceText) throw new Error('Could not switch licence checking on (enforce.js changed shape)');
-writeFileSync(enforceFile, enforced);
+// Licence checking is off by default (hospitals supplied on trust; the server disk is BitLocker-encrypted instead).
+// --with-licence switches it on for this package: every install then needs a licence from issue-license.mjs.
+if (flag('with-licence')) {
+  step('Server: switch licence checking on');
+  const enforceFile = path.join(distOut, 'licensing', 'enforce.js');
+  const enforceText = readFileSync(enforceFile, 'utf8');
+  const enforced = enforceText.replace(/export const LICENSE_ENFORCED = false;/, 'export const LICENSE_ENFORCED = true;');
+  if (enforced === enforceText) throw new Error('Could not switch licence checking on (enforce.js changed shape)');
+  writeFileSync(enforceFile, enforced);
+}
 
 step('Server: obfuscate');
 const base = {

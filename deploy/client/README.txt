@@ -5,6 +5,7 @@ Before you start
   * Windows 10 or 11 computer that stays on (it becomes the hospital's Medora server).
   * MySQL Server 8 installed on it (MySQL Installer > "Server only"); note the root password.
   * Give the computer a fixed IP address in the router (DHCP reservation).
+  * Turn on BitLocker for drive C: (Windows Pro) and keep the recovery key away from the computer.
 
 Install (once)
   1. Unpack this zip to any folder (e.g. Desktop\medora-setup).
@@ -14,8 +15,7 @@ Install (once)
   3. It prints the addresses to open on other computers and tablets, e.g.
         http://192.168.1.20:8080   (admin / reception / billing / nurses)
         http://192.168.1.20:8081   (doctors)
-  4. It also prints the MACHINE CODE. Send it to your Medora provider; you receive a licence file.
-     Install it:  C:\Medora\current\scripts\install-license.ps1 -File <licence file>
+  4. It warns if drive C: is not encrypted.
 
 Every day
   * Medora starts by itself when the computer starts, and restarts itself if it stops.
