@@ -74,8 +74,16 @@ Write-Step 'Copying program files'
 New-Item -ItemType Directory -Force -Path $p.Releases, $p.Data, $p.Logs, $p.Backups, $p.Updates | Out-Null
 $target = Join-Path $p.Releases ([string]$version.build)
 if (Test-Path $target) { Remove-Item -LiteralPath $target -Recurse -Force }
-robocopy "$package" "$target" /E /NFL /NDL /NJH /NJS /NP | Out-Null
-if ($LASTEXITCODE -ge 8) { throw "Copying files failed (robocopy $LASTEXITCODE)" }
+# Only the package's own parts: the zip may have been unpacked onto the Desktop or into a folder with other files.
+foreach ($dir in 'backend', 'runtime', 'scripts', 'web') {
+  if (-not (Test-Path (Join-Path $package $dir))) { throw "The package is incomplete: '$dir' is missing next to Install-Medora.ps1. Unpack the whole zip again." }
+  robocopy (Join-Path $package $dir) (Join-Path $target $dir) /E /NFL /NDL /NJH /NJS /NP | Out-Null
+  if ($LASTEXITCODE -ge 8) { throw "Copying files failed (robocopy $LASTEXITCODE)" }
+}
+foreach ($file in 'version.json', 'Install-Medora.ps1', 'Install-Medora.cmd', 'README.txt') {
+  $source = Join-Path $package $file
+  if (Test-Path $source) { Copy-Item -LiteralPath $source -Destination (Join-Path $target $file) -Force }
+}
 Set-CurrentRelease $p $target
 
 Write-Step 'Writing settings and locking the Medora folder to administrators'
