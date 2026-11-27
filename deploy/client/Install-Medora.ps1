@@ -11,11 +11,15 @@ param(
   [string]$UpdateUrl = '',
   [string]$BackupCopyDir = '',
   [string]$LicenseFile = '',
-  [switch]$NoKeepAwake
+  [switch]$NoKeepAwake,
+  # Lock C:\Medora to Administrators and SYSTEM only (staff logins cannot open or copy it). Off unless asked for.
+  [switch]$LockFolder
 )
 . "$PSScriptRoot\scripts\common.ps1"
 Assert-Admin
-$os = [Environment]::OSVersion.Version
+# Everything shown in this window is also saved next to the installer, so an error can be read after the window closes.
+try { Start-Transcript -Path (Join-Path $PSScriptRoot 'setup-log.txt') -Force | Out-Null } catch { }
+$os =[Environment]::OSVersion.Version
 if ($os.Major -lt 10) { throw "This computer runs an old Windows (version $os). Medora needs Windows 10 or 11 (or Windows Server 2016+). Upgrade Windows first; nothing was installed." }
 $package = $PSScriptRoot
 $version = Get-Content -LiteralPath (Join-Path $package 'version.json') -Raw | ConvertFrom-Json
@@ -23,6 +27,16 @@ $p = Get-MedoraPaths $Root
 Write-Host "Medora $($version.version) - installing to $Root" -ForegroundColor Green
 
 if (Test-Path $p.EnvFile) { throw "Medora is already installed in $Root. To install a new version use $Root\current\scripts\update.ps1." }
+# A setup that stopped half-way (no settings file yet, so no hospital data): stop what it started and clear it.
+if (Test-Path $Root) {
+  Write-Step 'Clearing an unfinished earlier setup'
+  Get-ScheduledTask -TaskName 'Medora*' -ErrorAction SilentlyContinue | ForEach-Object { Stop-ScheduledTask -TaskName $_.TaskName -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName $_.TaskName -Confirm:$false -ErrorAction SilentlyContinue }
+  Get-Process -Name node -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Root*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Seconds 2
+  icacls "$Root" /reset /T /C /Q | Out-Null
+  Remove-Item -LiteralPath $Root -Recurse -Force -ErrorAction SilentlyContinue
+  if (Test-Path $Root) { throw "$Root is still in use. Close any window showing it (or restart the computer), then run this again." }
+}
 
 Write-Step 'Checking MySQL'
 $mysql = Get-ChildItem 'C:\Program Files\MySQL' -Recurse -Filter 'mysql.exe' -ErrorAction SilentlyContinue | Where-Object { $_.DirectoryName -like '*\bin' } | Select-Object -First 1
@@ -86,7 +100,7 @@ foreach ($file in 'version.json', 'Install-Medora.ps1', 'Install-Medora.cmd', 'R
 }
 Set-CurrentRelease $p $target
 
-Write-Step 'Writing settings and locking the Medora folder to administrators'
+Write-Step 'Writing settings'
 $hostName = $env:COMPUTERNAME.ToLower()
 $envText = @"
 # Medora settings for this hospital. Keep private. Changes take effect after restarting the "Medora Server" task.
@@ -117,8 +131,8 @@ BACKUP_COPY_DIR=$BackupCopyDir
 "@
 [IO.File]::WriteAllText($p.EnvFile, $envText, (New-Object Text.UTF8Encoding($false)))
 $adminPw = $null
-# Program, settings, licence, logs and backups: Administrators and SYSTEM only (staff cannot open or copy them).
-Protect-Folder $p.Root
+# Optional: program, settings, logs and backups readable by Administrators and SYSTEM only (-LockFolder).
+if ($LockFolder) { Protect-Folder $p.Root; Write-Host "$Root is locked to administrators." }
 
 Write-Step 'Creating the database tables and starter data'
 $setupLog = Join-Path $p.Logs 'install.log'
