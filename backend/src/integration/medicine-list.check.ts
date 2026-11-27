@@ -118,6 +118,16 @@ export default async function check(ctx: CheckContext) {
   const edited = await ctx.ok('PATCH', `/api/surgery/cases/${sc.id}/notes`, { operativeNotes: 'Mesh repair, drain placed', implants: null });
   assert.equal(edited.operativeNotes, 'Mesh repair, drain placed');
   assert.equal(edited.implants, null, 'Implants cleared');
+  // Operation price list: five charges per operation, used to fill the surgery bill.
+  const op = await ctx.ok('POST', '/api/surgery/procedures', { name: `Lap appendectomy ${tag}`, surgeonFee: 15000, anaesthetistFee: 4000, assistantFee: 2000, theatreCharge: 6000, consumablesCharge: 3500.5 }, 201);
+  assert.equal(op.total, 30500.5, 'Total of the five charges');
+  assert.equal((await ctx.request('POST', '/api/surgery/procedures', { name: `lap APPENDECTOMY ${tag}` })).status, 409, 'Same operation twice refused');
+  const opEdited = await ctx.ok('PATCH', `/api/surgery/procedures/${op.id}`, { theatreCharge: 7000 });
+  assert.equal(opEdited.theatreCharge, 7000); assert.equal(opEdited.surgeonFee, 15000);
+  await ctx.ok('PATCH', `/api/surgery/procedures/${op.id}`, { isActive: false });
+  assert.ok(!(await ctx.ok('GET', '/api/surgery/procedures') as Array<{ id: number }>).some((r) => r.id === op.id), 'Switched-off operation hidden from the bill');
+  assert.ok((await ctx.ok('GET', '/api/surgery/procedures?includeInactive=true') as Array<{ id: number }>).some((r) => r.id === op.id));
+  assert.equal((await ctx.request('PATCH', '/api/surgery/procedures/999999', { isActive: true })).status, 404);
 
   ctx.asLimitedUser();
   assert.equal((await ctx.request('GET', '/api/pharmacy/medicine-list')).status, 403);

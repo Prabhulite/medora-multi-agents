@@ -15,7 +15,6 @@ const RolesPage = lazy(() => import('../../frontend/src/features/roles/RolesPage
 const DepartmentFormPage = lazy(() => import('../../frontend/src/features/departments/DepartmentFormPage').then((module) => ({ default: module.DepartmentFormPage })));
 const DepartmentsPage = lazy(() => import('../../frontend/src/features/departments/DepartmentsPage').then((module) => ({ default: module.DepartmentsPage })));
 const ServiceFormPage = lazy(() => import('../../frontend/src/features/services/ServiceFormPage').then((module) => ({ default: module.ServiceFormPage })));
-const ServicesPage = lazy(() => import('../../frontend/src/features/services/ServicesPage').then((module) => ({ default: module.ServicesPage })));
 const DoctorFormPage = lazy(() => import('../../frontend/src/features/doctors/DoctorFormPage').then((module) => ({ default: module.DoctorFormPage })));
 const DoctorAccountPage = lazy(() => import('../../frontend/src/features/doctors/DoctorAccountPage').then((module) => ({ default: module.DoctorAccountPage })));
 const DoctorsPage = lazy(() => import('../../frontend/src/features/doctors/DoctorsPage').then((module) => ({ default: module.DoctorsPage })));
@@ -160,7 +159,7 @@ export default function App() {
                 <Route path="departments/:id/edit" element={<DepartmentFormPage />} />
               </Route>
               <Route element={<ProtectedRoute permission="services.view" />}>
-                <Route path="services" element={<ServicesPage />} />
+                <Route path="services" element={<Navigate to="/medicines?tab=services" replace />} />
               </Route>
               <Route element={<ProtectedRoute permission="services.create" />}>
                 <Route path="services/new" element={<ServiceFormPage />} />

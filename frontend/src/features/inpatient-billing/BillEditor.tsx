@@ -236,21 +236,45 @@ export function BillEditor({ target, onChanged, onOpen }: { target: BillTarget; 
       <table><tbody>{bill.byHead.filter((h) => h.amount > 0).map((h) => <tr key={h.head}><td>{h.label}</td><td className="num">{money.format(h.amount)}</td></tr>)}</tbody></table>
     </details> : null}
 
-    {panel === 'charge' ? <Modal open title={`${editing ? 'Edit charge' : 'Add charge'} · ${bill.admission.patientName}`} onClose={() => { setPanel(null); setEditing(null); }}>
-      <form className="ipb2__form" onSubmit={(e) => void saveCharge(e)}>
-        <label className="ipb2__wide">Search price list<input autoFocus value={priceSearch} placeholder="e.g. nursing, oxygen, X-ray" onChange={(e) => setPriceSearch(e.target.value)} /></label>
-        {priceItems.length ? <ul className="ipb2__price-list ipb2__wide">{priceItems.map((item) => <li key={`${item.source ?? 'charge'}-${item.id}`}><button type="button" onClick={() => pickPrice(item)}><span>{item.name}<small>{headLabel(headOf(item.category)) || item.category}</small></span><strong>{money.format(item.unitPrice)}</strong></button></li>)}</ul> : null}
-        {!charge.chargeMasterId ? <div className="ipb2__chips ipb2__wide"><span>Or pick:</span>{quick.map(([head, description]) => <button type="button" key={description} className={charge.description === description ? 'is-on' : ''} onClick={() => setCharge({ ...charge, head, description, chargeMasterId: null })}>{description}</button>)}</div>
-          : <p className="ipb2__picked ipb2__wide">From price list: <strong>{charge.description}</strong> · {money.format(Number(charge.unitPrice))} <button type="button" className="ipb2__link" onClick={() => setCharge({ ...charge, chargeMasterId: null })}>change</button></p>}
-        <label className="ipb2__wide">What is it?<input required disabled={!!charge.chargeMasterId} value={charge.description} onChange={(e) => setCharge({ ...charge, description: e.target.value })} placeholder="Description on the bill" /></label>
-        <label>Quantity<input type="number" min="0.01" step="0.01" required value={charge.quantity} onChange={(e) => setCharge({ ...charge, quantity: e.target.value })} /></label>
-        <label>Rate (₹)<input type="number" min="0" step="0.01" required disabled={!!charge.chargeMasterId} value={charge.unitPrice} onChange={(e) => setCharge({ ...charge, unitPrice: e.target.value })} /></label>
-        <details className="ipb2__more ipb2__wide"><summary>More options (heading, GST, doctor)</summary><div className="ipb2__form">
-          <label>Bill heading<select value={charge.head} onChange={(e) => setCharge({ ...charge, head: e.target.value })}>{heads.map((h) => <option key={h.key} value={h.key}>{h.label}</option>)}</select></label>
-          {!charge.chargeMasterId ? <label>GST %<select value={charge.gst} onChange={(e) => setCharge({ ...charge, gst: e.target.value })}>{GST_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label> : null}
-          {DOCTOR_HEADS.has(charge.head) ? <label>Doctor<select value={charge.doctorId} onChange={(e) => setCharge({ ...charge, doctorId: e.target.value })}><option value="">Select doctor</option>{doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label> : null}
-        </div></details>
-        <div className="ipb2__form-foot ipb2__wide"><span>Total <strong>{money.format(chargeTotal)}</strong></span><Button type="button" variant="secondary" onClick={() => setPanel(null)}>Cancel</Button><Button type="submit" loading={busy} disabled={!charge.description.trim() || chargeTotal <= 0}>{editing ? 'Save changes' : 'Add to bill'}</Button></div>
+    {panel === 'charge' ? <Modal open title={editing ? 'Edit charge' : 'Add charge'} onClose={() => { setPanel(null); setEditing(null); }}>
+      <form className="ipc" onSubmit={(e) => void saveCharge(e)}>
+        <p className="ipc__patient">{bill.admission.patientName} · {er ? `ER ${bill.admission.admissionNumber}` : bill.admission.admissionNumber}</p>
+
+        {!editing ? <section className="ipc__section">
+          <h4 className="ipc__label">Find in price list</h4>
+          <div className="ipc__search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input autoFocus value={priceSearch} placeholder="Type to search: nursing, oxygen, X-ray…" onChange={(e) => setPriceSearch(e.target.value)} aria-label="Search price list" />
+          </div>
+          {priceItems.length ? <ul className="ipc__results">{priceItems.map((item) => <li key={`${item.source ?? 'charge'}-${item.id}`}><button type="button" onClick={() => pickPrice(item)}><span>{item.name}<small>{headLabel(headOf(item.category)) || item.category}</small></span><strong>{money.format(item.unitPrice)}</strong></button></li>)}</ul> : null}
+          {charge.chargeMasterId ? <div className="ipc__picked"><span>From price list: <strong>{charge.description}</strong> · {money.format(Number(charge.unitPrice))}</span><button type="button" onClick={() => setCharge({ ...charge, chargeMasterId: null })}>Change</button></div>
+            : <>
+              <h4 className="ipc__label ipc__label--sub">Common charges</h4>
+              <div className="ipc__quick">{quick.map(([head, description]) => <button type="button" key={description} className={charge.description === description ? 'is-on' : ''} onClick={() => setCharge({ ...charge, head, description, chargeMasterId: null })}>{description}</button>)}</div>
+            </>}
+        </section> : null}
+
+        <section className="ipc__section ipc__card">
+          <label className="ipc__field">Description on the bill<input required disabled={!!charge.chargeMasterId} value={charge.description} onChange={(e) => setCharge({ ...charge, description: e.target.value })} placeholder="e.g. Oxygen (per hour)" /></label>
+          <div className="ipc__calc">
+            <label className="ipc__field">Quantity<input type="number" min="0.01" step="0.01" required value={charge.quantity} onChange={(e) => setCharge({ ...charge, quantity: e.target.value })} /></label>
+            <span className="ipc__op" aria-hidden="true">×</span>
+            <label className="ipc__field">Rate (₹)<input type="number" min="0" step="0.01" required disabled={!!charge.chargeMasterId} value={charge.unitPrice} placeholder="0.00" onChange={(e) => setCharge({ ...charge, unitPrice: e.target.value })} /></label>
+            <span className="ipc__op" aria-hidden="true">=</span>
+            <div className="ipc__field ipc__amount"><span>Amount</span><strong>{money.format(chargeTotal)}</strong></div>
+          </div>
+          <div className="ipc__meta">
+            <label className="ipc__field">Bill heading<select value={charge.head} onChange={(e) => setCharge({ ...charge, head: e.target.value })}>{heads.map((h) => <option key={h.key} value={h.key}>{h.label}</option>)}</select></label>
+            {!charge.chargeMasterId ? <label className="ipc__field">GST<select value={charge.gst} onChange={(e) => setCharge({ ...charge, gst: e.target.value })}>{GST_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label> : null}
+            {DOCTOR_HEADS.has(charge.head) ? <label className="ipc__field">Doctor<select value={charge.doctorId} onChange={(e) => setCharge({ ...charge, doctorId: e.target.value })}><option value="">Select doctor</option>{doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label> : null}
+          </div>
+        </section>
+
+        <footer className="ipc__foot">
+          <div className="ipc__total"><span>{editing ? 'New amount' : 'Adds to bill'}</span><strong>{money.format(chargeTotal)}</strong></div>
+          <Button type="button" variant="secondary" onClick={() => { setPanel(null); setEditing(null); }}>Cancel</Button>
+          <Button type="submit" loading={busy} disabled={!charge.description.trim() || chargeTotal <= 0}>{editing ? 'Save changes' : 'Add to bill'}</Button>
+        </footer>
       </form>
     </Modal> : null}
 

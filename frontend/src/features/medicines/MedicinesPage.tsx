@@ -10,6 +10,8 @@ import { hasAnyPermission, hasPermission } from '../../lib/permissions';
 import { getErrorMessage } from '../../lib/api';
 import { LabTestsTab, RadiologyTab } from './CatalogTabs';
 import { AllergyGroupsTab } from './AllergyGroupsTab';
+import { SurgeryRatesTab } from './SurgeryRatesTab';
+import { ServicesPage } from '../services/ServicesPage';
 import { VaccineCatalogPanel } from '../vaccination/VaccineCatalogPanel';
 import { buildXlsx, downloadBlob, readSpreadsheet } from '../../lib/spreadsheet';
 import { NotInCatalogPanel } from '../pharmacy/NotInCatalogPanel';
@@ -24,10 +26,11 @@ const blank: MedicineFields = { brandName: '', genericName: '', form: '', streng
  * Medicine list doctors prescribe from. Only names: stock and billing are kept in the hospital's own pharmacy software.
  * Doctors and admins add a medicine, correct a name, switch one off, or bring the whole list in from Excel.
  */
-type CatalogTab = 'medicines' | 'lab' | 'radiology' | 'vaccines' | 'allergy';
+type CatalogTab = 'medicines' | 'lab' | 'radiology' | 'vaccines' | 'services' | 'surgeries' | 'allergy';
 
 /**
- * What the hospital offers, one tab each: medicines doctors prescribe, lab tests, scans / X-rays and vaccines.
+ * Price list: what the hospital offers, one tab each: medicines doctors prescribe, lab tests, scans / X-rays, vaccines,
+ * services (OP / IP / ER charges) and operations (surgeon, anaesthetist, theatre… charges per operation).
  * Each tab shows only if the user works with it; editing follows the user's permissions for that catalog.
  */
 export function MedicinesPage() {
@@ -38,12 +41,14 @@ export function MedicinesPage() {
     { key: 'lab', label: 'Lab tests', ok: hasAnyPermission(user, ['laboratory.view', 'laboratory.catalog.manage']) },
     { key: 'radiology', label: 'Scans & X-ray', ok: hasAnyPermission(user, ['radiology.view', 'radiology.resources.manage']) },
     { key: 'vaccines', label: 'Vaccines', ok: hasPermission(user, 'vaccination.view') },
+    { key: 'services', label: 'Services', ok: hasPermission(user, 'services.view') },
+    { key: 'surgeries', label: 'Surgeries', ok: hasAnyPermission(user, ['surgery.view', 'services.view', 'billing.view']) },
     { key: 'allergy', label: 'Allergy groups', ok: hasPermission(user, 'clinical.view') },
   ].filter((t) => t.ok) as Array<{ key: CatalogTab; label: string; ok: boolean }>;
   const asked = params.get('tab') as CatalogTab | null;
   const tab = tabs.find((t) => t.key === asked)?.key ?? tabs[0]?.key ?? 'medicines';
   return <div className="medicines-page">
-    <PageHeader title="Medicines & Tests" />
+    <PageHeader title="Price List" />
     <div className="catalog-tabs" role="tablist" aria-label="Catalog">
       {tabs.map((t) => <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'is-active' : ''} onClick={() => setParams(t.key === 'medicines' ? {} : { tab: t.key }, { replace: true })}>{t.label}</button>)}
     </div>
@@ -51,6 +56,8 @@ export function MedicinesPage() {
     {tab === 'lab' ? <LabTestsTab canManage={hasPermission(user, 'laboratory.catalog.manage')} /> : null}
     {tab === 'radiology' ? <RadiologyTab canManage={hasPermission(user, 'radiology.resources.manage')} /> : null}
     {tab === 'vaccines' ? <VaccineCatalogPanel /> : null}
+    {tab === 'services' ? <ServicesPage embedded /> : null}
+    {tab === 'surgeries' ? <SurgeryRatesTab canManage={hasAnyPermission(user, ['surgery.update', 'services.update'])} /> : null}
     {tab === 'allergy' ? <AllergyGroupsTab canManage={hasPermission(user, 'clinical.update')} /> : null}
   </div>;
 }

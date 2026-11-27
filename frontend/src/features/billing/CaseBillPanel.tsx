@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
@@ -42,13 +42,15 @@ export interface CaseBillProps {
   initialLines: CaseBillLine[];
   onClose: () => void;
   onDone: (message: string) => void;
+  /** Shown above the lines: gets the current lines and a way to replace them (e.g. fill from an operation's price). */
+  extra?: (lines: Array<{ head: BillHead; description: string; quantity: string; rate: string; doctorId: string }>, replace: (lines: CaseBillLine[]) => void) => ReactNode;
 }
 
 /**
  * Bill for a surgery or an emergency visit. Admitted patient: the lines go on their inpatient bill (paid at discharge)
  * under the chosen headings. Not admitted: a bill is made, paid (one way or split) and printed now.
  */
-export function CaseBillPanel({ title, caseNumber, patient, subtitle, billKind, heads, initialLines, onClose, onDone }: CaseBillProps) {
+export function CaseBillPanel({ title, caseNumber, patient, subtitle, billKind, heads, initialLines, onClose, onDone, extra }: CaseBillProps) {
   const { user } = useAuth();
   const [admission, setAdmission] = useState<{ id: number; admissionNumber: string } | null | undefined>(undefined);
   const [already, setAlready] = useState<string[]>([]);
@@ -165,6 +167,7 @@ export function CaseBillPanel({ title, caseNumber, patient, subtitle, billKind, 
       {already.length ? <Alert tone="warning">Already billed for {caseNumber}: {already.join(', ')}. Add only what is missing.</Alert> : null}
       {error ? <Alert tone="error">{error}</Alert> : null}
 
+      {extra ? extra(lines, (next) => setLines(next.map((l, i) => ({ key: Date.now() + i, head: l.head, description: l.description, quantity: String(l.quantity ?? 1), rate: l.rate ?? '', doctorId: l.doctorId ? String(l.doctorId) : '' })))) : null}
       <div className="qtb__search" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSvcOpen(false); }}>
         <input type="search" placeholder="Pick from Services, e.g. dressing, OT charges, oxygen" value={svcSearch} aria-label="Pick from Services" role="combobox" aria-expanded={svcOpen}
           onChange={(e) => { setSvcSearch(e.target.value); setSvcOpen(true); }} onFocus={() => setSvcOpen(true)} onClick={() => setSvcOpen(true)} onKeyDown={(e) => { if (e.key === 'Escape') setSvcOpen(false); }} />

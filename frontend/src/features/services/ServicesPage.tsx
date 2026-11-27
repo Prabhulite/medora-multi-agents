@@ -29,7 +29,8 @@ function formatPrice(value: number) {
   }).format(value);
 }
 
-export function ServicesPage() {
+/** embedded: shown as the Services tab of the Price List page (no page title of its own). */
+export function ServicesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [services, setServices] = useState<ServiceMaster[]>([]);
@@ -166,7 +167,7 @@ export function ServicesPage() {
   return (
     <div>
       <PageHeader
-        title="Service Master"
+        title={embedded ? '' : 'Service Master'}
         subtitle="Maintain billable hospital services, categories, and pricing."
         actions={
           <>

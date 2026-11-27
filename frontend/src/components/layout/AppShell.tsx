@@ -31,7 +31,7 @@ const clinicalNavigation = [
   { route: '/laboratory', label: 'Laboratory (LIS)' },
   { route: '/radiology', label: 'Radiology (RIS)' },
   // With pharmacy billing off (see lib/features), Pharmacy POS gives way to the Medicines list doctors prescribe from.
-  PHARMACY_BILLING ? { route: '/pharmacy', label: 'Pharmacy POS' } : { route: '/medicines', label: 'Medicines & Tests' },
+  PHARMACY_BILLING ? { route: '/pharmacy', label: 'Pharmacy POS' } : { route: '/medicines', label: 'Price List' },
   { route: '/my-practice', label: 'Clinic' },
   { route: '/appointments', label: 'Appointments' },
   { route: '/prescriptions', label: 'Prescriptions' },
@@ -112,7 +112,8 @@ const HIDDEN_MANAGEMENT_ROUTES = new Set<string>([
   ...(PHARMACY_BILLING ? [] : ['/ward-requests', '/suppliers']),
 ]);
 /** Menus from the server for Medora's own pharmacy (e.g. Pharmacy Procurement) are hidden while pharmacy billing is off. */
-const hiddenServerMenu = (route: string) => !PHARMACY_BILLING && (route === '/pharmacy' || route.startsWith('/pharmacy/'));
+// Services now lives in Price List (Services tab); its old menu entry is hidden.
+const hiddenServerMenu = (route: string) => route === '/services' || (!PHARMACY_BILLING && (route === '/pharmacy' || route.startsWith('/pharmacy/')));
 /** Doctors and admins keep the medicine list; it has no menu row on the server, so it is shown by permission. */
 const MEDICINES_PERMISSIONS = CATALOG_PERMISSIONS;
 
