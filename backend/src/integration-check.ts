@@ -1041,6 +1041,17 @@ try {
   assert.ok(Array.isArray(dischargeReport.labs) && Array.isArray(dischargeReport.imaging) && Array.isArray(dischargeReport.surgeries));
   assert.ok(dischargeReport.vitals.count >= 1, 'Nursing observations from the stay are included');
   assert.equal((await request('GET', '/api/inpatient/admissions/99999999/discharge-report')).status, 404);
+  // The summary can be corrected after discharge (with a reason); the text before the change is kept in the audit log.
+  assert.equal((await request('PATCH', `/api/inpatient/admissions/${admission.id}/discharge-summary`, { dischargeSummary: 'Corrected course' })).status, 422, 'A correction needs a reason');
+  await ok('PATCH', `/api/inpatient/admissions/${admission.id}/discharge-summary`, { dischargeSummary: 'Corrected course', dischargeDiagnosis: 'Dengue fever', details: { pastHistory: 'Diabetic for 5 years', generalExamination: 'Conscious, oriented, afebrile', treatmentGiven: 'IV fluids, antipyretics', conditionAtDischarge: 'Improved', reviewDate: '2030-01-10' }, reason: 'Added past history and treatment' });
+  const editedReport = await ok('GET', `/api/inpatient/admissions/${admission.id}/discharge-report`);
+  assert.equal(editedReport.admission.dischargeSummary, 'Corrected course');
+  assert.equal(editedReport.admission.details.pastHistory, 'Diabetic for 5 years');
+  assert.equal(editedReport.admission.details.treatmentGiven, 'IV fluids, antipyretics');
+  assert.equal(editedReport.admission.details.conditionAtDischarge, 'Improved');
+  const summaryEditAudit = await dataSource.query("SELECT before_data FROM patient_audit_logs WHERE action = 'discharge_summary_edited' ORDER BY id DESC LIMIT 1");
+  assert.match(summaryEditAudit[0].before_data, /Integration discharge/, 'The text before the correction is kept');
+  assert.equal((await request('PATCH', '/api/inpatient/admissions/99999999/discharge-summary', { dischargeSummary: 'x1', reason: 'none' })).status, 404);
   const closedHandoff = (await ok('GET', `/api/inpatient/admissions/${admission.id}/handoffs`)).find((row: { id: number }) => row.id === dischargeHandoff.id);
   assert.ok(closedHandoff.closedOnDischargeAt);
   assert.equal(closedHandoff.acknowledgedAt, null);

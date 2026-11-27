@@ -47,12 +47,15 @@ export function DischargeSummarySheet({ report, review, letterhead }: { report: 
 
     <Block title="Final diagnosis"><Text value={a.dischargeDiagnosis || 'Not recorded'} /></Block>
     <Block title="Presenting complaints / reason for admission" show={Boolean(d.presentingComplaints || a.reason)}><Text value={d.presentingComplaints || a.reason} /></Block>
-    <Block title="History and examination" show={Boolean(d.historyAndExamination)}><Text value={d.historyAndExamination} /></Block>
+    <Block title="History of present illness" show={Boolean(d.historyAndExamination)}><Text value={d.historyAndExamination} /></Block>
+    <Block title="Past history" show={Boolean(d.pastHistory)}><Text value={d.pastHistory} /></Block>
+    <Block title="General examination" show={Boolean(d.generalExamination)}><Text value={d.generalExamination} /></Block>
     <Block title="Vitals" show={Boolean(report.vitals.first)}>
       <p className="ds-text">On admission: {vitalsText(report.vitals.first)}</p>
       {report.vitals.last ? <p className="ds-text">At discharge: {vitalsText(report.vitals.last)}</p> : null}
     </Block>
     <Block title="Course in hospital"><Text value={a.dischargeSummary || 'Not recorded'} /></Block>
+    <Block title="Treatment given" show={Boolean(d.treatmentGiven)}><Text value={d.treatmentGiven} /></Block>
     <Block title="Investigations" show={report.labs.length > 0}>
       <table><thead><tr><th>Test</th><th>Result</th><th>Reference range</th><th>Date</th></tr></thead>
         <tbody>{report.labs.map((l, i) => <tr key={i}><td>{l.testName}</td><td><strong>{l.resultValue}{l.resultUnit ? ` ${l.resultUnit}` : ''}</strong>{l.critical ? ' (critical)' : ''}</td><td>{l.referenceRange || '—'}</td><td>{formatPrintDate(l.resultAt)}</td></tr>)}</tbody>
@@ -65,7 +68,7 @@ export function DischargeSummarySheet({ report, review, letterhead }: { report: 
       {report.surgeries.map((s, i) => <div className="ds-surgery" key={i}><p className="ds-text"><strong>{s.procedure}</strong> on {formatPrintDate(s.startedAt || s.completedAt)}{s.surgeonName ? ` by ${s.surgeonName}` : ''}{s.anaesthesiaType ? ` under ${s.anaesthesiaType.toLowerCase()}` : ''}{s.outcome ? ` - ${s.outcome}` : ''}</p>{s.operativeNotes ? <p className="ds-text"><em>Operative notes:</em> {s.operativeNotes}</p> : null}{s.implants ? <p className="ds-text"><em>Implants:</em> {s.implants}</p> : null}</div>)}
       {d.proceduresDone ? <Text value={d.proceduresDone} /> : null}
     </Block>
-    <Block title="Condition at discharge" show={Boolean(d.conditionAtDischarge)}><Text value={d.conditionAtDischarge} /></Block>
+    <Block title="Condition at discharge"><Text value={d.conditionAtDischarge || 'Not recorded'} /></Block>
 
     <Block title="Medicines to continue at home" show={takeHome.length + continued.length + homeContinued.length > 0 || Boolean(a.dischargeMedications)}>
       {/* Prescribed at discharge. */}

@@ -164,3 +164,6 @@
 .inpatient-modal:has(.discharge-meds) { width: min(1000px, 100%); }
 .discharge-meds { grid-column: 1 / -1; }
 .discharge-meds td:nth-child(4) select { min-width: 112px; }
+/* Edit discharge summary (after discharge) */
+.ds-edit { display: contents; }
+.ds-edit__note { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: #f4faf6; color: #3d4d45; font-size: .88rem; }

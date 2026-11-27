@@ -6,7 +6,7 @@ import { asyncHandler } from '../../../shared/utils/asyncHandler.js';
 import { inpatientController } from '../controllers/inpatient.controller.js';
 import { addBedsSchema, createWardSchema, updateBedSchema, updateWardSchema, wardIdParamSchema } from '../validators/inpatient.validators.js';
 import { inpatientService } from '../services/inpatient.service.js';
-import { admissionIdParamSchema, admissionListQuerySchema, admissionMedicationReviewSchema, carePlanIdParamSchema, closeCarePlanSchema, continueCarePlanSchema, createAdmissionSchema, createCarePlanSchema, createNursingHandoffSchema, dischargeSummarySchema, dueCarePlanQuerySchema, escalateNursingHandoffSchema, handoffIdParamSchema, handoffReceiverQuerySchema, medicationAdministrationSchema, nursingHandoffIdParamSchema, nursingObservationSchema, pendingHandoffQuerySchema, reassignNursingHandoffSchema, transferBedSchema } from '../validators/inpatient.validators.js';
+import { admissionIdParamSchema, admissionListQuerySchema, admissionMedicationReviewSchema, carePlanIdParamSchema, closeCarePlanSchema, continueCarePlanSchema, createAdmissionSchema, createCarePlanSchema, createNursingHandoffSchema, dischargeSummaryEditSchema, dischargeSummarySchema, dueCarePlanQuerySchema, escalateNursingHandoffSchema, handoffIdParamSchema, handoffReceiverQuerySchema, medicationAdministrationSchema, nursingHandoffIdParamSchema, nursingObservationSchema, pendingHandoffQuerySchema, reassignNursingHandoffSchema, transferBedSchema } from '../validators/inpatient.validators.js';
 
 const router = Router(); router.use(authenticate);
 router.get('/wards', authorize('inpatient.view'), asyncHandler(inpatientController.wards));
@@ -55,4 +55,5 @@ router.post('/admissions/:id/transfers', authorize('inpatient.update'), validate
 router.get('/admissions/:id/observations', authorize('inpatient.view'), validate(admissionIdParamSchema, 'params'), asyncHandler(inpatientController.observations));
 router.post('/admissions/:id/observations', authorize('inpatient.update'), validate(admissionIdParamSchema, 'params'), validate(nursingObservationSchema), asyncHandler(inpatientController.addObservation));
 router.patch('/admissions/:id/discharge', authorize('inpatient.view', 'inpatient.update', 'clinical.view', 'clinical.update'), validate(admissionIdParamSchema, 'params'), validate(dischargeSummarySchema), asyncHandler(inpatientController.discharge));
+router.patch('/admissions/:id/discharge-summary', authorize('inpatient.view', 'inpatient.update', 'clinical.view', 'clinical.update'), validate(admissionIdParamSchema, 'params'), validate(dischargeSummaryEditSchema), asyncHandler(inpatientController.updateDischargeSummary));
 export default router;

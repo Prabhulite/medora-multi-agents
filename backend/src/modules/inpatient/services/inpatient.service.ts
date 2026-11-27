@@ -8,7 +8,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../../shared/e
 import { nextMonthlyNumber } from '../../patients/services/number-sequence.service.js';
 import type { CreateAdmissionInput } from '../validators/inpatient.validators.js';
 import type { z } from 'zod';
-import { admissionMedicationReviewSchema, closeCarePlanSchema, continueCarePlanSchema, createCarePlanSchema, createNursingHandoffSchema, dischargeSummarySchema, escalateNursingHandoffSchema, medicationAdministrationSchema, nursingObservationSchema, reassignNursingHandoffSchema, transferBedSchema } from '../validators/inpatient.validators.js';
+import { admissionMedicationReviewSchema, closeCarePlanSchema, continueCarePlanSchema, createCarePlanSchema, createNursingHandoffSchema, dischargeSummaryEditSchema, dischargeSummarySchema, escalateNursingHandoffSchema, medicationAdministrationSchema, nursingObservationSchema, reassignNursingHandoffSchema, transferBedSchema } from '../validators/inpatient.validators.js';
 
 function carePlanResponse(plan: NursingCarePlan | null) {
   if (!plan) throw new NotFoundError('Care plan not found');
@@ -644,6 +644,27 @@ export const inpatientService = {
       await manager.getRepository(Admission).save(admission); await manager.getRepository(Bed).save(bed);
       await manager.getRepository(PatientAuditLog).save({ patientId: admission.patientId, action: 'inpatient_discharged', changedById: userId, changeSummary: `Admission discharged with medication review: ${admission.admissionNumber}`, beforeData: JSON.stringify({ admissionId: id, status: previousStatus }), afterData: JSON.stringify({ admissionId: id, medicationReview: activePrescriptions.map((prescription) => ({ prescriptionId: prescription.id, decision: decisions.get(prescription.id)!.decision })), homeMedicationReview: activeHomeMedications.map((home) => ({ homeMedicationId: home.id, decision: homeDecisions.get(home.id)!.decision })) }) });
       return manager.getRepository(Admission).findOne({ where: { id }, relations: { patient: true, bed: { ward: true }, doctor: true, department: true } });
+    });
+  },
+
+  /** Correct the printed discharge summary after discharge. The text before the change is kept in the patient's audit log. */
+  async updateDischargeSummary(id: number, input: z.infer<typeof dischargeSummaryEditSchema>, userId: number | null) {
+    return AppDataSource.transaction(async (manager) => {
+      const admission = await manager.getRepository(Admission).createQueryBuilder('admission').setLock('pessimistic_write').where('admission.id = :id', { id }).getOne();
+      if (!admission) throw new NotFoundError('Admission not found');
+      if (admission.status !== 'discharged') throw new ConflictError('The patient is not discharged yet; fill the summary in the discharge form');
+      const takeHome = input.details?.medications ?? [];
+      if (takeHome.length) await assertNoRecordedAllergy(manager, admission.patientId, takeHome.map((m) => m.medicineName));
+      const snapshot = () => ({ dischargeSummary: admission.dischargeSummary, dischargeDiagnosis: admission.dischargeDiagnosis, dischargeMedications: admission.dischargeMedications, followUpInstructions: admission.followUpInstructions, details: admission.dischargeDetails });
+      const before = snapshot();
+      admission.dischargeSummary = input.dischargeSummary;
+      admission.dischargeDiagnosis = input.dischargeDiagnosis ?? null;
+      admission.dischargeMedications = input.dischargeMedications ?? null;
+      admission.followUpInstructions = input.followUpInstructions ?? null;
+      admission.dischargeDetails = input.details ?? null;
+      await manager.getRepository(Admission).save(admission);
+      await manager.getRepository(PatientAuditLog).save({ patientId: admission.patientId, action: 'discharge_summary_edited', changedById: userId, changeSummary: `Discharge summary corrected for ${admission.admissionNumber}: ${input.reason}`, beforeData: JSON.stringify(before), afterData: JSON.stringify(snapshot()) });
+      return { id: admission.id, admissionNumber: admission.admissionNumber };
     });
   },
 };

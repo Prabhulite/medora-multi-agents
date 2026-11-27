@@ -62,7 +62,7 @@ export interface DischargePayload {
   followUpInstructions?: string | null;
   details?: DischargeDetails | null;
 }
-export interface DischargeDetails { presentingComplaints?: string | null; historyAndExamination?: string | null; proceduresDone?: string | null; conditionAtDischarge?: string | null; dietAndActivity?: string | null; warningSigns?: string | null; reviewDate?: string | null; medications?: DischargeMedicine[] }
+export interface DischargeDetails { presentingComplaints?: string | null; historyAndExamination?: string | null; pastHistory?: string | null; generalExamination?: string | null; treatmentGiven?: string | null; proceduresDone?: string | null; conditionAtDischarge?: string | null; dietAndActivity?: string | null; warningSigns?: string | null; reviewDate?: string | null; medications?: DischargeMedicine[] }
 /** A medicine to take at home, prescribed at discharge. */
 export interface DischargeMedicine { medicineName: string; dose?: string | null; frequency?: string | null; timing?: string | null; days?: number | null; instructions?: string | null }
 /** Everything the printed discharge summary shows; assembled by the server from the whole stay. */
@@ -162,6 +162,8 @@ export const inpatientApi = {
     const response = await api.patch<ApiEnvelope<any>>(`/inpatient/admissions/${id}/discharge`, payload);
     return mapAdmission(response.data.data);
   },
+  /** Correct the summary after discharge; the reason and the previous text go to the patient's audit log. */
+  updateDischargeSummary: async (id: number, payload: { dischargeSummary: string; dischargeDiagnosis: string | null; dischargeMedications: string | null; followUpInstructions: string | null; details: DischargeDetails; reason: string }) => (await api.patch<ApiEnvelope<{ id: number }>>(`/inpatient/admissions/${id}/discharge-summary`, payload)).data.data,
   listObservations: async (id: number) => (await api.get<ApiEnvelope<NursingObservation[]>>(`/inpatient/admissions/${id}/observations`)).data.data,
   listCarePlans: async (id: number) => (await api.get<ApiEnvelope<NursingCarePlan[]>>(`/inpatient/admissions/${id}/care-plans`)).data.data,
   addCarePlan: async (id: number, payload: NursingCarePlanPayload) => (await api.post<ApiEnvelope<NursingCarePlan>>(`/inpatient/admissions/${id}/care-plans`, payload)).data.data,

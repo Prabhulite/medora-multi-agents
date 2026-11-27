@@ -23,6 +23,7 @@ import { NursingHandoffPanel } from './NursingHandoffPanel';
 import { DischargeReviewForm } from './DischargeReviewForm';
 import { QuickRegisterPatient } from '../patients/QuickRegisterPatient';
 import { DischargeSummarySheet } from './DischargeSummarySheet';
+import { DischargeSummaryEditForm } from './DischargeSummaryEditForm';
 import { PrintDocument, printThen } from '../../components/print/PrintDocument';
 import { useLetterhead } from '../../lib/hospital';
 import { AdmissionMedicationReviewPanel } from './AdmissionMedicationReviewPanel';
@@ -310,6 +311,12 @@ function TransferPanel({ admission, availableBeds, transfers, onClose, onSave }:
 
 function DischargeSummaryView({ admission, onClose }: { admission: Admission; onClose: () => void }) {
   const letterhead = useLetterhead();
+  const { user } = useAuth();
+  // Same permissions the server asks for when saving a correction.
+  const canEdit = ['inpatient.view', 'inpatient.update', 'clinical.view', 'clinical.update'].every((code) => hasPermission(user, code));
+  const [editing, setEditing] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [reload, setReload] = useState(0);
   const [report, setReport] = useState<DischargeReport | null>(null);
   const [review, setReview] = useState<DischargeMedicationReview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -322,7 +329,7 @@ function DischargeSummaryView({ admission, onClose }: { admission: Admission; on
       .catch((err) => { if (active) setLoadError(getErrorMessage(err, 'Unable to load the discharge summary')); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [admission.id]);
+  }, [admission.id, reload]);
   useEffect(() => {
     if (!printing) return;
     const timer = window.setTimeout(() => { printThen(() => setPrinting(false)); }, 150);
@@ -330,11 +337,14 @@ function DischargeSummaryView({ admission, onClose }: { admission: Admission; on
   }, [printing]);
   return <div className="inpatient-modal-backdrop" role="presentation" onClick={onClose}>
     <section className="inpatient-modal inpatient-discharge-sheet" role="dialog" aria-modal="true" aria-labelledby="discharge-summary-title" onClick={(event) => event.stopPropagation()}>
-      <div className="inpatient-modal__header"><div><span className="inpatient-eyebrow">DISCHARGE RECORD</span><h2 id="discharge-summary-title">Discharge summary</h2><p>{admission.admissionNumber} · {admission.patientName}</p></div><button type="button" onClick={onClose} aria-label="Close discharge summary">×</button></div>
-      <div className="inpatient-discharge-sheet__body">
-        {loading ? <Loader size="sm" variant="block" label="Preparing discharge summary…" /> : loadError ? <Alert tone="error">{loadError}</Alert> : report ? <div className="ds-preview"><DischargeSummarySheet report={report} review={review} letterhead={letterhead} /></div> : null}
-      </div>
-      <div className="inpatient-modal__footer inpatient-discharge-sheet__actions"><Button type="button" variant="secondary" onClick={onClose}>Close</Button><Button type="button" disabled={!report} onClick={() => setPrinting(true)}>Print summary</Button></div>
+      <div className="inpatient-modal__header"><div><span className="inpatient-eyebrow">DISCHARGE RECORD</span><h2 id="discharge-summary-title">{editing ? 'Edit discharge summary' : 'Discharge summary'}</h2><p>{admission.admissionNumber} · {admission.patientName}</p></div><button type="button" onClick={onClose} aria-label="Close discharge summary">×</button></div>
+      {editing && report ? <DischargeSummaryEditForm report={report} onCancel={() => setEditing(false)} onSaved={() => { setEditing(false); setNotice('Discharge summary updated. The previous version is kept in the patient\'s audit log.'); setReload((n) => n + 1); }} /> : <>
+        <div className="inpatient-discharge-sheet__body">
+          {notice ? <Alert tone="success">{notice}</Alert> : null}
+          {loading ? <Loader size="sm" variant="block" label="Preparing discharge summary…" /> : loadError ? <Alert tone="error">{loadError}</Alert> : report ? <div className="ds-preview"><DischargeSummarySheet report={report} review={review} letterhead={letterhead} /></div> : null}
+        </div>
+        <div className="inpatient-modal__footer inpatient-discharge-sheet__actions"><Button type="button" variant="secondary" onClick={onClose}>Close</Button>{canEdit && report && report.admission.status === 'discharged' ? <Button type="button" variant="secondary" onClick={() => { setNotice(''); setEditing(true); }}>Edit summary</Button> : null}<Button type="button" disabled={!report} onClick={() => setPrinting(true)}>Print summary</Button></div>
+      </>}
     </section>
     {printing && report ? <PrintDocument><DischargeSummarySheet report={report} review={review} letterhead={letterhead} /></PrintDocument> : null}
   </div>;

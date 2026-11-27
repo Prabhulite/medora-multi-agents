@@ -32,7 +32,8 @@ const homeMedicationDecisionSchema = z.discriminatedUnion('decision', [
 const dischargeText = z.string().trim().max(5000).nullable().optional();
 /** Sections of a full discharge summary; all optional so short stays can be discharged quickly. */
 export const dischargeDetailsSchema = z.object({
-  presentingComplaints: dischargeText, historyAndExamination: dischargeText, proceduresDone: dischargeText,
+  presentingComplaints: dischargeText, historyAndExamination: dischargeText, pastHistory: dischargeText, generalExamination: dischargeText,
+  treatmentGiven: dischargeText, proceduresDone: dischargeText,
   conditionAtDischarge: dischargeText, dietAndActivity: dischargeText, warningSigns: dischargeText,
   reviewDate: z.iso.date().nullable().optional(),
   // Medicines to take at home, as prescribed at discharge (printed as a table on the discharge summary).
@@ -45,6 +46,8 @@ export const dischargeDetailsSchema = z.object({
     instructions: z.string().trim().max(300).nullable().optional(),
   }).strict()).max(30).optional(),
 }).strict();
+/** Correcting a discharge summary after discharge: the printed sections only (medicine decisions stay as recorded). */
+export const dischargeSummaryEditSchema = z.object({ dischargeSummary: z.string().trim().min(2).max(10000), details: dischargeDetailsSchema.nullable().optional(), dischargeDiagnosis: z.string().trim().max(5000).nullable().optional(), dischargeMedications: z.string().trim().max(5000).nullable().optional(), followUpInstructions: z.string().trim().max(5000).nullable().optional(), reason: z.string().trim().min(3, 'Say briefly what was corrected').max(500) });
 export const dischargeSummarySchema = z.object({ dischargeSummary: z.string().trim().min(2).max(10000), details: dischargeDetailsSchema.nullable().optional(), dischargeDiagnosis: z.string().trim().max(5000).nullable().optional(), dischargeMedications: z.string().trim().max(5000).nullable().optional(), followUpInstructions: z.string().trim().max(5000).nullable().optional(), medicationsReviewed: z.literal(true), medicationReview: z.array(medicationDecisionSchema).max(500), homeMedicationsReviewed: z.literal(true), homeMedicationReview: z.array(homeMedicationDecisionSchema).max(500) });
 const admissionHomeMedicationDecisionSchema = z.discriminatedUnion('decision', [
   z.object({ homeMedicationId: z.number().int().positive(), decision: z.literal('continue') }),
