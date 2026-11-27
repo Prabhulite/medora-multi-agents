@@ -3,7 +3,6 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
-import { PageHeader } from '../../components/ui/PageHeader';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { hasAnyPermission, hasPermission } from '../../lib/permissions';
@@ -48,7 +47,6 @@ export function MedicinesPage() {
   const asked = params.get('tab') as CatalogTab | null;
   const tab = tabs.find((t) => t.key === asked)?.key ?? tabs[0]?.key ?? 'medicines';
   return <div className="medicines-page">
-    <PageHeader title="Price List" />
     <div className="catalog-tabs" role="tablist" aria-label="Catalog">
       {tabs.map((t) => <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} className={tab === t.key ? 'is-active' : ''} onClick={() => setParams(t.key === 'medicines' ? {} : { tab: t.key }, { replace: true })}>{t.label}</button>)}
     </div>
