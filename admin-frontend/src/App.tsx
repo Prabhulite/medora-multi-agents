@@ -74,6 +74,7 @@ const QueueConsolePage = lazy(() => import('../../frontend/src/features/queue-to
 const OpticianPage = lazy(() => import('../../frontend/src/features/optician/OpticianPage'));
 const MedicalCertificatesPage = lazy(() => import('../../frontend/src/features/medical-certificates/MedicalCertificatesPage'));
 const InpatientBillingPage = lazy(() => import('../../frontend/src/features/inpatient-billing/InpatientBillingPage'));
+const PatientBillsPage = lazy(() => import('../../frontend/src/features/inpatient-billing/PatientBillsPage'));
 const WardRequestsPage = lazy(() => import('../../frontend/src/features/inpatient-billing/WardRequestsPage'));
 const QueueDisplayPage = lazy(() => import('../../frontend/src/features/queue-tokens/QueueDisplayPage'));
 
@@ -130,6 +131,7 @@ export default function App() {
               </Route>
               <Route element={<ProtectedRoute permission="inpatient_billing.view" />}>
                 <Route path="inpatient-billing" element={<InpatientBillingPage />} />
+                <Route path="patient-bills" element={<PatientBillsPage />} />
               </Route>
               <Route element={<ProtectedRoute permission="inpatient_billing.view" />}>
                 <Route path="ward-requests" element={<WardRequestsPage />} />

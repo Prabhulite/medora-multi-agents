@@ -30,9 +30,9 @@ export function InpatientBillSheet({ bill, letterhead }: { bill: Bill; letterhea
     <section className="print-info">
       <div><span>UHID: </span><strong>{bill.admission.mrdNumber}</strong></div>
       <div><span>Name: </span><strong>{bill.admission.patientName}</strong></div>
-      <div><span>IP / BHT No: </span><strong>{bill.admission.admissionNumber}</strong></div>
-      <div><span>Ward / Bed: </span><strong>{bill.admission.wardName} / {bill.admission.bedNumber}</strong></div>
-      <div><span>Admitted: </span><strong>{formatPrintDate(bill.admission.admittedAt || bill.admission.admittedOn)}</strong></div>
+      <div><span>{bill.kind === 'er' ? 'ER No: ' : 'IP / BHT No: '}</span><strong>{bill.admission.admissionNumber}</strong></div>
+      <div><span>{bill.kind === 'er' ? 'Department: ' : 'Ward / Bed: '}</span><strong>{bill.kind === 'er' ? 'Emergency' : `${bill.admission.wardName} / ${bill.admission.bedNumber}`}</strong></div>
+      <div><span>{bill.kind === 'er' ? 'Arrived: ' : 'Admitted: '}</span><strong>{formatPrintDate(bill.admission.admittedAt || bill.admission.admittedOn)}</strong></div>
       <div><span>Discharged: </span><strong>{bill.admission.dischargedAt || bill.admission.dischargedOn ? formatPrintDate(bill.admission.dischargedAt || bill.admission.dischargedOn) : 'In ward'}</strong></div>
       {bill.admission.doctorName ? <div><span>Consultant: </span><strong>{bill.admission.doctorName}</strong></div> : null}
       {bill.invoice ? <div><span>Invoice No: </span><strong>{bill.invoice.invoiceNumber}</strong></div> : null}

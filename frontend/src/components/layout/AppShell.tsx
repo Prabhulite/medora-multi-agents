@@ -49,7 +49,7 @@ type NavSection = { key: string; label: string; main?: string; routes: string[] 
 // Clinical stays a flat list: these are the screens staff open all day, one click each.
 const clinicalSections: NavSection[] = [];
 const managementSections: NavSection[] = [
-  { key: 'billing', label: 'Billing & Refunds', main: '/billing', routes: ['/inpatient-billing', '/ward-requests'] },
+  { key: 'billing', label: 'Billing & Refunds', main: '/billing', routes: ['/patient-bills', '/inpatient-billing', '/ward-requests'] },
 ];
 const NAV_SECTIONS_KEY = 'medora.sidebar.openSections';
 type NavEntry = { route: string; label: string; icon: ReactNode };
@@ -87,6 +87,7 @@ const managementNavigation = [
   { route: '/queue-tokens', label: 'Queue Console', permission: 'queue.view' },
   { route: '/optician', label: 'Optician', permission: 'optician.view' },
   { route: '/medical-certificates', label: 'Medical Certificates', permission: 'certificates.view' },
+  { route: '/patient-bills', label: 'Patient Bills (ER & IP)', permission: 'inpatient_billing.view|billing.view' },
   { route: '/inpatient-billing', label: 'Inpatient Billing', permission: 'inpatient_billing.view' },
   { route: '/ward-requests', label: 'Ward Medicine Requests', permission: 'inpatient_billing.view' },
 
@@ -169,7 +170,7 @@ export function listSidebarScreens(navMenus: MenuItem[], user: Parameters<typeof
     return menu ? [{ route: destination, label, section: 'Clinical' }] : [];
   });
   const management = managementNavigation
-    .filter(({ route, permission }) => !HIDDEN_MANAGEMENT_ROUTES.has(route) && (permission === '' || hasPermission(user, permission)))
+    .filter(({ route, permission }) => !HIDDEN_MANAGEMENT_ROUTES.has(route) && (permission === '' || permission.split('|').some((p) => hasPermission(user, p))))
     .map(({ route, label }): SidebarScreen => ({ route, label, section: 'Management' }));
   const seen = new Set<string>();
   return [...clinical, ...management].filter((item) => { if (seen.has(item.route)) return false; seen.add(item.route); return true; });
@@ -262,7 +263,7 @@ export function AppShell() {
       : [];
   }), [navMenus, searchQuery, user]);
 
-  const managementMenus = managementNavigation.filter(({ route, label, permission }) => !HIDDEN_MANAGEMENT_ROUTES.has(route) && (permission === '' || hasPermission(user, permission)) && (!searchQuery || label.toLowerCase().includes(searchQuery)));
+  const managementMenus = managementNavigation.filter(({ route, label, permission }) => !HIDDEN_MANAGEMENT_ROUTES.has(route) && (permission === '' || permission.split('|').some((p) => hasPermission(user, p))) && (!searchQuery || label.toLowerCase().includes(searchQuery)));
 
   const visibleChildrenByParent = useMemo(() => {
     if (!searchQuery) return childrenByParent;

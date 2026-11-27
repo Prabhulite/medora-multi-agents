@@ -64,7 +64,36 @@ export async function lockAccount(manager: EntityManager, admissionId: number): 
 }
 
 export function assertOpen(account: InpatientBillingAccount, action = 'changed') {
-  if (account.status !== 'open') throw new ConflictError(`The bill for this admission is finalized and cannot be ${action}`);
+  if (account.status === 'moved') throw new ConflictError('This emergency bill was moved to the patient\'s inpatient bill; make changes there');
+  if (account.status !== 'open') throw new ConflictError(`The bill for this ${account.admissionId ? 'admission' : 'emergency visit'} is finalized and cannot be ${action}`);
+}
+
+/** Creates (if needed) and row-locks the running bill of an emergency (ER) case. */
+export async function lockEmergencyAccount(manager: EntityManager, caseId: number): Promise<InpatientBillingAccount> {
+  const find = () => manager.getRepository(InpatientBillingAccount).createQueryBuilder('account')
+    .setLock('pessimistic_write').where('account.emergency_case_id = :caseId', { caseId }).getOne();
+  let account = await find();
+  if (account) return account;
+  await manager.query("INSERT IGNORE INTO inpatient_billing_accounts (admission_id, emergency_case_id, patient_id, status) SELECT NULL, id, patient_id, 'open' FROM emergency_cases WHERE id = ?", [caseId]);
+  account = await find();
+  if (!account) throw new NotFoundError('Emergency case not found');
+  return account;
+}
+
+/**
+ * An emergency case in the same shape as an admission row, so one bill screen and one printed sheet serve both:
+ * number = ER case number, "ward" = Emergency, admitted = triage time, discharged = time the patient left the ER.
+ */
+export async function emergencyRow(manager: EntityManager, caseId: number): Promise<AdmissionRow & { caseStatus: string }> {
+  const [row] = await manager.query(
+    `SELECT e.id, e.case_number AS admissionNumber, e.patient_id AS patientId, e.status AS caseStatus, e.triaged_at AS admittedAt, e.disposition_at AS dischargedAt,
+      DATE_FORMAT(e.triaged_at, '%Y-%m-%d') AS admittedOn, DATE_FORMAT(e.disposition_at, '%Y-%m-%d') AS dischargedOn,
+      p.mrd_number AS mrdNumber, CONCAT_WS(' ', p.first_name, p.middle_name, p.last_name) AS patientName
+     FROM emergency_cases e JOIN patients p ON p.id = e.patient_id WHERE e.id = ?`, [caseId]);
+  if (!row) throw new NotFoundError('Emergency case not found');
+  // "discharged" = left the ER (went home or admitted); waiting / in care = still in the ER.
+  const status = row.caseStatus === 'waiting' || row.caseStatus === 'in_care' ? 'in_er' : 'discharged';
+  return { ...row, id: Number(row.id), patientId: Number(row.patientId), status, bedId: 0, bedNumber: '', wardId: 0, wardName: 'Emergency', doctorName: null };
 }
 
 export function cancelCharge(charge: InpatientCharge, reason: string, userId: number | null, keepAccrualKey = false) {

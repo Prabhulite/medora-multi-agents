@@ -15,6 +15,7 @@ import opWorkflowCheck from './op-workflow.check.js';
 import pharmacyImportCheck from './pharmacy-import.check.js';
 import labParametersCheck from './lab-parameters.check.js';
 import wardsCheck from './wards.check.js';
+import emergencyBillCheck from './emergency-bill.check.js';
 import gstCheck from './gst.check.js';
 import medicineListCheck from './medicine-list.check.js';
 import type { CheckContext, FeatureCheck } from './context.js';
@@ -38,6 +39,7 @@ const checks: Array<[string, FeatureCheck]> = [
   ['pharmacy-import', pharmacyImportCheck],
   ['lab-parameters', labParametersCheck],
   ['wards', wardsCheck],
+  ['emergency-bill', emergencyBillCheck],
   ['gst', gstCheck],
   ['medicine-list', medicineListCheck],
 ];

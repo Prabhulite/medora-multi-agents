@@ -1098,7 +1098,10 @@ try {
   const refund = await ok('POST', `/api/billing/invoices/${invoice.id}/refunds`, { paymentId, amount: 40, method: 'cash', reason: 'Integration refund' }, 201);
   assert.deepEqual(Object.keys(refund.createdBy).sort(), ['fullName', 'id']);
   const receipt = await ok('GET', `/api/billing/payments/${paymentId}/receipt`);
-  assert.deepEqual(Object.keys(receipt).sort(), ['paymentId', 'invoiceId', 'invoiceNumber', 'patientName', 'patientMrdNumber', 'paidAt', 'amount', 'method', 'referenceNumber', 'refunds', 'totalRefunded', 'netPaid'].sort());
+  assert.deepEqual(Object.keys(receipt).sort(), ['paymentId', 'invoiceId', 'invoiceNumber', 'patientName', 'patientMrdNumber', 'paidAt', 'amount', 'method', 'referenceNumber', 'refunds', 'totalRefunded', 'netPaid', 'items', 'billKind', 'billTotal', 'billPaid', 'billBalance', 'paidEarlier'].sort());
+  // The receipt says what the money was for: the bill's lines and where the bill stands.
+  assert.ok(Array.isArray(receipt.items) && receipt.items.length > 0, 'Receipt lists the bill items');
+  assert.equal(Number(receipt.billTotal), Number(invoice.total ?? receipt.billTotal));
   assert.equal(receipt.paymentId, paymentId);
   assert.equal(receipt.invoiceId, invoice.id);
   assert.equal(receipt.invoiceNumber, invoice.invoiceNumber);

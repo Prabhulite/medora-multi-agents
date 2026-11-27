@@ -46,12 +46,24 @@ export function PaymentReceiptPanel({ paymentId, onClose }: { paymentId: number;
         <div><span>Patient: </span><strong>{receipt.patientName}</strong></div>
         <div><span>Paid by: </span><strong>{METHOD[receipt.method] ?? receipt.method}{receipt.referenceNumber && !receipt.referenceNumber.startsWith('Quick bill') ? ` (Ref ${receipt.referenceNumber})` : ''}</strong></div>
       </section>
+      {receipt.items?.length ? <>
+        {/* What the payment is for: the bill's items and where the bill stands. */}
+        <table style={{ marginTop: 10 }}>
+          <thead><tr><th style={{ width: 36 }}>#</th><th>Paid for ({receipt.billKind ? `${receipt.billKind} ` : 'bill '}{receipt.invoiceNumber})</th><th className="num">Qty</th><th className="num">Amount (₹)</th></tr></thead>
+          <tbody>
+            {receipt.items.map((item, i) => <tr key={i}><td>{i + 1}</td><td>{item.description}{item.section ? <small style={{ color: '#555' }}> · {item.section}</small> : null}</td><td className="num">{item.quantity}</td><td className="num">{inr(item.total)}</td></tr>)}
+            <tr><td colSpan={3}><strong>Bill total</strong></td><td className="num"><strong>{inr(receipt.billTotal ?? 0)}</strong></td></tr>
+          </tbody>
+        </table>
+      </> : null}
       <table style={{ marginTop: 10 }}>
         <thead><tr><th>Particulars</th><th>Date</th><th className="num">Amount (₹)</th></tr></thead>
         <tbody>
-          <tr><td>Amount received against bill {receipt.invoiceNumber}</td><td>{formatPrintDate(receipt.paidAt, true)}</td><td className="num">{inr(receipt.amount)}</td></tr>
+          {Number(receipt.paidEarlier ?? 0) > 0 ? <tr><td>Paid earlier on this bill</td><td /><td className="num">{inr(receipt.paidEarlier ?? 0)}</td></tr> : null}
+          <tr><td>{receipt.items?.length ? 'Received now' : `Amount received against bill ${receipt.invoiceNumber}`} ({METHOD[receipt.method] ?? receipt.method.replaceAll('_', ' ')})</td><td>{formatPrintDate(receipt.paidAt, true)}</td><td className="num">{inr(receipt.amount)}</td></tr>
           {receipt.refunds.map((refund) => <tr key={refund.id}><td>Refund #{refund.id}</td><td>{formatPrintDate(refund.refundedAt, true)}</td><td className="num">− {inr(refund.amount)}</td></tr>)}
           <tr><td colSpan={2}><strong>{receipt.refunds.length ? 'Net amount retained' : 'Total received'}</strong></td><td className="num"><strong>₹ {inr(receipt.refunds.length ? receipt.netPaid : receipt.amount)}</strong></td></tr>
+          {receipt.billBalance !== undefined ? <tr><td colSpan={2}><strong>{Number(receipt.billBalance) > 0 ? 'Balance still due on the bill' : 'Bill fully paid'}</strong></td><td className="num"><strong>{Number(receipt.billBalance) > 0 ? `₹ ${inr(receipt.billBalance)}` : '✓'}</strong></td></tr> : null}
         </tbody>
       </table>
       <p style={{ marginTop: 8 }}><strong>Amount in words:</strong> {rupeesInWords(Number(receipt.refunds.length ? receipt.netPaid : receipt.amount))}</p>

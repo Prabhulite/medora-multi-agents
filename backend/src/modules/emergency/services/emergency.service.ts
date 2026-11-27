@@ -3,6 +3,7 @@ import { Admission, EmergencyCase, Patient } from '../../../database/entities/in
 import { ConflictError, NotFoundError } from '../../../shared/errors/AppError.js';
 import { nextSequenceNumber } from '../../patients/services/number-sequence.service.js';
 import { inpatientService } from '../../inpatient/services/inpatient.service.js';
+import { moveEmergencyBillsToAdmission } from '../../inpatient-billing/inpatient-billing.service.js';
 import type { CreateEmergencyCaseInput, UpdateEmergencyStatusInput } from '../validators/emergency.validators.js';
 
 const relations = { patient: true, triagedBy: true, updatedBy: true } as const;
@@ -40,6 +41,8 @@ export const emergencyService = {
       if (input.status === 'admitted') {
         const admission = await manager.getRepository(Admission).createQueryBuilder('admission').where('admission.patient_id = :patientId', { patientId: caseRecord.patientId }).andWhere('admission.status <> :discharged', { discharged: 'discharged' }).getOne();
         if (!admission) throw new ConflictError('Choose a bed to admit the patient');
+        // This ER visit's running bill (charges, advances) moves onto the inpatient bill.
+        await moveEmergencyBillsToAdmission(manager, admission.id, userId, [caseRecord.id]);
       }
       caseRecord.status = input.status;
       caseRecord.updatedById = userId;

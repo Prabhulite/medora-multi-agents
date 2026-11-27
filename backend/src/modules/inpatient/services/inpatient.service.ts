@@ -1,4 +1,5 @@
 import { AppDataSource } from '../../../config/data-source.js';
+import { moveEmergencyBillsToAdmission } from '../../inpatient-billing/inpatient-billing.service.js';
 import { IsNull } from 'typeorm';
 import { Admission, AdmissionHomeMedicationReview, Bed, BedTransfer, Department, DischargeHomeMedicationReview, DischargeMedicationReview, Doctor, HomeMedication, MedicationAdministration, NursingCarePlan, NursingCarePlanReview, NursingHandoff, NursingHandoffAssignment, NursingHandoffEscalation, NursingObservation, Patient, PatientAuditLog, PatientVisit, Prescription, Ward, Medication, User, UserNotification } from '../../../database/entities/index.js';
 import { ADMITTED_NOTE, closeOpVisit } from '../../visits/services/op-checkout.js';
@@ -577,6 +578,8 @@ export const inpatientService = {
       const admission = manager.getRepository(Admission).create({ admissionNumber: await nextMonthlyNumber(manager, 'IP'), patientId: input.patientId, bedId: input.bedId, doctorId: input.doctorId ?? null, departmentId: input.departmentId ?? null, admittedAt: new Date(), status: 'admitted', reason: input.reason ?? null, createdById: userId });
       bed.status = 'occupied'; await manager.getRepository(Bed).save(bed);
       const saved = await manager.getRepository(Admission).save(admission);
+      // Came from the ER (still there): the ER running bill moves onto this inpatient bill.
+      await moveEmergencyBillsToAdmission(manager, saved.id, userId);
       await manager.getRepository(PatientAuditLog).save({ patientId: patient.id, action: 'inpatient_admitted', changedById: userId, changeSummary: `Patient admitted: ${saved.admissionNumber}`, beforeData: null, afterData: JSON.stringify({ admissionId: saved.id, bedId: saved.bedId }) });
       // Admitted from OPD: the patient's open OP visit closes, so they leave the OPD and doctor queues.
       const openVisits = await manager.getRepository(PatientVisit).createQueryBuilder('visit').setLock('pessimistic_write')

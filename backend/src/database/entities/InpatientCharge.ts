@@ -7,7 +7,7 @@ export type InpatientChargeCategory = 'room' | 'service' | 'professional' | 'pha
 export class InpatientCharge {
   @PrimaryGeneratedColumn({ unsigned: true }) id!: number;
   @Column({ name: 'account_id', type: 'int', unsigned: true }) accountId!: number;
-  @Column({ name: 'admission_id', type: 'int', unsigned: true }) admissionId!: number;
+  @Column({ name: 'admission_id', type: 'int', unsigned: true, nullable: true }) admissionId!: number | null;
   @Column({ type: 'enum', enum: ['room', 'service', 'professional', 'pharmacy', 'other'] }) category!: InpatientChargeCategory;
   /** Heading on the printed bill (see bill-heads.ts); null on lines made before headings existed. */
   @Column({ name: 'bill_head', type: 'varchar', length: 40, nullable: true }) billHead!: string | null;

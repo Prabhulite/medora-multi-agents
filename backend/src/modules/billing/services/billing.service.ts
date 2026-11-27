@@ -72,7 +72,16 @@ export const billingService = {
       const toCents = (amount: string) => { const [whole, fraction = ''] = amount.split('.'); return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0')); };
       const toMoney = (value: bigint) => `${value / 100n}.${(value % 100n).toString().padStart(2, '0')}`;
       const totalRefunded = refunds.reduce((sum, refund) => sum + toCents(refund.amount), 0n);
+      // What the money was for: the bill's lines and totals, and what was paid on it before this payment.
+      const items = (await manager.query('SELECT description, section, quantity, total FROM invoice_items WHERE invoice_id = ? ORDER BY id ASC', [payment.invoice.id]))
+        .map((r: Record<string, unknown>) => ({ description: String(r.description), section: r.section == null ? null : String(r.section), quantity: Number(r.quantity), total: toMoney(toCents(String(r.total))) }));
+      const [bill] = await manager.query('SELECT total, paid_amount AS paid, balance_amount AS balance, notes FROM invoices WHERE id = ?', [payment.invoice.id]);
+      const [{ earlier }] = await manager.query('SELECT COALESCE(SUM(amount), 0) AS earlier FROM payments WHERE invoice_id = ? AND (paid_at < ? OR (paid_at = ? AND id < ?))', [payment.invoice.id, payment.paidAt, payment.paidAt, payment.id]);
+      const billKind = String(bill?.notes ?? '').split('|')[0].trim();
       return {
+        items, billKind: /bill|advance/i.test(billKind) && billKind.length <= 40 ? billKind : null,
+        billTotal: toMoney(toCents(String(bill?.total ?? '0'))), billPaid: toMoney(toCents(String(bill?.paid ?? '0'))), billBalance: toMoney(toCents(String(bill?.balance ?? '0'))),
+        paidEarlier: toMoney(toCents(Number(earlier).toFixed(2))),
         paymentId: payment.id, invoiceId: payment.invoice.id, invoiceNumber: payment.invoice.invoiceNumber,
         patientName: [payment.invoice.patient.firstName, payment.invoice.patient.middleName, payment.invoice.patient.lastName].filter(Boolean).join(' '),
         patientMrdNumber: payment.invoice.patient.mrdNumber, paidAt: payment.paidAt,

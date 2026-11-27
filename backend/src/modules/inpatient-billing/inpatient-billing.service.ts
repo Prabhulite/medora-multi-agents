@@ -7,14 +7,25 @@ import { InpatientCharge } from '../../database/entities/InpatientCharge.js';
 import { InpatientRoomTariff } from '../../database/entities/InpatientRoomTariff.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors/AppError.js';
 import { nextSequenceNumber } from '../patients/services/number-sequence.service.js';
-import { addDays, admissionRow, assertInvoiceAmount, assertOpen, cancelCharge, cents, fromCents, lineAmountCents, lockAccount, today, type AdmissionRow } from './inpatient-billing.shared.js';
+import { addDays, admissionRow, assertInvoiceAmount, assertOpen, cancelCharge, cents, emergencyRow, fromCents, lineAmountCents, lockAccount, lockEmergencyAccount, today, type AdmissionRow } from './inpatient-billing.shared.js';
 import { BILL_HEADS, BILL_HEAD_LABEL, headFromText, headOfLine, totalsByHead } from './bill-heads.js';
-import type { AdmissionListInput, AdvanceInput, ChargeInput, FinalizeInput, TariffInput, TariffUpdate, UpdateChargeInput } from './inpatient-billing.validators.js';
+import type { AdmissionListInput, AdvanceInput, ChargeInput, EmergencyFinalizeInput, FinalizeInput, PatientBillsInput, TariffInput, TariffUpdate, UpdateChargeInput } from './inpatient-billing.validators.js';
 
 const CATEGORIES = ['room', 'service', 'professional', 'pharmacy', 'other'] as const;
 const CATEGORY_LABEL: Record<string, string> = { room: 'Room', service: 'Service', professional: 'Professional fee', pharmacy: 'Pharmacy', other: 'Other' };
 const MAX_STAY_DAYS = 3660;
 const like = (search: string) => `%${search.replace(/[%_\\]/g, '\\$&')}%`;
+/** Whose running bill: an admission (inpatient) or an emergency (ER) case. */
+export type BillTarget = { kind: 'ip'; id: number } | { kind: 'er'; id: number };
+const ip = (id: number): BillTarget => ({ kind: 'ip', id });
+const asTarget = (t: number | BillTarget): BillTarget => (typeof t === 'number' ? ip(t) : t);
+
+/** Locks the bill account of an admission or ER case; fromDate = first day a charge may be dated. */
+async function lockTarget(manager: EntityManager, target: BillTarget) {
+  if (target.kind === 'ip') return { account: await lockAccount(manager, target.id), fromDate: (await admissionRow(manager, target.id)).admittedOn };
+  return { account: await lockEmergencyAccount(manager, target.id), fromDate: (await emergencyRow(manager, target.id)).admittedOn };
+}
+
 const tariffView = (row: Record<string, unknown>) => ({ ...row, id: Number(row.id), wardId: Number(row.wardId), bedId: row.bedId == null ? null : Number(row.bedId), dailyRate: Number(row.dailyRate), isActive: Boolean(Number(row.isActive)) });
 
 interface AccrualResult { from: string | null; to: string | null; created: number; cancelled: number; unchanged: number; waived: number; missingTariffDays: string[] }
@@ -105,9 +116,15 @@ async function accrueRoomCharges(manager: EntityManager, account: InpatientBilli
   return result;
 }
 
-async function loadBill(manager: EntityManager, admissionId: number) {
-  const admission = await admissionRow(manager, admissionId);
-  const account = await manager.getRepository(InpatientBillingAccount).findOne({ where: { admissionId } });
+async function loadBill(manager: EntityManager, target: BillTarget) {
+  const admission = target.kind === 'ip' ? await admissionRow(manager, target.id) : await emergencyRow(manager, target.id);
+  const account = await manager.getRepository(InpatientBillingAccount).findOne({ where: target.kind === 'ip' ? { admissionId: target.id } : { emergencyCaseId: target.id } });
+  // An ER bill whose patient was admitted: its lines are on this inpatient bill now.
+  let movedTo: { admissionId: number; admissionNumber: string } | null = null;
+  if (account?.status === 'moved' && account.movedToAccountId) {
+    const [m] = await manager.query('SELECT a.id, a.admission_number AS admissionNumber FROM inpatient_billing_accounts acc JOIN admissions a ON a.id = acc.admission_id WHERE acc.id = ?', [account.movedToAccountId]);
+    if (m) movedTo = { admissionId: Number(m.id), admissionNumber: String(m.admissionNumber) };
+  }
   const lines = account ? (await manager.query(
     `SELECT c.id, c.category, c.bill_head AS billHead, c.gst_rate AS gstRate, DATE_FORMAT(c.charge_date, '%Y-%m-%d') AS chargeDate, c.description, c.charge_master_id AS chargeMasterId, c.doctor_id AS doctorId,
        d.name AS doctorName, c.allocation_id AS allocationId, c.quantity, c.unit_price AS unitPrice, c.amount, c.status, c.cancel_reason AS cancelReason,
@@ -136,6 +153,7 @@ async function loadBill(manager: EntityManager, admissionId: number) {
   }
   const appliedCents = advances.reduce((s: number, a: { appliedAmount: number }) => s + cents(a.appliedAmount), 0);
   return {
+    kind: target.kind, movedTo,
     admission,
     account: account ? { id: account.id, status: account.status, invoiceId: account.invoiceId, finalizedAt: account.finalizedAt, discount: Number(account.discount), tax: Number(account.tax) } : { id: null, status: 'open' as const, invoiceId: null, finalizedAt: null, discount: 0, tax: 0 },
     lines, advances, byCategory, byHead: totalsByHead(lines as Array<{ head: (typeof BILL_HEADS)[number][0]; status: string; amount: number }>), invoice,
@@ -257,7 +275,8 @@ export const inpatientBillingService = {
     return (await this.tariffs({ includeInactive: 'true', wardId: tariff.wardId })).find((t: { id: number }) => t.id === id);
   },
 
-  async bill(admissionId: number) { return loadBill(AppDataSource.manager, admissionId); },
+  async bill(admissionId: number) { return loadBill(AppDataSource.manager, ip(admissionId)); },
+  async billFor(target: BillTarget) { return loadBill(AppDataSource.manager, target); },
 
   async accrueRoomCharges(admissionId: number, userId: number) {
     const result = await AppDataSource.transaction(async (manager) => {
@@ -268,14 +287,14 @@ export const inpatientBillingService = {
     return { accrual: result, bill: await this.bill(admissionId) };
   },
 
-  async addCharge(admissionId: number, input: ChargeInput, userId: number) {
+  async addCharge(t: number | BillTarget, input: ChargeInput, userId: number) {
+    const target = asTarget(t);
     await AppDataSource.transaction(async (manager) => {
-      const account = await lockAccount(manager, admissionId);
+      const { account, fromDate } = await lockTarget(manager, target);
       assertOpen(account);
-      const adm = await admissionRow(manager, admissionId);
       const now = await today(manager);
       const chargeDate = input.chargeDate ?? now;
-      if (chargeDate < adm.admittedOn || chargeDate > now) throw new ValidationError('Charge date must be between the admission date and today');
+      if (chargeDate < fromDate || chargeDate > now) throw new ValidationError(target.kind === 'ip' ? 'Charge date must be between the admission date and today' : 'Charge date must be between the emergency visit date and today');
       let description = input.description || null;
       let unitPrice = input.unitPrice ?? null;
       let chargeMasterId: number | null = null;
@@ -315,25 +334,26 @@ export const inpatientBillingService = {
       const amount = lineAmountCents(input.quantity, unitPrice);
       const repo = manager.getRepository(InpatientCharge);
       await repo.save(repo.create({
-        accountId: account.id, admissionId, category: input.category, billHead: billHead ?? headOfLine({ category: input.category, description }), chargeDate, description: description.slice(0, 255), chargeMasterId, doctorId,
+        accountId: account.id, admissionId: account.admissionId, category: input.category, billHead: billHead ?? headOfLine({ category: input.category, description }), chargeDate, description: description.slice(0, 255), chargeMasterId, doctorId,
         wardId: null, bedId: null, allocationId: null, quantity: input.quantity.toFixed(2), unitPrice: unitPrice.toFixed(2), amount: fromCents(amount), gstRate,
         status: 'active', accrualKey: null, createdByUserId: userId,
       }));
     });
-    return this.bill(admissionId);
+    return this.billFor(target);
   },
 
   /**
    * Corrects a bill line in place (no extra cancelled copy on the bill). What changed is written to the patient's
    * audit log. Room rent (recalculated from the ward rate) and ward-issued medicines cannot be edited.
    */
-  async updateCharge(admissionId: number, chargeId: number, input: UpdateChargeInput, userId: number) {
+  async updateCharge(t: number | BillTarget, chargeId: number, input: UpdateChargeInput, userId: number) {
+    const target = asTarget(t);
     await AppDataSource.transaction(async (manager) => {
-      const account = await lockAccount(manager, admissionId);
+      const { account } = await lockTarget(manager, target);
       assertOpen(account);
       const repo = manager.getRepository(InpatientCharge);
       const charge = await repo.createQueryBuilder('charge').setLock('pessimistic_write').where('charge.id = :chargeId AND charge.account_id = :accountId', { chargeId, accountId: account.id }).getOne();
-      if (!charge) throw new NotFoundError('Charge line not found on this admission');
+      if (!charge) throw new NotFoundError('Charge line not found on this bill');
       if (charge.status !== 'active') throw new ConflictError('A removed line cannot be edited');
       if (charge.category === 'room') throw new ConflictError('Room rent comes from the ward rate: change the rate and press Add room rent');
       if (charge.category === 'pharmacy' && charge.allocationId) throw new ConflictError('Ward-issued medicines are corrected by returning the medicine to pharmacy');
@@ -357,47 +377,50 @@ export const inpatientBillingService = {
       const after = { description: charge.description, billHead: charge.billHead, quantity: charge.quantity, unitPrice: charge.unitPrice, gstRate: charge.gstRate, doctorId: charge.doctorId, amount: charge.amount };
       await manager.getRepository(PatientAuditLog).save({ patientId: account.patientId, action: 'inpatient_charge_edited', changedById: userId, changeSummary: `Bill line edited: ${before.description} → ${after.description} (${before.amount} → ${after.amount})`.slice(0, 255), beforeData: JSON.stringify(before), afterData: JSON.stringify(after) });
     });
-    return this.bill(admissionId);
+    return this.billFor(target);
   },
 
-  async cancelCharge(admissionId: number, chargeId: number, reason: string, userId: number) {
+  async cancelCharge(t: number | BillTarget, chargeId: number, reason: string, userId: number) {
+    const target = asTarget(t);
     await AppDataSource.transaction(async (manager) => {
-      const account = await lockAccount(manager, admissionId);
+      const { account } = await lockTarget(manager, target);
       assertOpen(account);
       const repo = manager.getRepository(InpatientCharge);
       const charge = await repo.createQueryBuilder('charge').setLock('pessimistic_write').where('charge.id = :chargeId AND charge.account_id = :accountId', { chargeId, accountId: account.id }).getOne();
-      if (!charge) throw new NotFoundError('Charge line not found on this admission');
+      if (!charge) throw new NotFoundError('Charge line not found on this bill');
       if (charge.status !== 'active') throw new ConflictError('Charge line is already cancelled');
       // Ward-issued medicines (from Medora stock) are credited by returning them; a medicine added on the bill is removed like any charge.
       if (charge.category === 'pharmacy' && charge.allocationId) throw new ConflictError('Ward-issued medicines are credited by returning the medicine to pharmacy');
       // Room lines keep their accrual key so the day stays waived on later recalculation.
       await repo.save(cancelCharge(charge, reason, userId, charge.category === 'room'));
     });
-    return this.bill(admissionId);
+    return this.billFor(target);
   },
 
-  async addAdvance(admissionId: number, input: AdvanceInput, userId: number) {
+  async addAdvance(t: number | BillTarget, input: AdvanceInput, userId: number) {
+    const target = asTarget(t);
     await AppDataSource.transaction(async (manager) => {
-      const account = await lockAccount(manager, admissionId);
+      const { account } = await lockTarget(manager, target);
       assertOpen(account);
       const repo = manager.getRepository(InpatientAdvance);
-      await repo.save(repo.create({ accountId: account.id, admissionId, receiptNumber: await nextSequenceNumber(manager, 'IPB_ADV', 'IPA', 6), amount: input.amount.toFixed(2), method: input.method, reference: input.reference || null, status: 'active', receivedByUserId: userId, appliedPaymentId: null, appliedAmount: '0.00' }));
+      await repo.save(repo.create({ accountId: account.id, admissionId: account.admissionId, receiptNumber: target.kind === 'er' ? await nextSequenceNumber(manager, 'ER_ADV', 'ERA', 6) : await nextSequenceNumber(manager, 'IPB_ADV', 'IPA', 6), amount: input.amount.toFixed(2), method: input.method, reference: input.reference || null, status: 'active', receivedByUserId: userId, appliedPaymentId: null, appliedAmount: '0.00' }));
     });
-    return this.bill(admissionId);
+    return this.billFor(target);
   },
 
-  async cancelAdvance(admissionId: number, advanceId: number, reason: string, userId: number) {
+  async cancelAdvance(t: number | BillTarget, advanceId: number, reason: string, userId: number) {
+    const target = asTarget(t);
     await AppDataSource.transaction(async (manager) => {
-      const account = await lockAccount(manager, admissionId);
+      const { account } = await lockTarget(manager, target);
       assertOpen(account);
       const repo = manager.getRepository(InpatientAdvance);
       const advance = await repo.createQueryBuilder('advance').setLock('pessimistic_write').where('advance.id = :advanceId AND advance.account_id = :accountId', { advanceId, accountId: account.id }).getOne();
-      if (!advance) throw new NotFoundError('Advance not found on this admission');
+      if (!advance) throw new NotFoundError('Advance not found on this bill');
       if (advance.status !== 'active') throw new ConflictError('Advance is already cancelled');
       advance.status = 'cancelled'; advance.cancelReason = reason; advance.cancelledByUserId = userId; advance.cancelledAt = new Date();
       await repo.save(advance);
     });
-    return this.bill(admissionId);
+    return this.billFor(target);
   },
 
   /**
@@ -461,7 +484,140 @@ export const inpatientBillingService = {
     });
     return { ...outcome, ...(await this.bill(admissionId)) };
   },
+
+  /**
+   * Final bill for a patient who went home from the ER (a patient admitted from the ER has these lines on the inpatient
+   * bill instead). One invoice from the running bill, each line under its heading as section, so it prints like an OP
+   * bill titled "Emergency Bill". Advances are applied first, then the payments taken now (one or split).
+   */
+  async emergencyFinalize(caseId: number, input: EmergencyFinalizeInput, userId: number) {
+    const target: BillTarget = { kind: 'er', id: caseId };
+    await AppDataSource.transaction(async (manager) => {
+      const account = await lockEmergencyAccount(manager, caseId);
+      assertOpen(account, 'finalized again');
+      const er = await emergencyRow(manager, caseId);
+      if (er.caseStatus === 'admitted') throw new ConflictError('The patient was admitted: the ER charges belong on the inpatient bill');
+      const charges = await manager.getRepository(InpatientCharge).find({ where: { accountId: account.id, status: 'active' }, order: { chargeDate: 'ASC', id: 'ASC' } });
+      if (!charges.length) throw new ValidationError('There are no charges to bill');
+      const subtotal = charges.reduce((sum, c) => sum + cents(c.amount), 0);
+      const discount = cents(input.discount);
+      if (discount > subtotal) throw new ValidationError('Discount cannot exceed the bill subtotal');
+      const total = subtotal - discount;
+      assertInvoiceAmount(subtotal);
+      const invoiceRepo = manager.getRepository(Invoice);
+      const invoice = await invoiceRepo.save(invoiceRepo.create({
+        invoiceNumber: await nextSequenceNumber(manager, 'INV', 'INV', 6), patientId: account.patientId, status: 'open',
+        subtotal: fromCents(subtotal), discount: fromCents(discount), tax: '0.00', total: fromCents(total), paidAmount: '0.00', balanceAmount: fromCents(total),
+        dueDate: null, notes: [`Emergency bill | Case: ${er.admissionNumber}`, input.notes || null].filter(Boolean).join(' | '), createdById: userId,
+      }));
+      const itemRepo = manager.getRepository(InvoiceItem);
+      await itemRepo.save(charges.map((c) => itemRepo.create({
+        invoiceId: invoice.id, chargeId: c.chargeMasterId, description: c.description.slice(0, 255), quantity: c.quantity, unitPrice: c.unitPrice, total: c.amount,
+        gstRate: c.gstRate, section: BILL_HEAD_LABEL[headOfLine(c)] ?? null, doctorId: c.doctorId,
+      })));
+      const paymentRepo = manager.getRepository(Payment);
+      let paid = 0;
+      const advanceRepo = manager.getRepository(InpatientAdvance);
+      const advances = await advanceRepo.createQueryBuilder('advance').setLock('pessimistic_write')
+        .where('advance.account_id = :accountId AND advance.status = :status AND advance.applied_payment_id IS NULL', { accountId: account.id, status: 'active' })
+        .orderBy('advance.received_at', 'ASC').addOrderBy('advance.id', 'ASC').getMany();
+      for (const advance of advances) {
+        const apply = Math.min(cents(advance.amount), total - paid);
+        if (apply <= 0) break;
+        const payment = await paymentRepo.save(paymentRepo.create({ invoiceId: invoice.id, amount: fromCents(apply), method: 'ipd_advance', referenceNumber: advance.receiptNumber, paidAt: new Date(), createdById: userId }));
+        advance.appliedPaymentId = payment.id; advance.appliedAmount = fromCents(apply);
+        await advanceRepo.save(advance);
+        paid += apply;
+      }
+      for (const p of input.payments) {
+        const amount = cents(p.amount);
+        if (paid + amount > total) throw new ValidationError(`Payment is more than the balance of ${fromCents(total - paid)}`);
+        await paymentRepo.save(paymentRepo.create({ invoiceId: invoice.id, amount: fromCents(amount), method: p.method, referenceNumber: p.reference || `ER bill ${invoice.invoiceNumber}`, paidAt: new Date(), createdById: userId }));
+        paid += amount;
+      }
+      if (paid > 0 || total === 0) {
+        invoice.paidAmount = fromCents(paid); invoice.balanceAmount = fromCents(total - paid); invoice.status = total - paid === 0 ? 'paid' : 'partially_paid';
+        await invoiceRepo.save(invoice);
+      }
+      account.status = 'finalized'; account.invoiceId = invoice.id; account.discount = fromCents(discount); account.tax = '0.00';
+      account.finalizedAt = new Date(); account.finalizedByUserId = userId;
+      await manager.getRepository(InpatientBillingAccount).save(account);
+    });
+    return this.billFor(target);
+  },
+
+  /**
+   * Everyone with a bill in progress, one row each: patients in the ER, admitted patients, and discharged patients whose
+   * final bill is not made yet (show 'all' adds finished bills of the last 60 days). Charges so far exclude room rent
+   * not yet added (it is added at the final bill).
+   */
+  async patientBills(filters: PatientBillsInput) {
+    const all = filters.show === 'all';
+    const term = filters.search?.trim();
+    const sums = `COALESCE((SELECT SUM(c.amount) FROM inpatient_charges c WHERE c.account_id = acc.id AND c.status = 'active'), 0) AS charges,
+       COALESCE((SELECT SUM(x.amount) FROM inpatient_advances x WHERE x.account_id = acc.id AND x.status = 'active'), 0) AS advances,
+       COALESCE((SELECT COUNT(*) FROM inpatient_charges c WHERE c.account_id = acc.id AND c.status = 'active'), 0) AS lineCount,
+       inv.invoice_number AS invoiceNumber, inv.total AS invoiceTotal, inv.balance_amount AS invoiceBalance`;
+    const search = (numberCol: string) => (term ? ` AND (p.mrd_number LIKE ? OR CONCAT_WS(' ', p.first_name, p.middle_name, p.last_name) LIKE ? OR ${numberCol} LIKE ?)` : '');
+    const params = term ? [like(term), like(term), like(term)] : [];
+    const ipRows = await AppDataSource.query(
+      `SELECT 'ip' AS kind, a.id, a.admission_number AS number, a.patient_id AS patientId, p.mrd_number AS mrdNumber, CONCAT_WS(' ', p.first_name, p.middle_name, p.last_name) AS patientName,
+         CONCAT(w.name, ' / ', b.number) AS place, a.status AS stayStatus, a.admitted_at AS since, a.discharged_at AS leftAt, COALESCE(acc.status, 'open') AS billStatus, ${sums}
+       FROM admissions a JOIN patients p ON p.id = a.patient_id JOIN beds b ON b.id = a.bed_id JOIN wards w ON w.id = b.ward_id
+       LEFT JOIN inpatient_billing_accounts acc ON acc.admission_id = a.id LEFT JOIN invoices inv ON inv.id = acc.invoice_id
+       WHERE (a.status <> 'discharged' OR COALESCE(acc.status, 'open') = 'open'${all ? ' OR a.discharged_at >= NOW() - INTERVAL 60 DAY' : ''})${search('a.admission_number')}
+       ORDER BY a.admitted_at DESC LIMIT 300`, params);
+    const erRows = await AppDataSource.query(
+      `SELECT 'er' AS kind, e.id, e.case_number AS number, e.patient_id AS patientId, p.mrd_number AS mrdNumber, CONCAT_WS(' ', p.first_name, p.middle_name, p.last_name) AS patientName,
+         'Emergency' AS place, e.status AS stayStatus, e.triaged_at AS since, e.disposition_at AS leftAt, COALESCE(acc.status, 'open') AS billStatus, ${sums}
+       FROM emergency_cases e JOIN patients p ON p.id = e.patient_id
+       LEFT JOIN inpatient_billing_accounts acc ON acc.emergency_case_id = e.id LEFT JOIN invoices inv ON inv.id = acc.invoice_id
+       WHERE COALESCE(acc.status, 'open') <> 'moved'
+         AND (e.status IN ('waiting', 'in_care')
+           OR (acc.status = 'open' AND (EXISTS (SELECT 1 FROM inpatient_charges c WHERE c.account_id = acc.id AND c.status = 'active') OR EXISTS (SELECT 1 FROM inpatient_advances x WHERE x.account_id = acc.id AND x.status = 'active')))
+           ${all ? "OR (acc.status = 'finalized' AND e.disposition_at >= NOW() - INTERVAL 60 DAY)" : ''})${search('e.case_number')}
+       ORDER BY e.triaged_at DESC LIMIT 300`, params);
+    return [...erRows, ...ipRows].map((r: Record<string, unknown>) => {
+      const charges = Number(r.charges); const advances = Number(r.advances);
+      const finalized = r.billStatus === 'finalized';
+      return {
+        kind: r.kind as 'ip' | 'er', id: Number(r.id), number: String(r.number), patientId: Number(r.patientId), mrdNumber: r.mrdNumber, patientName: r.patientName, place: r.place,
+        stayStatus: r.stayStatus, since: r.since, leftAt: r.leftAt, billStatus: r.billStatus, lineCount: Number(r.lineCount), charges, advances,
+        invoiceNumber: r.invoiceNumber ?? null,
+        balance: finalized ? Number(r.invoiceBalance ?? 0) : Number(fromCents(cents(charges) - cents(advances))),
+      };
+    }).sort((a, b) => new Date(String(b.since)).getTime() - new Date(String(a.since)).getTime());
+  },
+
 };
 
 export type InpatientBill = Awaited<ReturnType<typeof loadBill>>;
 export const _internal = { accrueRoomCharges, In };
+
+/**
+ * Patient admitted from the ER: the ER running bill (lines and advances) moves onto the inpatient bill, each line tagged
+ * with the ER case number, and the ER bill is marked 'moved'. caseIds: only those cases; otherwise every ER case of the
+ * patient that is still in the ER. Runs inside the admission / ER disposition transaction.
+ */
+export async function moveEmergencyBillsToAdmission(manager: EntityManager, admissionId: number, userId: number | null, caseIds?: number[]) {
+  const [adm] = await manager.query('SELECT patient_id AS patientId FROM admissions WHERE id = ?', [admissionId]);
+  if (!adm) return 0;
+  const rows: Array<{ id: number; caseNumber: string }> = caseIds?.length
+    ? await manager.query(`SELECT acc.id, e.case_number AS caseNumber FROM inpatient_billing_accounts acc JOIN emergency_cases e ON e.id = acc.emergency_case_id WHERE acc.status = 'open' AND acc.emergency_case_id IN (${caseIds.map(() => '?').join(',')}) FOR UPDATE`, caseIds)
+    : await manager.query("SELECT acc.id, e.case_number AS caseNumber FROM inpatient_billing_accounts acc JOIN emergency_cases e ON e.id = acc.emergency_case_id WHERE acc.status = 'open' AND acc.patient_id = ? AND e.status IN ('waiting', 'in_care') FOR UPDATE", [Number(adm.patientId)]);
+  if (!rows.length) return 0;
+  const target = await lockAccount(manager, admissionId);
+  if (target.status !== 'open') return 0;
+  let moved = 0;
+  for (const row of rows) {
+    const from = Number(row.id);
+    await manager.query("UPDATE inpatient_charges SET description = LEFT(CONCAT(description, ' (', ?, ')'), 255) WHERE account_id = ? AND LOCATE(?, description) = 0", [row.caseNumber, from, row.caseNumber]);
+    const [{ n }] = await manager.query("SELECT COUNT(*) AS n FROM inpatient_charges WHERE account_id = ? AND status = 'active'", [from]);
+    await manager.query('UPDATE inpatient_charges SET account_id = ?, admission_id = ? WHERE account_id = ?', [target.id, admissionId, from]);
+    await manager.query('UPDATE inpatient_advances SET account_id = ?, admission_id = ? WHERE account_id = ?', [target.id, admissionId, from]);
+    await manager.query("UPDATE inpatient_billing_accounts SET status = 'moved', moved_to_account_id = ? WHERE id = ?", [target.id, from]);
+    await manager.getRepository(PatientAuditLog).save({ patientId: Number(adm.patientId), action: 'emergency_bill_moved', changedById: userId, changeSummary: `ER bill ${row.caseNumber} (${Number(n)} line(s)) moved to the inpatient bill`, beforeData: null, afterData: JSON.stringify({ fromAccountId: from, toAccountId: target.id }) });
+    moved += 1;
+  }
+  return moved;
+}

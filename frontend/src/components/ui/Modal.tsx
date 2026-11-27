@@ -7,7 +7,7 @@ interface ModalProps {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg';
   squared?: boolean;
 }
 
@@ -24,7 +24,7 @@ export function Modal({
 
   const className = [
     'ui-modal',
-    size === 'sm' ? 'ui-modal--sm' : '',
+    size === 'sm' ? 'ui-modal--sm' : size === 'lg' ? 'ui-modal--lg' : '',
     squared ? 'ui-modal--squared' : '',
   ]
     .filter(Boolean)

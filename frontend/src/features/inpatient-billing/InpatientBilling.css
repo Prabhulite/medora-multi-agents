@@ -64,14 +64,14 @@
 .ipb2__lines-head h3 { margin: 0; font-size: 1rem; }
 .ipb2__lines-head span { color: #6b7280; font-size: .82rem; }
 .ipb2__lines .ipb2__muted { padding: 4px 16px 14px; }
-.ipb2 table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-.ipb2 th { text-align: left; padding: 8px 16px; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7b73; border-bottom: 1px solid #e8efeb; }
-.ipb2 td { padding: 9px 16px; border-bottom: 1px solid #f0f4f2; vertical-align: top; }
-.ipb2 td small { display: block; color: #7a8a82; font-size: .78rem; margin-top: 2px; }
+.ipb2 table, .ipb2__bill table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.ipb2 th, .ipb2__bill th { text-align: left; padding: 8px 16px; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6b7b73; border-bottom: 1px solid #e8efeb; }
+.ipb2 td, .ipb2__bill td { padding: 9px 16px; border-bottom: 1px solid #f0f4f2; vertical-align: top; }
+.ipb2 td small, .ipb2__bill td small { display: block; color: #7a8a82; font-size: .78rem; margin-top: 2px; }
 .ipb2 .num { text-align: right; white-space: nowrap; }
 .ipb2 .nowrap { white-space: nowrap; }
-.ipb2 tr.is-cancelled td { color: #9ca3af; text-decoration: line-through; }
-.ipb2 tr.is-cancelled td small { text-decoration: none; }
+.ipb2 tr.is-cancelled td, .ipb2__bill tr.is-cancelled td { color: #9ca3af; text-decoration: line-through; }
+.ipb2 tr.is-cancelled td small, .ipb2__bill tr.is-cancelled td small { text-decoration: none; }
 :root .ipb2 .ipb2__link, :root .ipb2__form .ipb2__link { background: none !important; border: 0 !important; padding: 0 !important; min-height: 0 !important; color: #b42318 !important; text-decoration: underline; cursor: pointer; font-size: .85rem; box-shadow: none !important; }
 :root .ipb2__picked .ipb2__link { color: #13804e !important; }
 .ipb2__summary summary { cursor: pointer; padding: 10px 16px; font-weight: 600; }
@@ -118,3 +118,31 @@
 .ipb2__line-actions .ipb2__line-btn.is-remove { background: #fdecea !important; color: #b42318 !important; border: 1px solid #f0b4ad !important; }
 .ipb2__line-actions .ipb2__line-btn.is-remove:hover { background: #b42318 !important; color: #fff !important; }
 .ipb2__show-removed { display: inline-flex; align-items: center; gap: 5px; margin-left: 14px; font-size: 12px; color: #5b6b63; cursor: pointer; }
+
+/* Bill editor (shared by Inpatient billing, Patient bills and the ER bill) */
+.ipb2__layout > main { min-width: 0; }
+.ipb2__who-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+
+/* Patient bills: one table of every running bill */
+.pbills { display: grid; gap: 14px; }
+.pbills__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.pbills__bar input[type=search] { flex: 1 1 260px; max-width: 420px; height: 38px; padding: 0 12px; border: 1px solid #cfdad4; border-radius: 8px; font: inherit; }
+.pbills__bar label { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; cursor: pointer; }
+.pbills__bar .pbills__actions { margin-left: auto; display: flex; gap: 8px; }
+.pbills__summary { display: flex; flex-wrap: wrap; gap: 10px; }
+.pbills__summary div { background: #fff; border: 1px solid #dfe8e3; border-radius: 10px; padding: 10px 14px; min-width: 150px; }
+.pbills__summary span { display: block; font-size: 12px; color: #5b6b63; text-transform: uppercase; letter-spacing: .04em; font-weight: 700; }
+.pbills__summary strong { font-size: 1.15rem; }
+.pbills__table { overflow-x: auto; background: #fff; border: 1px solid #dfe8e3; border-radius: 12px; }
+.pbills__table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.pbills__table th { text-align: left; padding: 10px 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #5b6b63; background: #f4f7f5; white-space: nowrap; }
+.pbills__table td { padding: 10px 12px; border-top: 1px solid #e8eee9; vertical-align: middle; }
+.pbills__table tbody tr:hover td { background: #f6faf7; }
+.pbills__table .num { text-align: right; white-space: nowrap; }
+.pbills__table small { display: block; color: #5b6b63; font-size: 12px; }
+.pbills__kind { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.pbills__kind--er { background: #fdecec; color: #a32020; }
+.pbills__kind--ip { background: #e6f4ec; color: #1f7a45; }
+.pbills__due { color: #b42318; font-weight: 700; }
+.pbills__credit { color: #1f7a45; font-weight: 700; }
+@media (max-width: 760px) { .pbills__bar .pbills__actions { margin-left: 0; } }
