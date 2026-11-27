@@ -15,6 +15,8 @@ param(
 )
 . "$PSScriptRoot\scripts\common.ps1"
 Assert-Admin
+$os = [Environment]::OSVersion.Version
+if ($os.Major -lt 10) { throw "This computer runs an old Windows (version $os). Medora needs Windows 10 or 11 (or Windows Server 2016+). Upgrade Windows first; nothing was installed." }
 $package = $PSScriptRoot
 $version = Get-Content -LiteralPath (Join-Path $package 'version.json') -Raw | ConvertFrom-Json
 $p = Get-MedoraPaths $Root

@@ -9,9 +9,9 @@ Before you start
 
 Install (once)
   1. Unpack this zip to any folder (e.g. Desktop\medora-setup).
-  2. Open PowerShell as Administrator in that folder and run:
-        powershell -ExecutionPolicy Bypass -File .\Install-Medora.ps1
-     Optional: -UpdateUrl https://your-update-address/medora   -BackupCopyDir D:\MedoraBackups
+  2. Double-click Install-Medora.cmd and click Yes (it needs administrator rights).
+     Or, in PowerShell as Administrator:  powershell -ExecutionPolicy Bypass -File .\Install-Medora.ps1
+     Options (PowerShell way only): -UpdateUrl https://your-update-address/medora   -BackupCopyDir D:\MedoraBackups
   3. It prints the addresses to open on other computers and tablets, e.g.
         http://192.168.1.20:8080   (admin / reception / billing / nurses)
         http://192.168.1.20:8081   (doctors)
