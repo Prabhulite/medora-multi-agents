@@ -122,6 +122,17 @@ try {
   // Remember me: the session cookie lasts 30 days instead of 8 hours.
   const loginCookie = async (rememberMe?: boolean) => (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'integration_admin', password: 'Temporary!Pass123', ...(rememberMe === undefined ? {} : { rememberMe }) }) })).headers.get('set-cookie') ?? '';
   assert.match(await loginCookie(true), /Max-Age=2592000;/, 'Remember me: cookie lasts 30 days');
+  // The admin and doctor portals keep separate sign-ins: signing in on one must not replace the other's session.
+  const portalLogin = async (portal: string, username: string) => (await fetch(`${base}/api/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-medora-portal': portal }, body: JSON.stringify({ username, password: 'Temporary!Pass123' }) })).headers.get('set-cookie') ?? '';
+  const adminCookie = (await portalLogin('admin', 'integration_admin')).split(';')[0];
+  const doctorCookie = (await portalLogin('doctor', 'integration_doctor')).split(';')[0];
+  assert.match(adminCookie, /^medora_session=./, 'Admin portal uses the admin session cookie');
+  assert.match(doctorCookie, /^medora_doctor_session=./, 'Doctor portal uses its own session cookie');
+  const whoAmI = async (portal: string) => (await fetch(`${base}/api/auth/me${portal === 'stream' ? '?portal=doctor' : ''}`, { headers: { cookie: `${adminCookie}; ${doctorCookie}`, ...(portal === 'stream' ? {} : { 'x-medora-portal': portal }) } }).then((r) => r.json())).data?.username;
+  assert.equal(await whoAmI('admin'), 'integration_admin', 'Admin portal still signed in as admin after a doctor signs in');
+  assert.equal(await whoAmI('doctor'), 'integration_doctor', 'Doctor portal reads only the doctor session');
+  assert.equal(await whoAmI('stream'), 'integration_doctor', 'Header-less requests can name the portal with ?portal=');
+  assert.equal((await fetch(`${base}/api/auth/me`, { headers: { cookie: adminCookie, 'x-medora-portal': 'doctor' } })).status, 401, 'Doctor portal never falls back to the admin session');
   const { authService: auth } = await import('./modules/auth/services/auth.service.js');
   assert.equal((await auth.login({ username: 'integration_admin', password: 'Temporary!Pass123' })).sessionSeconds, 28800, 'Normal sign-in lasts 8 hours');
   assert.equal((await auth.login({ username: 'integration_admin', password: 'Temporary!Pass123', rememberMe: true })).sessionSeconds, 30 * 86400);

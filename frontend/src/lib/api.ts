@@ -3,12 +3,16 @@ import type { ApiResponse } from '../types';
 import { humanizeKey } from './labels';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
+/** Which portal this build is: the doctor portal and the admin portal keep separate sign-ins. */
+export const PORTAL = import.meta.env.MODE === 'doctor' ? 'doctor' : 'admin';
 
 export const api = axios.create({
   baseURL: API_URL,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
+    // Each portal keeps its own sign-in (see backend session-cookie.ts).
+    'X-Medora-Portal': PORTAL,
   },
 });
 

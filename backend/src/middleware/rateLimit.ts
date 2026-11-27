@@ -1,3 +1,4 @@
+import { readSessionCookie } from '../shared/utils/session-cookie.js';
 import type { Request, Response, NextFunction } from 'express';
 import { createHash } from 'node:crypto';
 import { AppError } from '../shared/errors/AppError.js';
@@ -8,7 +9,7 @@ import { AppError } from '../shared/errors/AppError.js';
  */
 export function sessionOrIp(req: Request): string {
   const header = req.headers.authorization?.replace(/^Bearer\s+/i, '');
-  const cookie = /(?:^|;\s*)medora_session=([^;]+)/.exec(req.headers.cookie ?? '')?.[1];
+  const cookie = readSessionCookie(req);
   const token = header || cookie;
   return token ? `s:${createHash('sha256').update(token).digest('hex').slice(0, 24)}` : `ip:${req.ip}`;
 }

@@ -1,3 +1,4 @@
+import { readSessionCookie } from '../shared/utils/session-cookie.js';
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
@@ -12,8 +13,7 @@ export async function authenticate(
 ): Promise<void> {
   try {
     const header = req.headers.authorization;
-    const cookieHeader = req.headers.cookie || '';
-    const cookieToken = cookieHeader.split(';').map((part) => part.trim()).find((part) => part.startsWith('medora_session='))?.slice('medora_session='.length);
+    const cookieToken = readSessionCookie(req);
     const token = header?.startsWith('Bearer ') ? header.slice(7) : cookieToken;
     if (!token) {
       throw new UnauthorizedError('Missing or invalid authorization header');

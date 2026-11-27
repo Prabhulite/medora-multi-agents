@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { PORTAL } from '../../lib/api';
 
 const API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -17,7 +18,7 @@ export function useQueueLive(onChange: () => void) {
     let connectedOnce = false;
     const fire = () => callback.current();
     const open = () => {
-      source = new EventSource(`${API_URL}/visits/queue-stream`, { withCredentials: true });
+      source = new EventSource(`${API_URL}/visits/queue-stream?portal=${PORTAL}`, { withCredentials: true });
       source.addEventListener('queue', fire);
       source.addEventListener('hello', () => { if (connectedOnce) fire(); connectedOnce = true; });
     };
