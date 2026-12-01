@@ -10,6 +10,7 @@ import { getErrorMessage } from '../../lib/api';
 import { LabTestsTab, RadiologyTab } from './CatalogTabs';
 import { AllergyGroupsTab } from './AllergyGroupsTab';
 import { SurgeryRatesTab } from './SurgeryRatesTab';
+import { PackagesTab } from './PackagesTab';
 import { ServicesPage } from '../services/ServicesPage';
 import { VaccineCatalogPanel } from '../vaccination/VaccineCatalogPanel';
 import { buildXlsx, downloadBlob, readSpreadsheet } from '../../lib/spreadsheet';
@@ -25,7 +26,7 @@ const blank: MedicineFields = { brandName: '', genericName: '', form: '', streng
  * Medicine list doctors prescribe from. Only names: stock and billing are kept in the hospital's own pharmacy software.
  * Doctors and admins add a medicine, correct a name, switch one off, or bring the whole list in from Excel.
  */
-type CatalogTab = 'medicines' | 'lab' | 'radiology' | 'vaccines' | 'services' | 'surgeries' | 'allergy';
+type CatalogTab = 'medicines' | 'lab' | 'radiology' | 'vaccines' | 'services' | 'surgeries' | 'packages' | 'allergy';
 
 /**
  * Price list: what the hospital offers, one tab each: medicines doctors prescribe, lab tests, scans / X-rays, vaccines,
@@ -42,6 +43,7 @@ export function MedicinesPage() {
     { key: 'vaccines', label: 'Vaccines', ok: hasPermission(user, 'vaccination.view') },
     { key: 'services', label: 'Services', ok: hasPermission(user, 'services.view') },
     { key: 'surgeries', label: 'Surgeries', ok: hasAnyPermission(user, ['surgery.view', 'services.view', 'billing.view']) },
+    { key: 'packages', label: 'Packages', ok: hasAnyPermission(user, ['inpatient_billing.view', 'billing.view']) },
     { key: 'allergy', label: 'Allergy groups', ok: hasPermission(user, 'clinical.view') },
   ].filter((t) => t.ok) as Array<{ key: CatalogTab; label: string; ok: boolean }>;
   const asked = params.get('tab') as CatalogTab | null;
@@ -56,6 +58,7 @@ export function MedicinesPage() {
     {tab === 'vaccines' ? <VaccineCatalogPanel /> : null}
     {tab === 'services' ? <ServicesPage embedded /> : null}
     {tab === 'surgeries' ? <SurgeryRatesTab canManage={hasAnyPermission(user, ['surgery.update', 'services.update'])} /> : null}
+    {tab === 'packages' ? <PackagesTab canManage={hasPermission(user, 'inpatient_billing.manage')} /> : null}
     {tab === 'allergy' ? <AllergyGroupsTab canManage={hasPermission(user, 'clinical.update')} /> : null}
   </div>;
 }

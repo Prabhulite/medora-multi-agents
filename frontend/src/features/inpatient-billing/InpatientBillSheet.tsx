@@ -64,6 +64,11 @@ export function InpatientBillSheet({ bill, letterhead }: { bill: Bill; letterhea
       </tbody>
     </table>
 
+    {bill.treatmentPackage && bill.lines.some((l) => l.status === 'in_package') ? <section className="ip-bill__package">
+      <h3>Included in the package “{bill.treatmentPackage.name}” (not charged separately)</h3>
+      <p>{bill.lines.filter((l) => l.status === 'in_package').map((l) => `${new Date(`${l.chargeDate}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} ${l.description}${l.quantity !== 1 ? ` × ${l.quantity}` : ''}`).join('; ')}</p>
+    </section> : null}
+
     <table className="ip-bill__totals">
       <tbody>
         <tr><td>Gross amount</td><td className="num">{money(bill.totals.gross)}</td></tr>

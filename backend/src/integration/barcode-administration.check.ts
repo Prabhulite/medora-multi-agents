@@ -15,14 +15,14 @@ export default async function check(ctx: CheckContext) {
   const patient = await ctx.ok('POST', '/api/patients', { firstName: 'Wristband', lastName: `Check${tag}`, gender: 'female', ageYears: 61, createVisit: false, contact: { mobileNumber: `97654${tag.slice(-5)}` } }, 201);
   const other = await ctx.ok('POST', '/api/patients', { firstName: 'Other', lastName: `Bed${tag}`, gender: 'male', ageYears: 40, createVisit: false, contact: { mobileNumber: `97653${tag.slice(-5)}` } }, 201);
   const ward = await ctx.ok('POST', '/api/inpatient/wards', { code: `BCW${tag}`, name: `Barcode ward ${tag}`, wardType: 'general', floor: 1 }, 201);
-  const beds = await ctx.ok('POST', `/api/inpatient/wards/${ward.id}/beds`, { numbers: ['B-1', 'B-2'] }, 201);
+  const beds = await ctx.ok('POST', `/api/inpatient/wards/${ward.id}/beds`, { numbers: [`BC1-${tag}`, `BC2-${tag}`] }, 201);
   const admission = await ctx.ok('POST', '/api/inpatient/admissions', { patientId: patient.id, bedId: beds[0].id }, 201);
   const otherAdmission = await ctx.ok('POST', '/api/inpatient/admissions', { patientId: other.id, bedId: beds[1].id }, 201);
 
   // Wristband print data.
   const band = await ctx.ok('GET', `/api/inpatient/admissions/${admission.id}/wristband`);
   assert.equal(band.barcode, admission.admissionNumber);
-  assert.equal(band.bedNumber, 'B-1');
+  assert.equal(band.bedNumber, `BC1-${tag}`);
   assert.match(band.patientName, /Wristband/);
   assert.equal(band.age, '61 y');
 

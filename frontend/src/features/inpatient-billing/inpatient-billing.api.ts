@@ -2,7 +2,7 @@ import { api } from '../../lib/api';
 export interface Admission { id:number; admissionNumber:string; patientName:string; mrdNumber:string; wardName:string; bedNumber:string; status:string; billingStatus:string; invoiceId:number|null }
 export interface BillLine { id:number; category:string; doctorName?:string|null; doctorId?:number|null; allocationId?:number|null; head?:string; billHead?:string|null; gstRate?:number|null; chargeDate:string; description:string; quantity:number; unitPrice:number; amount:number; status:string }
 export interface BillAdmission extends Admission { patientId?:number; admittedOn?:string|null; dischargedOn?:string|null; doctorName?:string|null; admittedAt?:string|null; dischargedAt?:string|null }
-export interface Bill { kind?:'ip'|'er'; movedTo?:{admissionId:number;admissionNumber:string}|null; advances?:Array<{id:number;receiptNumber:string;amount:number;method:string;status:string;receivedAt:string}>; admission:BillAdmission; account:{status:string;invoiceId:number|null;finalizedAt?:string|null;discount?:number;tax?:number}; lines:BillLine[]; byCategory:Array<{category:string;label:string;amount:number}>; byHead?:Array<{head:string;label:string;lines:number;amount:number}>; totals:{gross:number;advances:number;balanceDue:number;net:number;discount?:number;tax?:number}; invoice:{invoiceNumber:string;total:number;balanceAmount:number;paidAmount?:number}|null }
+export interface Bill { kind?:'ip'|'er'; movedTo?:{admissionId:number;admissionNumber:string}|null; advances?:Array<{id:number;receiptNumber:string;amount:number;method:string;status:string;receivedAt:string}>; admission:BillAdmission; account:{status:string;invoiceId:number|null;finalizedAt?:string|null;discount?:number;tax?:number}; treatmentPackage?:TreatmentPackageOnBill|null; lines:BillLine[]; byCategory:Array<{category:string;label:string;amount:number}>; byHead?:Array<{head:string;label:string;lines:number;amount:number}>; totals:{gross:number;advances:number;balanceDue:number;net:number;discount?:number;tax?:number}; invoice:{invoiceNumber:string;total:number;balanceAmount:number;paidAmount?:number}|null }
 export interface BillHeadOption { key:string; label:string }
 /** `source`: 'service' = Services list (same as the OP bill); 'charge' = older Charge master item. */
 export interface PriceListItem { id:number; code:string; name:string; category:string; unitPrice:number; source?:'service'|'charge' }
@@ -40,3 +40,15 @@ export const billApi = (t: BillTarget) => {
 /** One row of the Patient bills list (ER patients, admitted patients, discharged with the final bill pending). */
 export interface PatientBillRow { kind: 'ip' | 'er'; id: number; number: string; patientId: number; mrdNumber: string; patientName: string; place: string; stayStatus: string; since: string; leftAt: string | null; billStatus: string; lineCount: number; charges: number; advances: number; balance: number; invoiceNumber: string | null }
 export const patientBillsApi = { list: (show: 'open' | 'all', search = '') => get<PatientBillRow[]>('/patient-bills', { show, ...(search.trim() ? { search: search.trim() } : {}) }) };
+
+/** A fixed-price treatment package (Price List → Packages). */
+export interface TreatmentPackage { id:number; code:string; name:string; price:number; gstRate:number|null; includedDays:number; coveredHeads:string[]; coveredLabels:string[]; inclusions:string|null; exclusions:string|null; isActive:boolean }
+/** The package applied to a bill: covered charges show "in package" and are not added to the total. */
+export interface TreatmentPackageOnBill { id:number; packageId:number; name:string; price:number; includedDays:number; coveredHeads:string[]; coveredLines:number; coveredAmount:number; appliedAt:string }
+export const packagesApi = {
+  list: async (all = false) => (await api.get<{ data: TreatmentPackage[] }>('/inpatient-billing/packages', { params: { all: all ? '1' : '0' } })).data.data,
+  create: async (body: Omit<TreatmentPackage, 'id' | 'coveredLabels' | 'isActive'> & { isActive?: boolean }) => (await api.post<{ data: TreatmentPackage }>('/inpatient-billing/packages', body)).data.data,
+  update: async (id: number, body: Partial<Omit<TreatmentPackage, 'id' | 'code' | 'coveredLabels'>>) => (await api.patch<{ data: TreatmentPackage }>(`/inpatient-billing/packages/${id}`, body)).data.data,
+  apply: async (admissionId: number, packageId: number) => (await api.post<{ data: Bill }>(`/inpatient-billing/admissions/${admissionId}/package`, { packageId })).data.data,
+  remove: async (admissionId: number, reason: string) => (await api.post<{ data: Bill }>(`/inpatient-billing/admissions/${admissionId}/package/remove`, { reason })).data.data,
+};

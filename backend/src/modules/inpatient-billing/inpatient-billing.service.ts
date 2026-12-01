@@ -7,6 +7,7 @@ import { InpatientCharge } from '../../database/entities/InpatientCharge.js';
 import { InpatientRoomTariff } from '../../database/entities/InpatientRoomTariff.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors/AppError.js';
 import { nextSequenceNumber } from '../patients/services/number-sequence.service.js';
+import { applyPackageCoverage, packagesService } from './packages.service.js';
 import { addDays, admissionRow, assertInvoiceAmount, assertOpen, cancelCharge, cents, emergencyRow, fromCents, lineAmountCents, lockAccount, lockEmergencyAccount, today, type AdmissionRow } from './inpatient-billing.shared.js';
 import { BILL_HEADS, BILL_HEAD_LABEL, headFromText, headOfLine, totalsByHead } from './bill-heads.js';
 import type { AdmissionListInput, AdvanceInput, ChargeInput, EmergencyFinalizeInput, FinalizeInput, PatientBillsInput, TariffInput, TariffUpdate, UpdateChargeInput } from './inpatient-billing.validators.js';
@@ -98,7 +99,7 @@ async function accrueRoomCharges(manager: EntityManager, account: InpatientBilli
     if (!bed || !tariff) {
       result.missingTariffDays.push(day);
       const current = byKey.get(`ROOM:${adm.id}:${day}`);
-      if (current?.status === 'active') { await repo.save(cancelCharge(current, 'Recalculated: no room tariff applies to this day', userId)); result.cancelled += 1; }
+      if (current && current.status !== 'cancelled') { await repo.save(cancelCharge(current, 'Recalculated: no room tariff applies to this day', userId)); result.cancelled += 1; }
       continue;
     }
     const at = { day, wardId: bed.wardId, bedId };
@@ -108,11 +109,13 @@ async function accrueRoomCharges(manager: EntityManager, account: InpatientBilli
     if (day === days[0]) await sync({ ...at, key: `ADM:${adm.id}`, category: 'service', billHead: 'admission', description: 'Admission charges', rate: tariff.admissionFee, gstRate: null });
   }
   for (const charge of existing) {
-    if (charge.status === 'active' && !wanted.has(charge.accrualKey!)) {
+    if (charge.status !== 'cancelled' && !wanted.has(charge.accrualKey!)) {
       await repo.save(cancelCharge(charge, 'Recalculated: day is outside the billable stay or the ward rate no longer has it', userId));
       result.cancelled += 1;
     }
   }
+  // A treatment package on this bill covers the room/nursing days it includes.
+  await applyPackageCoverage(manager, account.id, adm.admittedOn);
   return result;
 }
 
@@ -156,6 +159,7 @@ async function loadBill(manager: EntityManager, target: BillTarget) {
     kind: target.kind, movedTo,
     admission,
     account: account ? { id: account.id, status: account.status, invoiceId: account.invoiceId, finalizedAt: account.finalizedAt, discount: Number(account.discount), tax: Number(account.tax) } : { id: null, status: 'open' as const, invoiceId: null, finalizedAt: null, discount: 0, tax: 0 },
+    treatmentPackage: target.kind === 'ip' ? await packagesService.onBill(manager, account?.id ?? null) : null,
     lines, advances, byCategory, byHead: totalsByHead(lines as Array<{ head: (typeof BILL_HEADS)[number][0]; status: string; amount: number }>), invoice,
     totals: {
       gross: Number(fromCents(grossCents)), discount: Number(fromCents(discountCents)), tax: Number(fromCents(taxCents)), net: Number(fromCents(netCents)),
@@ -338,6 +342,7 @@ export const inpatientBillingService = {
         wardId: null, bedId: null, allocationId: null, quantity: input.quantity.toFixed(2), unitPrice: unitPrice.toFixed(2), amount: fromCents(amount), gstRate,
         status: 'active', accrualKey: null, createdByUserId: userId,
       }));
+      if (target.kind === 'ip') await applyPackageCoverage(manager, account.id, fromDate);
     });
     return this.billFor(target);
   },
@@ -354,7 +359,9 @@ export const inpatientBillingService = {
       const repo = manager.getRepository(InpatientCharge);
       const charge = await repo.createQueryBuilder('charge').setLock('pessimistic_write').where('charge.id = :chargeId AND charge.account_id = :accountId', { chargeId, accountId: account.id }).getOne();
       if (!charge) throw new NotFoundError('Charge line not found on this bill');
+      if (charge.status === 'in_package') throw new ConflictError('This charge is included in the treatment package; remove the package to change it');
       if (charge.status !== 'active') throw new ConflictError('A removed line cannot be edited');
+      if (charge.billHead === 'package') throw new ConflictError('The package line cannot be edited here; use Remove package and apply the right one');
       if (charge.category === 'room') throw new ConflictError('Room rent comes from the ward rate: change the rate and press Add room rent');
       if (charge.category === 'pharmacy' && charge.allocationId) throw new ConflictError('Ward-issued medicines are corrected by returning the medicine to pharmacy');
       const before = { description: charge.description, billHead: charge.billHead, quantity: charge.quantity, unitPrice: charge.unitPrice, gstRate: charge.gstRate, doctorId: charge.doctorId, amount: charge.amount };
@@ -376,6 +383,8 @@ export const inpatientBillingService = {
       await repo.save(charge);
       const after = { description: charge.description, billHead: charge.billHead, quantity: charge.quantity, unitPrice: charge.unitPrice, gstRate: charge.gstRate, doctorId: charge.doctorId, amount: charge.amount };
       await manager.getRepository(PatientAuditLog).save({ patientId: account.patientId, action: 'inpatient_charge_edited', changedById: userId, changeSummary: `Bill line edited: ${before.description} → ${after.description} (${before.amount} → ${after.amount})`.slice(0, 255), beforeData: JSON.stringify(before), afterData: JSON.stringify(after) });
+      // An edited line (e.g. a new bill head) may now fall inside the package cover.
+      if (target.kind === 'ip') await applyPackageCoverage(manager, account.id, (await admissionRow(manager, target.id)).admittedOn);
     });
     return this.billFor(target);
   },
@@ -388,7 +397,9 @@ export const inpatientBillingService = {
       const repo = manager.getRepository(InpatientCharge);
       const charge = await repo.createQueryBuilder('charge').setLock('pessimistic_write').where('charge.id = :chargeId AND charge.account_id = :accountId', { chargeId, accountId: account.id }).getOne();
       if (!charge) throw new NotFoundError('Charge line not found on this bill');
+      if (charge.status === 'in_package') throw new ConflictError('This charge is included in the treatment package; remove the package to bill it separately');
       if (charge.status !== 'active') throw new ConflictError('Charge line is already cancelled');
+      if (charge.billHead === 'package') throw new ConflictError('Use Remove package: removing only the package line would leave the included charges unbilled');
       // Ward-issued medicines (from Medora stock) are credited by returning them; a medicine added on the bill is removed like any charge.
       if (charge.category === 'pharmacy' && charge.allocationId) throw new ConflictError('Ward-issued medicines are credited by returning the medicine to pharmacy');
       // Room lines keep their accrual key so the day stays waived on later recalculation.

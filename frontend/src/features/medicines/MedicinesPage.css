@@ -77,3 +77,6 @@ div.catalog-tabs > button[role="tab"].is-active { background: #1f8a4c !important
 }
 
 .allergy-members { max-width: 520px; font-size: 13px; color: #334155; line-height: 1.45; }
+.pkg-cover { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 12px; margin: 0; padding: 10px 12px; border: 1px solid var(--color-border, #dee2e6); border-radius: 4px; }
+.pkg-cover legend { padding: 0 4px; font-size: 13px; font-weight: 600; }
+.pkg-cover label { display: flex; gap: 6px; align-items: center; font-size: 14px; }

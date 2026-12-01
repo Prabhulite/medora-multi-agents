@@ -7,7 +7,7 @@ export default async function check(ctx: CheckContext) {
   const insurer = await ctx.ok('POST', '/api/credit-companies/companies', { code: `TPAINS${tag}`, name: `Star Health ${tag}`, companyType: 'insurer' }, 201);
   const patient = await ctx.ok('POST', '/api/patients', { firstName: 'Cashless', lastName: `Patient${tag}`, gender: 'male', ageYears: 48, createVisit: false, contact: { mobileNumber: `96543${tag.slice(-5)}` } }, 201);
   const ward = await ctx.ok('POST', '/api/inpatient/wards', { code: `TPW${tag}`, name: `TPA ward ${tag}`, wardType: 'general', floor: 2 }, 201);
-  const [bed] = await ctx.ok('POST', `/api/inpatient/wards/${ward.id}/beds`, { numbers: ['T-1'] }, 201);
+  const [bed] = await ctx.ok('POST', `/api/inpatient/wards/${ward.id}/beds`, { numbers: [`TP-${tag}`] }, 201);
   const admission = await ctx.ok('POST', '/api/inpatient/admissions', { patientId: patient.id, bedId: bed.id }, 201);
 
   const created = await ctx.ok('POST', '/api/tpa/cases', { patientId: patient.id, admissionId: admission.id, companyId: insurer.id, tpaName: 'Medi Assist', policyNumber: `POL-${tag}`, memberNumber: 'M-01', diagnosis: 'Acute appendicitis', plannedTreatment: 'Laparoscopic appendicectomy', estimatedAmount: 80000 }, 201);

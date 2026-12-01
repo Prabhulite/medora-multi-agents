@@ -4,6 +4,7 @@ import { cents, fromCents } from './inpatient-billing.shared.js';
 
 /** Headings printed on the inpatient bill, in print order (as hospitals such as large chains show them). */
 export const BILL_HEADS = [
+  ['package', 'Treatment package'],
   ['consultation', 'Consultation'],
   ['casualty', 'Casualty procedures'],
   ['admission', 'Admission fees'],

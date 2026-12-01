@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate.js';
 import { authorize, authorizeAny } from '../../middleware/authorize.js';
@@ -6,6 +7,7 @@ import { asyncHandler } from '../../shared/utils/asyncHandler.js';
 import { sendCreated, sendSuccess } from '../../shared/utils/response.js';
 import { inpatientBillingService as billing } from './inpatient-billing.service.js';
 import { wardRequestsService as ward } from './ward-requests.service.js';
+import { packagesService } from './packages.service.js';
 import { caseChildParamSchema, caseParamSchema, emergencyFinalizeSchema, patientBillsSchema, updateChargeSchema, admissionChildParamSchema, admissionListSchema, admissionParamSchema, advanceSchema, cancelSchema, chargeSchema, finalizeSchema, idParamSchema, issueSchema, lookupSchema, returnSchema, tariffListSchema, tariffSchema, tariffUpdateSchema, wardRequestListSchema, wardRequestSchema } from './inpatient-billing.validators.js';
 const router=Router();router.use(authenticate);
 const V='inpatient_billing.view',M='inpatient_billing.manage',F='inpatient_billing.finalize',C='ward_requests.create',I='ward_requests.issue';
@@ -45,4 +47,12 @@ router.get('/ward-requests/:id',authorizeAny(V,C,I),validate(idParamSchema,'para
 router.post('/ward-requests/:id/issue',authorize(I),validate(idParamSchema,'params'),validate(issueSchema),asyncHandler(async(req,res)=>sendSuccess(res,await ward.issue(id(req),req.body,req.user!.id))));
 router.post('/ward-issues/:id/receive',authorize(C),validate(idParamSchema,'params'),asyncHandler(async(req,res)=>sendSuccess(res,await ward.receive(id(req),req.user!.id))));
 router.post('/ward-issues/:id/return',authorize(C),validate(idParamSchema,'params'),validate(returnSchema),asyncHandler(async(req,res)=>sendSuccess(res,await ward.returnMedicine(id(req),req.body,req.user!.id))));
+// Treatment packages: the price list, and applying / removing one on an inpatient bill.
+const packageBody = z.object({ code: z.string().trim().min(1).max(40), name: z.string().trim().min(2).max(160), price: z.number().positive().max(100_000_000), gstRate: z.number().refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST must be 0, 5, 12, 18 or 28').nullable().optional(), includedDays: z.number().int().min(1).max(365), coveredHeads: z.array(z.string()).min(1).max(30), inclusions: z.string().trim().max(2000).nullable().optional(), exclusions: z.string().trim().max(2000).nullable().optional(), isActive: z.boolean().optional() });
+router.get('/packages', authorize(V), validate(z.object({ all: z.enum(['1', '0']).optional() }), 'query'), asyncHandler(async (req, res) => sendSuccess(res, await packagesService.list(req.query.all === '1'))));
+router.post('/packages', authorize(M), validate(packageBody), asyncHandler(async (req, res) => sendCreated(res, await packagesService.create(req.body))));
+router.patch('/packages/:id', authorize(M), validate(idParamSchema, 'params'), validate(packageBody.omit({ code: true }).partial()), asyncHandler(async (req, res) => sendSuccess(res, await packagesService.update(Number(req.params.id), req.body))));
+router.post('/admissions/:admissionId/package', authorize(M), validate(admissionParamSchema, 'params'), validate(z.object({ packageId: z.number().int().positive() })), asyncHandler(async (req, res) => { await packagesService.apply(Number(req.params.admissionId), req.body.packageId, req.user!.id); return sendSuccess(res, await billing.bill(Number(req.params.admissionId)), 'Package applied'); }));
+router.post('/admissions/:admissionId/package/remove', authorize(M), validate(admissionParamSchema, 'params'), validate(z.object({ reason: z.string().trim().min(3).max(500) })), asyncHandler(async (req, res) => { await packagesService.remove(Number(req.params.admissionId), req.body.reason, req.user!.id); return sendSuccess(res, await billing.bill(Number(req.params.admissionId)), 'Package removed'); }));
+
 export default router;

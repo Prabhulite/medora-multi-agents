@@ -6,7 +6,7 @@ import { getErrorMessage } from '../../lib/api';
 import { hasAnyPermission, hasPermission } from '../../lib/permissions';
 import { useAuth } from '../auth/AuthContext';
 import { PHARMACY_BILLING } from '../../lib/features';
-import { billApi, inpatientApi, type Bill, type BillHeadOption, type BillLine, type BillTarget, type MedicineRate, type PriceListItem } from './inpatient-billing.api';
+import { billApi, inpatientApi, packagesApi, type TreatmentPackage, type Bill, type BillHeadOption, type BillLine, type BillTarget, type MedicineRate, type PriceListItem } from './inpatient-billing.api';
 import { PrintDocument } from '../../components/print/PrintDocument';
 import { useLetterhead } from '../../lib/hospital';
 import { InpatientBillSheet } from './InpatientBillSheet';
@@ -70,6 +70,9 @@ export function BillEditor({ target, onChanged, onOpen }: { target: BillTarget; 
   const [medSearch, setMedSearch] = useState('');
   const [medResults, setMedResults] = useState<MedicineRate[]>([]);
   const [med, setMed] = useState<{ item: MedicineRate; quantity: string; rate: string } | null>(null);
+  // Treatment packages for this bill (inpatient only).
+  const [packages, setPackages] = useState<TreatmentPackage[]>([]);
+  const [packageId, setPackageId] = useState('');
 
   const reload = async () => { try { setBill(await calls.bill()); } catch (e) { setError(getErrorMessage(e, 'Unable to load bill')); } };
   useEffect(() => {
@@ -80,6 +83,7 @@ export function BillEditor({ target, onChanged, onOpen }: { target: BillTarget; 
   useEffect(() => {
     void inpatientApi.doctors().then(setDoctors).catch(() => undefined);
     void inpatientApi.billHeads().then(setHeads).catch(() => undefined);
+    if (!er) void packagesApi.list().then(setPackages).catch(() => undefined);
   }, []);
   useEffect(() => {
     const term = priceSearch.trim();
@@ -183,7 +187,8 @@ export function BillEditor({ target, onChanged, onOpen }: { target: BillTarget; 
   const moved = bill.account.status === 'moved';
   const left = bill.admission.status === 'discharged';
   const due = bill.invoice ? bill.invoice.balanceAmount : bill.totals.balanceDue;
-  const activeLines = bill.lines.filter((l) => l.status === 'active');
+  // Lines on the bill (charged, or included in the package); removed lines are hidden unless asked for.
+  const activeLines = bill.lines.filter((l) => l.status !== 'cancelled');
   const erDiscount = Number(final.discount) || 0;
   const erToPay = round2(Math.max(0, bill.totals.gross - erDiscount - bill.totals.advances));
   const erPaying = round2(pays.reduce((s, p) => s + payAmount(p), 0));
@@ -209,6 +214,17 @@ export function BillEditor({ target, onChanged, onOpen }: { target: BillTarget; 
       <div className={due > 0 ? 'is-due' : 'is-clear'}><span>{due > 0 ? 'Balance due' : 'Balance'}</span><strong>{due > 0 ? money.format(due) : 'Nothing due'}</strong></div>
     </section> : null}
 
+    {!moved && !er && bill.treatmentPackage ? <section className="ipb2__package">
+      <div><strong>Package: {bill.treatmentPackage.name}</strong> · {money.format(bill.treatmentPackage.price)} · {bill.treatmentPackage.includedDays} day{bill.treatmentPackage.includedDays === 1 ? '' : 's'}
+        <small>{bill.treatmentPackage.coveredLines} charge{bill.treatmentPackage.coveredLines === 1 ? '' : 's'} worth {money.format(bill.treatmentPackage.coveredAmount)} included. Charges outside the package (and extra days) are billed as usual.</small></div>
+      {manage && open ? <Button size="sm" variant="ghost" loading={busy} onClick={() => { const reason = window.prompt('Remove the package from this bill? Every included charge will be billed again. Reason:')?.trim(); if (reason) void act(() => packagesApi.remove(target.id, reason), 'Package removed; all charges are billed item by item.'); }}>Remove package</Button> : null}
+    </section> : null}
+    {!moved && !er && !bill.treatmentPackage && manage && open && packages.length ? <section className="ipb2__package ipb2__package--choose">
+      <label>Treatment package <select value={packageId} onChange={(e) => setPackageId(e.target.value)}><option value="">Itemised billing (no package)</option>{packages.map((p) => <option key={p.id} value={p.id}>{p.name} · {money.format(p.price)} · {p.includedDays} d</option>)}</select></label>
+      <Button size="sm" variant="secondary" disabled={!packageId} loading={busy} onClick={() => void act(() => packagesApi.apply(target.id, Number(packageId)), 'Package applied: included charges are no longer added to the total.').then((ok) => { if (ok) setPackageId(''); })}>Apply package</Button>
+      {packageId ? <small>{(() => { const p = packages.find((x) => String(x.id) === packageId); return p ? `Covers: ${p.coveredLabels.join(', ')}${p.exclusions ? ` · Not included: ${p.exclusions}` : ''}` : ''; })()}</small> : null}
+    </section> : null}
+
     {open ? <section className="ipb2__actions">
       {manage ? <Button onClick={() => { setCharge(blankCharge); setEditing(null); setPanel('charge'); }}>+ Add charge</Button> : null}
       {manage && PHARMACY_BILLING ? <Button onClick={() => { setMed(null); setMedSearch(''); setPanel('medicine'); }}>+ Add medicine</Button> : null}
@@ -221,12 +237,12 @@ export function BillEditor({ target, onChanged, onOpen }: { target: BillTarget; 
       <div className="ipb2__lines-head"><h3>Charges</h3><span>{activeLines.length} item{activeLines.length === 1 ? '' : 's'}{bill.lines.length > activeLines.length ? <label className="ipb2__show-removed"><input type="checkbox" checked={showRemoved} onChange={(e) => setShowRemoved(e.target.checked)} /> Show removed ({bill.lines.length - activeLines.length})</label> : null}</span></div>
       {bill.lines.length === 0 ? <p className="ipb2__muted">No charges yet. Use <strong>+ Add charge</strong>{er ? '' : <> or <strong>Add room rent</strong></>}.</p> : <table>
         <thead><tr><th>Date</th><th>Item</th><th className="num">Qty</th><th className="num">Amount</th><th /></tr></thead>
-        <tbody>{bill.lines.filter((l) => showRemoved || l.status === 'active').map((l) => <tr key={l.id} className={l.status === 'cancelled' ? 'is-cancelled' : ''}>
+        <tbody>{bill.lines.filter((l) => showRemoved || l.status !== 'cancelled').map((l) => <tr key={l.id} className={l.status === 'cancelled' ? 'is-cancelled' : l.status === 'in_package' ? 'is-in-package' : ''}>
           <td className="nowrap">{new Date(`${l.chargeDate}T00:00:00`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}</td>
-          <td>{l.description}<small>{headLabel(l.head) || l.category}{l.status === 'cancelled' ? ' · cancelled' : ''}</small></td>
+          <td>{l.description}<small>{headLabel(l.head) || l.category}{l.status === 'cancelled' ? ' · cancelled' : l.status === 'in_package' ? ' · in package' : ''}</small></td>
           <td className="num">{l.quantity}</td>
-          <td className="num">{money.format(l.amount)}</td>
-          <td className="num">{manage && open && l.status === 'active' && (l.category !== 'pharmacy' || !l.allocationId) ? <span className="ipb2__line-actions">{l.category !== 'room' && l.category !== 'pharmacy' ? <button type="button" className="ipb2__line-btn is-edit" onClick={() => { setEditing(l); setCharge({ ...blankCharge, head: (l.head ?? l.billHead ?? 'services') as typeof blankCharge.head, description: l.description, quantity: String(l.quantity), unitPrice: String(l.unitPrice), doctorId: l.doctorId ? String(l.doctorId) : '', chargeMasterId: null, gst: String(Number(l.gstRate ?? 0)) }); setPanel('charge'); }}>Edit</button> : null}<button type="button" className="ipb2__line-btn is-remove" onClick={() => { const reason = window.prompt(`Remove "${l.description}" from the bill? Give a reason:`)?.trim(); if (reason) void act(() => calls.cancelCharge(l.id, reason), 'Charge removed.'); }}>Remove</button></span> : null}</td>
+          <td className="num">{l.status === 'in_package' ? <><s>{money.format(l.amount)}</s><small>in package</small></> : money.format(l.amount)}</td>
+          <td className="num">{manage && open && l.status === 'active' && l.billHead !== 'package' && (l.category !== 'pharmacy' || !l.allocationId) ? <span className="ipb2__line-actions">{l.category !== 'room' && l.category !== 'pharmacy' ? <button type="button" className="ipb2__line-btn is-edit" onClick={() => { setEditing(l); setCharge({ ...blankCharge, head: (l.head ?? l.billHead ?? 'services') as typeof blankCharge.head, description: l.description, quantity: String(l.quantity), unitPrice: String(l.unitPrice), doctorId: l.doctorId ? String(l.doctorId) : '', chargeMasterId: null, gst: String(Number(l.gstRate ?? 0)) }); setPanel('charge'); }}>Edit</button> : null}<button type="button" className="ipb2__line-btn is-remove" onClick={() => { const reason = window.prompt(`Remove "${l.description}" from the bill? Give a reason:`)?.trim(); if (reason) void act(() => calls.cancelCharge(l.id, reason), 'Charge removed.'); }}>Remove</button></span> : null}</td>
         </tr>)}</tbody>
       </table>}
     </section> : null}

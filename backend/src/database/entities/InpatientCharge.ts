@@ -23,7 +23,9 @@ export class InpatientCharge {
   @Column({ type: 'decimal', precision: 14, scale: 2 }) amount!: string;
   /** GST % included in the price (null / 0 = exempt). */
   @Column({ name: 'gst_rate', type: 'decimal', precision: 5, scale: 2, nullable: true }) gstRate!: string | null;
-  @Column({ type: 'enum', enum: ['active', 'cancelled'], default: 'active' }) status!: 'active' | 'cancelled';
+  /** 'in_package': covered by a treatment package on this bill — shown, not charged again. */
+  @Column({ type: 'enum', enum: ['active', 'cancelled', 'in_package'], default: 'active' }) status!: 'active' | 'cancelled' | 'in_package';
+  @Column({ name: 'bill_package_id', type: 'int', unsigned: true, nullable: true }) billPackageId!: number | null;
   @Column({ name: 'accrual_key', type: 'varchar', length: 60, nullable: true }) accrualKey!: string | null;
   @Column({ name: 'cancel_reason', type: 'varchar', length: 500, nullable: true }) cancelReason!: string | null;
   @Column({ name: 'cancelled_by_user_id', type: 'int', unsigned: true, nullable: true }) cancelledByUserId!: number | null;
