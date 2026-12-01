@@ -15,6 +15,8 @@ export interface CheckContext {
   asAdmin: () => void;
   /** Switch subsequent calls to a non-admin user with no feature permissions (expect 403). */
   asLimitedUser: () => void;
+  /** One call with a given bearer token (or none); also returns the Set-Cookie header. */
+  requestAs: (token: string | null, method: string, path: string, body?: unknown) => Promise<ApiResult & { setCookie: string | null }>;
 }
 
 export type FeatureCheck = (ctx: CheckContext) => Promise<void>;

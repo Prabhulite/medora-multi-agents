@@ -17,6 +17,8 @@ export interface UserView {
   isActive: boolean;
   isSuperAdmin: boolean;
   lastLoginAt: Date | null;
+  /** Two-step sign-in (authenticator app) is on. */
+  twoStepEnabled: boolean;
   createdById: number | null;
   createdByName: string | null;
   createdAt: Date;
@@ -85,6 +87,7 @@ function toUserView(user: User, includePassword = false): UserView {
     isActive: user.isActive,
     isSuperAdmin: user.isSuperAdmin,
     lastLoginAt: user.lastLoginAt,
+    twoStepEnabled: Boolean(user.totpEnabledAt),
     createdById: user.createdById,
     createdByName: user.createdBy?.fullName ?? null,
     createdAt: user.createdAt,

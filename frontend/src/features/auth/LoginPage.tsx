@@ -12,7 +12,11 @@ type LoginField = 'username' | 'password';
 const icon = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 
 export function LoginPage() {
-  const { user, loading, login } = useAuth();
+  const { user, loading, login, loginWithCode } = useAuth();
+  // Two-step sign-in: after a right password, the server asks for the authenticator code.
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -41,7 +45,13 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       try { localStorage.setItem('medora.rememberMe', rememberMe ? '1' : '0'); } catch { /* private mode */ }
-      await login({ username: username.trim(), password, rememberMe });
+      const result = await login({ username: username.trim(), password, rememberMe });
+      if (result.twoFactorRequired) {
+        setChallenge(result.challenge);
+        setCode('');
+        setUseRecovery(false);
+        return;
+      }
       navigate('/', { replace: true });
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Login failed');
@@ -49,6 +59,31 @@ export function LoginPage() {
       setSubmitting(false);
     }
   };
+
+  const onSubmitCode = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!challenge) return;
+    setFormError('');
+    const entered = code.trim();
+    if (!useRecovery && !/^\d{6}$/.test(entered.replace(/\s/g, ''))) { setFormError('Enter the 6-digit code from your authenticator app'); return; }
+    if (useRecovery && entered.replace(/[\s-]/g, '').length < 8) { setFormError('Enter one of your recovery codes, like 7KQ4-M2XP'); return; }
+    setSubmitting(true);
+    try {
+      const { usedRecoveryCode } = await loginWithCode(challenge, entered);
+      // After a recovery code, open Account security so the user sees how many are left (and can set up a new phone).
+      navigate(usedRecoveryCode ? (import.meta.env.MODE === 'doctor' ? '/doctor/security' : '/account/security') : '/', { replace: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'That code is not right';
+      setFormError(message);
+      setCode('');
+      // The challenge expired or had too many tries: back to the password.
+      if (/again|timed out|Too many/i.test(message)) { setChallenge(null); setPassword(''); }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const backToPassword = () => { setChallenge(null); setCode(''); setPassword(''); setFormError(''); };
 
   return (
     <div className="signin">
@@ -64,6 +99,31 @@ export function LoginPage() {
         </section>
 
         <section className="signin__panel">
+          {challenge ? (
+          <form className="signin__form" onSubmit={onSubmitCode} noValidate>
+            <span className="signin__accent" aria-hidden="true" />
+            <h1>Two-step sign-in</h1>
+            <p className="signin__subtitle">{useRecovery ? 'Enter one of your recovery codes.' : `Open your authenticator app and enter the 6-digit code for ${username.trim()}.`}</p>
+            {formError ? <div className="signin__alert" role="alert">{formError}</div> : null}
+            <label className="signin__field">
+              <span className="signin__field-icon">{icon('M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2Zm4 16h2M9 9l2 2 4-4')}</span>
+              <input name="code" autoFocus autoComplete="one-time-code" inputMode={useRecovery ? 'text' : 'numeric'} maxLength={useRecovery ? 12 : 7}
+                placeholder={useRecovery ? 'XXXX-XXXX' : '6-digit code'} aria-label={useRecovery ? 'Recovery code' : 'Authenticator code'} value={code}
+                onChange={(event) => { setCode(useRecovery ? event.target.value.toUpperCase() : event.target.value.replace(/[^\d\s]/g, '')); setFormError(''); }} />
+            </label>
+            <div className="signin__row">
+              <button type="button" className="signin__forgot" onClick={() => { setUseRecovery((v) => !v); setCode(''); setFormError(''); }}>
+                {useRecovery ? 'Use the authenticator app instead' : 'Lost your phone? Use a recovery code'}
+              </button>
+              <button type="button" className="signin__forgot" onClick={backToPassword}>Back</button>
+            </div>
+            {useRecovery ? <p className="signin__note">Each recovery code works once. No codes left? Ask your administrator to reset two-step sign-in (Users → your account).</p> : null}
+            <button type="submit" className="signin__submit" disabled={submitting}>
+              {submitting ? <span className="signin__spinner" aria-hidden="true" /> : null}
+              <span>{submitting ? 'Checking…' : 'Verify'}</span>
+            </button>
+          </form>
+          ) : (
           <form className="signin__form" onSubmit={onSubmit} noValidate>
             <span className="signin__accent" aria-hidden="true" />
             <h1>Sign In</h1>
@@ -113,6 +173,7 @@ export function LoginPage() {
               <span className="signin__rule" aria-hidden="true" />
             </div>
           </form>
+          )}
         </section>
       </div>
     </div>

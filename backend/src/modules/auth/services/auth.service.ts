@@ -6,7 +6,8 @@ import { User } from '../../../database/entities/index.js';
 import { UnauthorizedError } from '../../../shared/errors/AppError.js';
 import type { AuthUser, JwtPayload } from '../../../shared/types/auth.js';
 import { userRepository } from '../../users/repositories/user.repository.js';
-import type { ChangePasswordInput, LoginInput } from '../validators/auth.validators.js';
+import type { ChangePasswordInput, LoginInput, LoginSecondStepInput } from '../validators/auth.validators.js';
+import { twoFactorService } from './two-factor.service.js';
 
 function toPublicUser(authUser: NonNullable<Awaited<ReturnType<typeof userRepository.findAuthContextById>>>): AuthUser {
   return {
@@ -37,25 +38,40 @@ export const authService = {
       throw new UnauthorizedError('Invalid username or password');
     }
 
-    const authContext = await userRepository.findAuthContextById(user.id);
-    if (!authContext) {
+    const remember = input.rememberMe === true;
+    // Two-step sign-in: the password is right, but no session until the authenticator code is checked.
+    if (await twoFactorService.isEnabled(user.id)) {
+      return { twoFactorRequired: true as const, challenge: twoFactorService.issueChallenge(user.id, remember) };
+    }
+    return this.issueSession(user.id, remember);
+  },
+
+  /** Second step of sign-in: a code from the authenticator app (or a recovery code). */
+  async loginSecondStep(input: LoginSecondStepInput) {
+    const { userId, remember, usedRecoveryCode } = await twoFactorService.completeChallenge(input.challenge, input.code);
+    return { ...(await this.issueSession(userId, remember)), usedRecoveryCode };
+  },
+
+  async issueSession(userId: number, remember: boolean) {
+    const authContext = await userRepository.findAuthContextById(userId);
+    if (!authContext || !authContext.isActive) {
       throw new UnauthorizedError('Unable to load user context');
     }
 
-    await userRepository.touchLastLogin(user.id);
+    await userRepository.touchLastLogin(userId);
 
     const payload: JwtPayload = {
-      sub: user.id,
-      username: user.username,
+      sub: userId,
+      username: authContext.username,
       sessionVersion: authContext.sessionVersion,
     };
 
-    const remember = input.rememberMe === true;
     const token = jwt.sign(payload, env.JWT_SECRET, {
       expiresIn: (remember ? `${env.REMEMBER_ME_DAYS}d` : env.JWT_EXPIRES_IN) as jwt.SignOptions['expiresIn'],
     });
 
     return {
+      twoFactorRequired: false as const,
       token,
       user: toPublicUser(authContext),
       /** Cookie lifetime in seconds: 8 hours, or the remember-me period. */

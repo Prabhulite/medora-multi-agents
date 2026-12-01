@@ -17,6 +17,11 @@ export const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default('8h'),
   /** "Remember me on this computer": how many days the sign-in lasts. */
   REMEMBER_ME_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+  /**
+   * Key that encrypts authenticator-app secrets in the database. Optional: when unset it is derived from JWT_SECRET,
+   * in which case changing JWT_SECRET means every user must set up two-step sign-in again.
+   */
+  TOTP_ENCRYPTION_KEY: z.string().min(32).optional(),
   SUPER_ADMIN_USERNAME: z.string().min(3),
   SUPER_ADMIN_PASSWORD: z.string().min(8),
   SUPER_ADMIN_FULL_NAME: z.string().min(2),

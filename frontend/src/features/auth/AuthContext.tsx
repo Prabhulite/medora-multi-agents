@@ -10,11 +10,16 @@ import {
 import { api, getErrorMessage } from '../../lib/api';
 import type { ApiResponse, AuthUser, LoginPayload } from '../../types';
 
+/** What the password step returned: signed in, or a code from the authenticator app is needed next. */
+export type LoginResult = { twoFactorRequired: false } | { twoFactorRequired: true; challenge: string };
+
 interface AuthContextValue {
   user: AuthUser | null;
   token: string | null;
   loading: boolean;
-  login: (payload: LoginPayload) => Promise<void>;
+  login: (payload: LoginPayload) => Promise<LoginResult>;
+  /** Second step: the 6-digit code (or a recovery code) for the challenge from login(). */
+  loginWithCode: (challenge: string, code: string) => Promise<{ usedRecoveryCode: boolean }>;
   logout: () => void;
   refreshProfile: () => Promise<void>;
 }
@@ -43,16 +48,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refreshProfile();
   }, [refreshProfile]);
 
-  const login = useCallback(async (payload: LoginPayload) => {
+  const login = useCallback(async (payload: LoginPayload): Promise<LoginResult> => {
     try {
       const { data } = await api.post<
-        ApiResponse<{ token: string; user: AuthUser }>
+        ApiResponse<{ twoFactorRequired: true; challenge: string } | { twoFactorRequired: false; token: string; user: AuthUser }>
       >('/auth/login', payload);
 
+      if (data.data.twoFactorRequired) return { twoFactorRequired: true, challenge: data.data.challenge };
       setToken('cookie');
       setUser(data.data.user);
+      return { twoFactorRequired: false };
     } catch (error) {
       throw new Error(getErrorMessage(error, 'Login failed'));
+    }
+  }, []);
+
+  const loginWithCode = useCallback(async (challenge: string, code: string) => {
+    try {
+      const { data } = await api.post<ApiResponse<{ token: string; user: AuthUser; usedRecoveryCode: boolean }>>('/auth/login/two-step', { challenge, code });
+      setToken('cookie');
+      setUser(data.data.user);
+      return { usedRecoveryCode: data.data.usedRecoveryCode };
+    } catch (error) {
+      throw new Error(getErrorMessage(error, 'That code is not right'));
     }
   }, []);
 
@@ -68,10 +86,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       token,
       loading,
       login,
+      loginWithCode,
       logout,
       refreshProfile,
     }),
-    [user, token, loading, login, logout, refreshProfile],
+    [user, token, loading, login, loginWithCode, logout, refreshProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

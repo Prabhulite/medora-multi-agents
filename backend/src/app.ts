@@ -115,7 +115,14 @@ export function createApp() {
   const credentialLimiter = (req: Request, res: Response, next: NextFunction) => perAddress(req, res, (err?: unknown) => (err ? next(err) : perName(req, res, next)));
   app.use(
     '/api/auth',
-    (req, res, next) => (req.method === 'POST' && (req.path === '/login' || req.path === '/change-password') ? credentialLimiter(req, res, next) : next()),
+    (req, res, next) => {
+      if (req.method !== 'POST') return next();
+      if (req.path === '/login' || req.path === '/change-password') return credentialLimiter(req, res, next);
+      // The code step and two-step settings carry no username: limit per address. Each challenge also allows only
+      // 5 wrong codes, and every new challenge needs the password (limited per username above).
+      if (req.path === '/login/two-step' || req.path.startsWith('/two-step/')) return perAddress(req, res, next);
+      return next();
+    },
     authRoutes,
   );
   // Writes that change the OP queue push a live update to doctor tablets (see visits/queue-events.ts).

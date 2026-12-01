@@ -71,6 +71,17 @@ export function UsersPage() {
     }
   };
 
+  /** For a user who lost their phone: they sign in with the password alone and set it up again. */
+  const onResetTwoStep = async (user: User) => {
+    if (!window.confirm(`Reset two-step sign-in for "${user.fullName}"?\n\nUse this only after confirming who is asking (for example, in person). They will be signed out everywhere and can sign in with their password alone until they set it up again.`)) return;
+    try {
+      await usersApi.resetTwoStep(user.id);
+      await load();
+    } catch (err) {
+      setError(getErrorMessage(err, 'Unable to reset two-step sign-in'));
+    }
+  };
+
   const columns = useMemo(
     () => [
       {
@@ -132,12 +143,15 @@ export function UsersPage() {
         key: 'status',
         header: 'Login Status',
         render: (row: User) => (
-          <Badge
-            tone={row.isActive ? 'success' : 'danger'}
-            icon={row.isActive ? <CheckCircleIcon /> : <AlertCircleIcon />}
-          >
-            {row.isActive ? 'Active' : 'Inactive'}
-          </Badge>
+          <div className="chip-row">
+            <Badge
+              tone={row.isActive ? 'success' : 'danger'}
+              icon={row.isActive ? <CheckCircleIcon /> : <AlertCircleIcon />}
+            >
+              {row.isActive ? 'Active' : 'Inactive'}
+            </Badge>
+            {row.twoStepEnabled ? <Badge tone="info" icon={<CheckCircleIcon />}>2-step on</Badge> : null}
+          </div>
         ),
       },
       {
@@ -162,6 +176,17 @@ export function UsersPage() {
                           icon: row.isActive ? <BanIcon /> : <CheckCircleIcon />,
                           danger: row.isActive,
                           onClick: () => void onToggleActive(row),
+                        },
+                      ]
+                    : []),
+                  ...(row.twoStepEnabled
+                    ? [
+                        {
+                          key: 'reset-two-step',
+                          label: 'Reset two-step sign-in',
+                          icon: <BanIcon />,
+                          danger: true,
+                          onClick: () => void onResetTwoStep(row),
                         },
                       ]
                     : []),

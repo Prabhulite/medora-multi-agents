@@ -34,6 +34,9 @@ export const usersApi = {
     const { data } = await api.put<ApiResponse<User>>(`/users/${id}`, payload);
     return data.data;
   },
+  resetTwoStep: async (id: number) => {
+    await api.post(`/auth/two-step/reset/${id}`);
+  },
   remove: async (id: number) => {
     await api.delete(`/users/${id}`);
   },

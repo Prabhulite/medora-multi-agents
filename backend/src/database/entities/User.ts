@@ -72,6 +72,21 @@ export class User {
   @Column({ name: 'last_login_at', type: 'timestamp', nullable: true })
   lastLoginAt!: Date | null;
 
+  /** Authenticator-app secret, encrypted (see shared/utils/totp.ts). Never sent to the browser after setup. */
+  @Column({ name: 'totp_secret', type: 'varchar', length: 255, nullable: true, select: false })
+  totpSecret!: string | null;
+
+  /** Set when two-step sign-in is on. */
+  @Column({ name: 'totp_enabled_at', type: 'timestamp', nullable: true })
+  totpEnabledAt!: Date | null;
+
+  @Column({ name: 'totp_last_counter', type: 'bigint', unsigned: true, nullable: true, select: false })
+  totpLastCounter!: string | null;
+
+  /** JSON array of SHA-256 hashes of unused recovery codes. */
+  @Column({ name: 'totp_recovery_codes', type: 'text', nullable: true, select: false })
+  totpRecoveryCodes!: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt!: Date;
 

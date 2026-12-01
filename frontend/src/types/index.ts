@@ -313,6 +313,7 @@ export interface User {
   isActive: boolean;
   isSuperAdmin: boolean;
   lastLoginAt: string | null;
+  twoStepEnabled?: boolean;
   createdById: number | null;
   createdByName: string | null;
   createdAt: string;
