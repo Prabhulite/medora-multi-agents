@@ -72,7 +72,7 @@ if [ "$FRESH" = "--fresh-data" ] || [ "$HAS_DATA" = "0" ]; then
       cd /opt/medora/backend && sudo -u medora bash -c 'set -a; . ./.env; set +a; npm run -s migration:run:prod >/dev/null && npm run -s db:seed:prod >/dev/null'; sudo systemctl start medora-demo
       for i in \$(seq 1 60); do curl -sf http://127.0.0.1:8080/health/ready >/dev/null && break; sleep 1; done"
   fi
-  $SSH "cd /opt/medora/backend && sudo -u medora bash -c 'set -a; . ./.env; set +a; DEMO_API=http://127.0.0.1:8080 DEMO_STAFF_PASSWORD=\"$DEMO_STAFF_PASSWORD\" node dist/demo/seed-demo.js'"
+  $SSH "cd /opt/medora/backend && sudo -u medora bash -c 'set -a; . ./.env; set +a; NODE_ENV=development node dist/database/seed.js >/dev/null && DEMO_API=http://127.0.0.1:8080 DEMO_STAFF_PASSWORD=\"$DEMO_STAFF_PASSWORD\" node dist/demo/seed-demo.js'"
 fi
 echo
 echo "Done. Admin portal:  https://$HOST"
