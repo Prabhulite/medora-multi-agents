@@ -37,7 +37,7 @@ const as = (token: string) => async (method: string, path: string, body?: unknow
   const r = await fetch(base + path, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
   const j: any = await r.json(); if (!r.ok) throw new Error(`${method} ${path} ${r.status} ${j.message} ${JSON.stringify(j.details ?? '')}`); return j.data;
 };
-const admin = as(await login('admin', ADMIN_PASSWORD));
+const admin = as(await login(process.env.SUPER_ADMIN_USERNAME ?? 'admin', ADMIN_PASSWORD));
 const inDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 
 // ---- Hospital, departments, doctors and staff logins ----
@@ -192,9 +192,15 @@ const vaccines = await admin('GET', '/api/vaccination/vaccines') as any[];
 const mr = vaccines.find((v) => v.code === 'MR');
 if (mr) await admin('POST', '/api/vaccination/records', { patientId: byName('Aadhya').id, vaccineId: mr.id, doseNumber: 2, administeredOn: inDays(0), nextDueOn: null, lotNumber: 'MR2611A', remarks: 'No reaction' });
 
+// Optional per-user demo passwords: DEMO_USER_PASSWORDS="dr.anil=Anil@123,reception=..." (others keep the staff password).
+for (const pair of (process.env.DEMO_USER_PASSWORDS ?? '').split(',').map((p) => p.trim()).filter(Boolean)) {
+  const at = pair.indexOf('=');
+  if (at > 0) await db.query('UPDATE users SET password_hash = ? WHERE username = ? AND is_super_admin = 0', [await bcrypt.hash(pair.slice(at + 1), 10), pair.slice(0, at)]);
+}
+
 const logins = [
   `Medora demo logins (staff password for all except admin: ${STAFF_PASSWORD})`,
-  'Admin portal:  admin (super admin, own password in demo.env), reception, nurse.latha, lab.tech, radiology, pharmacist, cashier, tpa.desk, manager',
+  `Admin portal:  ${process.env.SUPER_ADMIN_USERNAME ?? 'admin'} (super admin, password in demo.env), reception, nurse.latha, lab.tech, radiology, pharmacist, cashier, tpa.desk, manager`,
   'Doctor portal: dr.anil (General Medicine), dr.priya (Paediatrics), dr.suresh (Orthopaedics)',
   'Ward barcode demo: Mary Thomas wristband = her admission number; packs: 8901234500011 (Paracetamol 650), 8901234500028 (Pantoprazole 40)',
 ].join('\n');
