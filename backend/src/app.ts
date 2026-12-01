@@ -55,6 +55,7 @@ import port0Routes from './modules/hr/hr.routes.js';
 import port1Routes from './modules/stores/stores.routes.js';
 import port2Routes from './modules/credit-companies/credit-companies.routes.js';
 import tpaRoutes from './modules/tpa/tpa.routes.js';
+import reportBuilderRoutes from './modules/report-builder/report-builder.routes.js';
 import port3Routes from './modules/referral-partners/referral-partners.routes.js';
 import port4Routes from './modules/memberships/memberships.routes.js';
 import port5Routes from './modules/supplier-payments/supplier-payments.routes.js';
@@ -174,6 +175,7 @@ export function createApp() {
   app.use('/api/stores', port1Routes);
   app.use('/api/credit-companies', port2Routes);
   app.use('/api/tpa', tpaRoutes);
+  app.use('/api/report-builder', reportBuilderRoutes);
   app.use('/api/referral-partners', port3Routes);
   app.use('/api/memberships', port4Routes);
   app.use('/api/supplier-payments', port5Routes);

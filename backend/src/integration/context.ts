@@ -15,6 +15,8 @@ export interface CheckContext {
   asAdmin: () => void;
   /** Switch subsequent calls to a non-admin user with no feature permissions (expect 403). */
   asLimitedUser: () => void;
+  /** A call as the current user returning the raw body (for CSV downloads). */
+  rawRequest: (method: string, path: string, body?: unknown) => Promise<{ status: number; text: string; contentType: string | null; disposition: string | null }>;
   /** One call with a given bearer token (or none); also returns the Set-Cookie header. */
   requestAs: (token: string | null, method: string, path: string, body?: unknown) => Promise<ApiResult & { setCookie: string | null }>;
 }

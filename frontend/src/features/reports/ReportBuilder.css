@@ -1,0 +1,26 @@
+.rb { display: grid; gap: 12px; }
+.rb__card { background: #fff; border: 1px solid var(--color-border, #dee2e6); border-radius: 4px; padding: 14px; display: grid; gap: 12px; }
+.rb__card h3 { margin: 0; font-size: 15px; }
+.rb__row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
+.rb__row label { display: grid; gap: 4px; font-size: 13px; color: #374151; }
+.rb select, .rb input[type="date"], .rb__filter input { min-height: 34px; padding: 0 8px; border: 1px solid #ced4da; border-radius: 3px; font: inherit; font-size: 14px; background: #fff; }
+.rb__fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px 12px; margin: 0; padding: 10px 12px; border: 1px solid var(--color-border, #dee2e6); border-radius: 4px; }
+.rb__fields legend { padding: 0 4px; font-size: 13px; font-weight: 600; }
+.rb__fields label { display: flex; gap: 6px; align-items: center; font-size: 14px; }
+.rb__aggs, .rb__filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
+.rb__agg, .rb__filter { display: inline-flex; gap: 4px; align-items: center; padding: 3px; border: 1px dashed #ced4da; border-radius: 4px; }
+.rb__filter input { width: 160px; }
+.rb__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.rb__link { border: 0; background: none; padding: 0; color: #1f8a4c; text-decoration: underline; cursor: pointer; font: inherit; font-size: 14px; }
+.rb__x { border: 0; background: none; color: #6b7280; font-size: 18px; line-height: 1; cursor: pointer; padding: 0 4px; }
+.rb__saved { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.rb__saved li { display: inline-flex; gap: 6px; align-items: baseline; }
+.rb__saved small, .rb__meta { color: #6b7280; font-size: 13px; margin: 0; }
+.rb__notice { margin: 0; padding: 8px 12px; background: #e6f4ec; color: #136c39; border-radius: 4px; font-size: 14px; }
+.rb__table { overflow-x: auto; }
+.rb__table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.rb__table th, .rb__table td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #eef0f2; white-space: nowrap; }
+.rb__table th { background: #f8faf9; }
+.rb__table .num { text-align: right; }
+.rb__sort { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: #374151; cursor: pointer; }
+.rb__total td { font-weight: 700; background: #f8faf9; }

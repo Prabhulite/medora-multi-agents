@@ -22,6 +22,7 @@ import drugSafetyCheck from './drug-safety.check.js';
 import barcodeCheck from './barcode-administration.check.js';
 import tpaCheck from './tpa.check.js';
 import packagesCheck from './packages.check.js';
+import reportBuilderCheck from './report-builder.check.js';
 import medicineListCheck from './medicine-list.check.js';
 import type { CheckContext, FeatureCheck } from './context.js';
 
@@ -51,6 +52,7 @@ const checks: Array<[string, FeatureCheck]> = [
   ['barcode-administration', barcodeCheck],
   ['tpa', tpaCheck],
   ['packages', packagesCheck],
+  ['report-builder', reportBuilderCheck],
   ['medicine-list', medicineListCheck],
 ];
 

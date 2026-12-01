@@ -18,6 +18,7 @@ import { PHARMACY_BILLING } from '../../lib/features';
 import { billKind } from '../billing/OpBillHistory';
 import type { BillingInvoice } from '../billing/billing.api';
 import { AdmissionRegister, OtRegister } from './Registers';
+import { ReportBuilder } from './ReportBuilder';
 import './ReportsPage.css';
 
 const METHOD_NAME: Record<string, string> = { cash: 'Cash', upi: 'UPI', card: 'Card', bank_transfer: 'Bank transfer', cheque: 'Cheque', credit: 'Credit', inpatient: 'Inpatient bill' };
@@ -25,7 +26,7 @@ const BUCKET_NAME: Record<string, string> = { undated: 'No due date', current: '
 
 type Activity = { consultations: { day: string; doctor: string; status: string; total: number }[]; pharmacy: { day: string; type: string; total: number; units: string }[] };
 
-type Category = 'activity' | 'patients' | 'appointments' | 'billing' | 'pharmacy' | 'operations' | 'ot' | 'admissions';
+type Category = 'activity' | 'patients' | 'appointments' | 'billing' | 'pharmacy' | 'operations' | 'ot' | 'admissions' | 'builder';
 const categories: Array<{ id: Category; label: string; permission: string }> = [
   { id: 'patients', label: 'Patients', permission: 'patients.registration_sources.manage' },
   { id: 'appointments', label: 'Appointments', permission: 'appointments.view' },
@@ -36,6 +37,8 @@ const categories: Array<{ id: Category; label: string; permission: string }> = [
   // Registers kept for inspections: printable on the letterhead.
   { id: 'ot', label: 'OT register', permission: 'surgery.view' },
   { id: 'admissions', label: 'Admission register', permission: 'inpatient.view' },
+  // Build-your-own report: choose data, columns or group + totals, filters; save and export.
+  { id: 'builder', label: 'Report builder', permission: 'operations.view' },
 ];
 const today = () => new Date().toISOString().slice(0, 10);
 const money = (value: string | number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(value) || 0);
@@ -61,7 +64,7 @@ export function ReportsPage() {
     const load = async () => {
       try {
         // The registers load their own lists (below).
-        const result = category === 'ot' || category === 'admissions' ? ({} as never)
+        const result = category === 'ot' || category === 'admissions' || category === 'builder' ? ({} as never)
           : category === 'patients' ? await patientsApi.registrationSourceReport(from, to)
           : category === 'appointments' ? await appointmentsApi.list({ fromDate: from, toDate: to })
           : category === 'billing' ? await Promise.all([billingApi.cashierReport(from, to), billingApi.receivablesReport(1), billingApi.listInvoices().catch(() => [] as BillingInvoice[])]).then(([cashier, receivables, invoices]) => ({ cashier, receivables, invoices: invoices.filter((i) => { const d = (i.invoiceDate || '').slice(0, 10); return d >= from && d <= to && i.status !== 'cancelled'; }) }))
@@ -80,12 +83,12 @@ export function ReportsPage() {
     <PageHeader title="Reports" subtitle="Patient activity, scheduling, revenue, stock and hospital operations." />
     {available.length === 0 ? <p role="alert">You do not have access to any report categories.</p> : <>
       <nav className="reports-tabs" aria-label="Report categories">{available.map((item) => <button type="button" key={item.id} aria-current={category === item.id ? 'page' : undefined} onClick={() => setCategory(item.id)}>{item.label}</button>)}</nav>
-      <div className="reports-toolbar">
+      {category !== 'builder' ? <div className="reports-toolbar">
         {(category === 'patients' || category === 'appointments' || category === 'billing' || category === 'activity' || category === 'ot' || category === 'admissions') && <><label>From <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label>To <input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label></>}
         <button type="button" className="reports-btn" onClick={() => setRevision((value) => value + 1)}>Refresh</button>
         {category === 'billing' && data && <button type="button" className="reports-btn is-primary" onClick={() => void billingApi.downloadCashierReport(from, to)}>Export cashier CSV</button>}
         {category === 'operations' && data && <button type="button" className="reports-btn is-primary" onClick={() => void operationsApi.downloadCsv()}>Export operations CSV</button>}
-      </div>
+      </div> : null}
       {loading && <p role="status">Loading report…</p>}
       {error && <p className="reports-error" role="alert">{error}</p>}
       {!loading && data && dataCategory === category && category === 'patients' && (() => { const report = data as RegistrationSourceReport; return <section><h2>Registration sources</h2><div className="reports-stats"><article><span>Registrations</span><strong>{report.total}</strong></article><article><span>Unassigned source</span><strong>{report.unassigned}</strong></article></div><table><thead><tr><th>Source</th><th>Code</th><th>Status</th><th>Patients</th></tr></thead><tbody>{report.rows.map((row) => <tr key={row.sourceId ?? 'unassigned'}><td>{row.name}</td><td>{row.code ?? '—'}</td><td>{row.sourceId == null ? 'Unassigned' : row.isActive ? 'Active' : 'Retired'}</td><td>{row.count}</td></tr>)}</tbody></table></section>; })()}
@@ -136,6 +139,7 @@ export function ReportsPage() {
         </section>;
       })()}
       {!loading && dataCategory === category && category === 'ot' ? <OtRegister key={`${from}-${to}-${revision}`} from={from} to={to} /> : null}
+      {category === 'builder' ? <ReportBuilder /> : null}
       {!loading && dataCategory === category && category === 'admissions' ? <AdmissionRegister key={`${from}-${to}-${revision}`} from={from} to={to} /> : null}
       {!loading && data && dataCategory === category && category === 'operations' && (() => { const report = data as OperationsDashboard; return <section><h2>Operational snapshot</h2><p>{report.generatedAt ? `Updated ${new Date(report.generatedAt).toLocaleString()}` : 'Current dashboard'}</p><div className="reports-stats">{Object.entries(report.kpis).map(([key, value]) => <article key={key}><span>{key.replaceAll(/([A-Z])/g, ' $1')}</span><strong>{key === 'billingOutstanding' ? money(value) : value}</strong></article>)}</div><h3>Alerts</h3>{report.alerts.length ? <ul>{report.alerts.map((alert) => <li key={alert.id}><strong>{alert.title}</strong> — {alert.detail ?? alert.severity}</li>)}</ul> : <p>No active alerts.</p>}<Link to="/operations">Open operations dashboard</Link></section>; })()}
     </>}
