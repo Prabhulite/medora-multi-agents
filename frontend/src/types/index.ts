@@ -24,6 +24,7 @@ export interface Department {
   code: string;
   name: string;
   isActive: boolean;
+  isClinical?: boolean;
   createdAt: string;
   updatedAt: string;
   userCount?: number;
@@ -33,12 +34,14 @@ export interface CreateDepartmentPayload {
   code: string;
   name: string;
   isActive: boolean;
+  isClinical?: boolean;
 }
 
 export interface UpdateDepartmentPayload {
   code?: string;
   name?: string;
   isActive?: boolean;
+  isClinical?: boolean;
 }
 
 export type ServiceCareType = 'OP' | 'IP' | 'Both';

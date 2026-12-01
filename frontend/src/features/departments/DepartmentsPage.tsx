@@ -63,7 +63,7 @@ export function DepartmentsPage() {
         render: (row: Department) => (
           <div>
             <div className="ui-table__cell-title">{row.name}</div>
-            <div className="ui-table__cell-sub">{row.code}</div>
+            <div className="ui-table__cell-sub">{row.code} · {row.isClinical ? 'Clinical' : 'Office'}</div>
           </div>
         ),
       },

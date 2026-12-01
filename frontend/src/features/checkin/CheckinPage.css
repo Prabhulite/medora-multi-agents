@@ -468,3 +468,28 @@
   background: #f0f8f3;
   border-color: #70b58c;
 }
+
+/* OPD list: one clean line per patient */
+.checkin-list-table td { vertical-align: middle; }
+.opd-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.opd-cell strong { font-weight: 600; color: #1f2937; }
+.opd-cell span { font-size: .85rem; color: #6b7280; }
+.opd-status { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: .82rem; font-weight: 600; white-space: nowrap; }
+.opd-status--waiting { background: #fff4e5; color: #b45309; }
+.opd-status--consulting { background: #e8f1fd; color: #1f5fbf; }
+.opd-status--done { background: #e7f6ee; color: #15803d; }
+.opd-bill { display: flex; flex-direction: column; gap: 2px; }
+.opd-bill__amount { font-weight: 600; color: #15803d; }
+.opd-bill__none { font-size: .85rem; color: #9ca3af; }
+.opd-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.opd-links button { background: none; border: 0; padding: 2px 0; color: #0b6b4f; font-weight: 600; cursor: pointer; font-size: .9rem; }
+.opd-links button:hover { text-decoration: underline; }
+.opd-links button:disabled { color: #9ca3af; cursor: default; }
+.opd-links small { color: #6b7280; }
+.checkin-list-table .ui-table td, .checkin-list-table .ui-table th { text-align: left; }
+.checkin-list-table .opd-cell { align-items: flex-start; text-align: left; }
+.checkin-list-table .opd-links button {
+  background: none !important; border: 0 !important; box-shadow: none !important; min-height: 0; height: auto;
+  padding: 2px 0 !important; border-radius: 0; color: #0b6b4f !important; font-weight: 600; font-size: .9rem; width: auto;
+}
+.checkin-list-table .opd-links button:hover { text-decoration: underline; }

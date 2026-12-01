@@ -50,6 +50,8 @@ export type RxDetail = {
   hospital: Letterhead;
 };
 
+export type RecentRx = { id: number; rxNumber: string; status: 'active' | 'cancelled'; createdAt: string; diagnosis: string; patientId: number; uhid: string; patientName: string; doctorName: string | null; medicineCount: number };
+
 export type RxSummary = {
   id: number; rxNumber: string; status: 'active' | 'cancelled'; createdAt: string; visitId: number | null; diagnosis: string; chiefComplaint: string | null;
   advice: string | null; investigations: string | null; followUpDate: string | null; doctorName: string | null;
@@ -73,5 +75,6 @@ export const opConsultApi = {
   rx: async (id: number) => (await api.get<ApiResponse<RxDetail>>(`/op-prescriptions/${id}`)).data.data,
   markPrinted: async (id: number) => (await api.post<ApiResponse<RxDetail>>(`/op-prescriptions/${id}/print`)).data.data,
   cancelRx: async (id: number, reason: string) => (await api.post<ApiResponse<RxDetail>>(`/op-prescriptions/${id}/cancel`, { reason })).data.data,
+  recentRx: async () => (await api.get<ApiResponse<RecentRx[]>>('/op-prescriptions/recent')).data.data,
   patientRx: async (patientId: number) => (await api.get<ApiResponse<RxSummary[]>>('/op-prescriptions', { params: { patientId } })).data.data,
 };

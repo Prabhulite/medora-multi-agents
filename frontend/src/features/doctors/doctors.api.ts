@@ -1,7 +1,11 @@
 import { api } from '../../lib/api';
 import type { ApiResponse, Doctor, UpsertDoctorPayload } from '../../types';
 
-export type ConsultantOption = { id: number; doctorCode: string; name: string; departmentId: number; isActive: boolean };
+export type ConsultantOption = {
+  id: number; doctorCode: string; name: string; departmentId: number; isActive: boolean;
+  qualification?: string | null; reviewValidityDays?: number | null;
+  newConsultationFee?: number | null; followUpConsultationFee?: number | null; emergencyConsultationFee?: number | null;
+};
 
 export const doctorsApi = {
   consultants: async () => {

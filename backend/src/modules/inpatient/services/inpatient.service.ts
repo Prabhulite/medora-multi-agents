@@ -294,6 +294,52 @@ export const inpatientService = {
     if (!admission) throw new NotFoundError('Admission not found');
     return AppDataSource.getRepository(Prescription).find({ where: { patientId: admission.patientId, status: 'active' }, order: { createdAt: 'DESC' } });
   },
+  /** Everything a printed discharge summary needs: patient, stay, doctor, and what was done during the stay. */
+  async dischargeReport(admissionId: number) {
+    const q = (sql: string, params: unknown[]) => AppDataSource.query(sql, params) as Promise<Array<Record<string, unknown>>>;
+    const [a] = await q(
+      `SELECT a.id, a.admission_number AS admissionNumber, a.admitted_at AS admittedAt, a.discharged_at AS dischargedAt, a.status, a.reason,
+         a.discharge_summary AS dischargeSummary, a.discharge_diagnosis AS dischargeDiagnosis, a.discharge_medications AS dischargeMedications,
+         a.follow_up_instructions AS followUpInstructions, a.discharge_details AS details,
+         p.id AS patientId, p.mrd_number AS uhid, TRIM(CONCAT_WS(' ', p.first_name, p.middle_name, p.last_name)) AS patientName, p.gender,
+         p.date_of_birth AS dateOfBirth, p.age_years AS ageYears, p.blood_group AS bloodGroup,
+         d.name AS doctorName, d.qualification AS doctorQualification, d.medical_registration_number AS doctorRegistration,
+         dep.name AS departmentName, w.name AS wardName, b.number AS bedNumber, du.full_name AS dischargedByName
+       FROM admissions a JOIN patients p ON p.id = a.patient_id LEFT JOIN doctor_master d ON d.id = a.doctor_id
+       LEFT JOIN departments dep ON dep.id = a.department_id JOIN beds b ON b.id = a.bed_id JOIN wards w ON w.id = b.ward_id
+       LEFT JOIN users du ON du.id = a.discharged_by_id WHERE a.id = ?`, [admissionId]);
+    if (!a) throw new NotFoundError('Admission not found');
+    const from = a.admittedAt as Date;
+    const to = (a.dischargedAt as Date | null) ?? new Date();
+    const patientId = Number(a.patientId);
+    const [contact] = await q('SELECT mobile_number AS mobile FROM patient_contacts WHERE patient_id = ? ORDER BY id ASC LIMIT 1', [patientId]);
+    const [address] = await q('SELECT address_line1 AS line1, address_line2 AS line2, city, district, state, pincode FROM patient_addresses WHERE patient_id = ? ORDER BY is_primary DESC, id ASC LIMIT 1', [patientId]);
+    const allergies = await q('SELECT allergen, reaction, severity FROM patient_allergies WHERE patient_id = ? ORDER BY id ASC', [patientId]);
+    const vitals = await q(
+      `SELECT observed_at AS observedAt, temperature_c AS temperatureC, pulse_bpm AS pulseBpm, systolic_bp AS systolicBp, diastolic_bp AS diastolicBp, spo2_percent AS spo2Percent
+       FROM nursing_observations WHERE admission_id = ? ORDER BY observed_at ASC, id ASC`, [admissionId]);
+    const labs = await q(
+      `SELECT test_name_snapshot AS testName, result_value AS resultValue, result_unit AS resultUnit, reference_range AS referenceRange,
+         critical_result AS critical, COALESCE(verified_at, completed_at, ordered_at) AS resultAt
+       FROM laboratory_orders WHERE patient_id = ? AND ordered_at BETWEEN ? AND ? AND status <> 'cancelled' AND result_value IS NOT NULL
+       ORDER BY ordered_at ASC, id ASC LIMIT 200`, [patientId, from, to]);
+    const imaging = await q(
+      `SELECT study_name AS studyName, impression, reported_at AS reportedAt FROM radiology_orders
+       WHERE patient_id = ? AND ordered_at BETWEEN ? AND ? AND cancelled_at IS NULL AND reported_at IS NOT NULL ORDER BY ordered_at ASC, id ASC LIMIT 100`, [patientId, from, to]);
+    const surgeries = await q(
+      `SELECT s.procedure, s.completed_at AS completedAt, s.started_at AS startedAt, s.outcome_note AS outcome, d.name AS surgeonName FROM surgery_cases s
+       LEFT JOIN doctor_master d ON d.id = s.surgeon_id WHERE s.patient_id = ? AND s.status = 'completed' AND COALESCE(s.started_at, s.planned_start) BETWEEN ? AND ?
+       ORDER BY s.started_at ASC, s.id ASC`, [patientId, from, to]);
+    const ms = to.getTime() - new Date(from).getTime();
+    const details = typeof a.details === 'string' ? JSON.parse(a.details as string) : a.details;
+    return {
+      admission: { ...a, id: Number(a.id), patientId, details: details ?? null, lengthOfStayDays: Math.max(1, Math.ceil(ms / 86_400_000)) },
+      patient: { mobile: contact?.mobile ?? null, address: address ? [address.line1, address.line2, address.city, address.district, address.state, address.pincode].filter(Boolean).join(', ') : null, allergies },
+      vitals: { first: vitals[0] ?? null, last: vitals.length > 1 ? vitals[vitals.length - 1] : null, count: vitals.length },
+      labs: labs.map((l) => ({ ...l, critical: Boolean(Number(l.critical)) })),
+      imaging, surgeries,
+    };
+  },
   async dischargeMedicationReview(admissionId: number) {
     const admission = await AppDataSource.getRepository(Admission).findOne({ where: { id: admissionId } });
     if (!admission) throw new NotFoundError('Admission not found');
@@ -431,7 +477,7 @@ export const inpatientService = {
         await homeReviewRepo.save(homeReviewRepo.create({ admissionId: id, homeMedicationId: home.id, medicineName: home.medicineName, dosage: home.dosage, frequency: home.frequency, route: home.route, source: home.source, sourceDetail: home.sourceDetail, decision: decision.decision, instructions: decision.decision === 'continue' ? decision.instructions : null, reason: decision.decision === 'stop' ? decision.reason : null, changeReason: decision.decision === 'continue' && changedFromHoldOrStop ? decision.changeReason ?? null : null, reviewedById: userId, reviewedAt }));
         if (decision.decision === 'stop') { home.isCurrent = false; home.ceasedAt = reviewedAt; home.ceasedById = userId; home.cessationReason = decision.reason; await homeRepo.save(home); }
       }
-      admission.status = 'discharged'; admission.dischargedAt = reviewedAt; admission.medicationsReviewedAt = reviewedAt; admission.medicationsReviewedById = userId; bed.status = 'available'; admission.dischargeSummary = summary.dischargeSummary; admission.dischargeDiagnosis = summary.dischargeDiagnosis ?? null; admission.dischargeMedications = summary.dischargeMedications ?? null; admission.followUpInstructions = summary.followUpInstructions ?? null; admission.dischargedById = userId;
+      admission.status = 'discharged'; admission.dischargedAt = reviewedAt; admission.medicationsReviewedAt = reviewedAt; admission.medicationsReviewedById = userId; bed.status = 'available'; admission.dischargeSummary = summary.dischargeSummary; admission.dischargeDiagnosis = summary.dischargeDiagnosis ?? null; admission.dischargeMedications = summary.dischargeMedications ?? null; admission.followUpInstructions = summary.followUpInstructions ?? null; admission.dischargeDetails = summary.details ?? null; admission.dischargedById = userId;
       const pendingHandoffs = await manager.getRepository(NursingHandoff).createQueryBuilder('handoff').setLock('pessimistic_write').where('handoff.admission_id = :admissionId AND handoff.acknowledged_at IS NULL AND handoff.closed_on_discharge_at IS NULL', { admissionId: id }).getMany();
       for (const handoff of pendingHandoffs) {
         handoff.closedOnDischargeAt = reviewedAt; handoff.closedOnDischargeById = userId;

@@ -58,7 +58,7 @@ export default async function check(ctx: CheckContext) {
   // Notes and payment to partner
   await ctx.ok('POST', `${BASE}/credit-notes`, { partnerId: partner.id, amount: 50, reason: 'Goodwill adjustment' }, 201);
   const debitNote = await ctx.ok('POST', `${BASE}/debit-notes`, { partnerId: partner.id, amount: 30, reason: 'Courier charges' }, 201);
-  assert.equal(debitNote.receiptNumber.startsWith('RPDN-'), true);
+  assert.equal(debitNote.receiptNumber.startsWith('RPDN/'), true);
   assert.equal((await ctx.request('POST', `${BASE}/payments-to-partner`, { partnerId: partner.id, amount: 1000, paymentMethod: 'cash', reason: 'Too much' })).status, 409);
   await ctx.ok('POST', `${BASE}/payments-to-partner`, { partnerId: partner.id, amount: 100, paymentMethod: 'bank_transfer', reason: 'Excess deposit returned' }, 201);
   assert.equal((await ctx.ok('GET', `${BASE}/partners/${partner.id}`)).balance, -120);

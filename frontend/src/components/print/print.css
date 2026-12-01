@@ -19,7 +19,7 @@
 
 .print-letterhead { display: flex; gap: 12px; align-items: center; padding-bottom: 6px; border-bottom: 2px solid #000; margin-bottom: 8px; }
 .print-letterhead__text { flex: 1; min-width: 0; }
-.print-letterhead img { flex: none; max-height: 60px; max-width: 120px; object-fit: contain; }
+.print-letterhead img { flex: none; max-height: 78px; max-width: 180px; object-fit: contain; }
 .print-letterhead__text h1 { margin: 0; font-size: 18pt; letter-spacing: .02em; }
 .print-letterhead__text p { margin: 0; font-size: 9.5pt; }
 .print-letterhead__title { flex: none; font-weight: 700; font-size: 11pt; text-transform: uppercase; border: 1.5px solid #000; padding: 4px 10px; white-space: nowrap; }
@@ -36,3 +36,19 @@
 .ip-bill__totals { width: 55% !important; margin: 10px 0 0 auto; }
 .ip-bill__totals td { border: 1px solid #555; }
 .ip-bill__due td { font-size: 12.5pt; background: #eee; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+.op-bill-print__totals { width: 50% !important; margin: 8px 0 0 auto; }
+.op-bill-print__grand td { font-size: 12.5pt; background: #eee; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.op-bill-print__words { margin-top: 8px !important; }
+
+/* Discharge summary */
+.ds-block { margin-top: 8px; break-inside: avoid; }
+.ds-block h2 { margin: 8px 0 3px; }
+.ds-text { white-space: pre-wrap; margin: 2px 0 !important; }
+.ds-address { margin: 4px 0 !important; font-size: 10.5pt; }
+.ds-address span { color: #333; }
+.ds-allergy { border: 1.5px solid #000; padding: 3px 8px; margin: 6px 0 !important; }
+.ds-review { margin-top: 10px !important; font-size: 12pt; }
+.ds-warning { border: 1.5px solid #000; padding: 4px 8px; margin-top: 8px !important; }
+.ds-sheet table { margin-top: 2px; }
+.ds-preview { background: #fff; border: 1px solid #dee2e6; padding: 18px; max-height: 70vh; overflow: auto; }

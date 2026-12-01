@@ -15,6 +15,11 @@ export const departmentsApi = {
     const { data } = await api.get<ApiResponse<Department[]>>('/departments/active');
     return data.data;
   },
+  /** Specialities patients are seen in (Orthopaedics, Paediatrics, ...), without office departments like HR or IT. */
+  listClinical: async () => {
+    const { data } = await api.get<ApiResponse<Department[]>>('/departments/active');
+    return data.data.filter((row) => row.isClinical);
+  },
   getById: async (id: number) => {
     const { data } = await api.get<ApiResponse<Department>>(`/departments/${id}`);
     return data.data;

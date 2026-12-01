@@ -77,7 +77,7 @@ export function AppointmentFormPage({ modal = false, onClose, onSaved, initialPa
   useEffect(() => {
     let active = true;
     departmentsApi
-      .listActive()
+      .listClinical()
       .then((rows) => {
         if (active) setDepartments(rows);
       })

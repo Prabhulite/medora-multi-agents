@@ -29,6 +29,7 @@ router.get('/admissions/:id/care-plans/:planId/reviews', authorize('inpatient.vi
 router.post('/admissions/:id/care-plans/:planId/reviews', authorize('inpatient.update'), validate(carePlanIdParamSchema, 'params'), validate(continueCarePlanSchema), asyncHandler(inpatientController.continueCarePlan));
 router.patch('/admissions/:id/care-plans/:planId/close', authorize('inpatient.update'), validate(carePlanIdParamSchema, 'params'), validate(closeCarePlanSchema), asyncHandler(inpatientController.closeCarePlan));
 router.get('/admissions/:id/medication-orders', authorize('inpatient.view'), validate(admissionIdParamSchema, 'params'), asyncHandler(inpatientController.medicationOrders));
+router.get('/admissions/:id/discharge-report', authorize('inpatient.view'), validate(admissionIdParamSchema, 'params'), asyncHandler(inpatientController.dischargeReport));
 router.get('/admissions/:id/discharge-medication-review', authorize('inpatient.view'), validate(admissionIdParamSchema, 'params'), asyncHandler(inpatientController.dischargeMedicationReview));
 router.get('/admissions/:id/admission-medication-review', authorize('inpatient.view', 'clinical.view'), validate(admissionIdParamSchema, 'params'), asyncHandler(inpatientController.admissionMedicationReview));
 router.post('/admissions/:id/admission-medication-review', authorize('inpatient.view', 'inpatient.update', 'clinical.view'), validate(admissionIdParamSchema, 'params'), validate(admissionMedicationReviewSchema), asyncHandler(inpatientController.recordAdmissionMedicationReview));

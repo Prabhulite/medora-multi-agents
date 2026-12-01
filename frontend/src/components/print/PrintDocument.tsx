@@ -24,14 +24,14 @@ export function PrintDocument({ children }: { children: ReactNode }) {
 /** Hospital header used on every printout. */
 export function PrintLetterhead({ letterhead, title }: { letterhead: Letterhead | null; title: string }) {
   const address = letterhead ? [letterhead.address, letterhead.city, letterhead.state, letterhead.pincode].filter(Boolean).join(', ') : '';
-  const contact = letterhead ? [letterhead.contactNumber && `Ph: ${letterhead.contactNumber}`, letterhead.email, letterhead.website].filter(Boolean).join(' · ') : '';
+  const contact = letterhead ? [letterhead.contactNumber && `Ph: ${letterhead.contactNumber}`, letterhead.email, letterhead.website?.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')].filter(Boolean).join(' · ') : '';
   return <header className="print-letterhead">
     {isImageSrc(letterhead?.logoData) ? <img src={letterhead!.logoData!} alt="" /> : null}
     <div className="print-letterhead__text">
       <h1>{letterhead?.hospitalName || 'VRSI'}</h1>
       {address ? <p>{address}</p> : null}
       {contact ? <p>{contact}</p> : null}
-      {letterhead?.registrationNumber ? <p>Reg. No. {letterhead.registrationNumber}</p> : null}
+      {letterhead?.registrationNumber || letterhead?.gstNumber ? <p>{[letterhead.registrationNumber && `Reg. No. ${letterhead.registrationNumber}`, letterhead.gstNumber && `GSTIN: ${letterhead.gstNumber}`].filter(Boolean).join(' · ')}</p> : null}
     </div>
     <div className="print-letterhead__title">{title}</div>
   </header>;

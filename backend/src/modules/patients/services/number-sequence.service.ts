@@ -28,8 +28,11 @@ export async function nextSequenceNumber(
     throw new Error(`Unable to allocate sequence for ${sequenceKey}`);
   }
 
-  const padded = String(sequence.lastNumber).padStart(sequence.padLength || padLength, '0');
-  return `${sequence.prefix}-${sequence.yearCode}-${padded}`;
+  // Four digits is enough (ER/26/0002); past 9999 in a year the number simply grows. padLength is kept for callers.
+  void padLength;
+  const padded = String(sequence.lastNumber).padStart(4, '0');
+  // Document numbers use '/' between parts, e.g. INV/26/000123 (records created earlier keep their old format).
+  return `${sequence.prefix}/${sequence.yearCode}/${padded}`;
 }
 
 /**
@@ -70,5 +73,6 @@ export async function nextMonthlyNumber(
     .andWhere('seq.year_code = :monthCode', { monthCode })
     .getOne();
   if (!sequence) throw new Error(`Unable to allocate monthly sequence for ${sequenceKey}`);
-  return `${sequenceKey}-${monthCode}-${sequence.lastNumber}`;
+  // e.g. IP/2611/2 = second admission of November 2026; OP/2611/10 = tenth OP visit.
+  return `${sequenceKey}/${monthCode}/${sequence.lastNumber}`;
 }

@@ -4,6 +4,7 @@ import { Doctor, Medication, OpPrescription, Patient, PatientAllergy, PatientAud
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors/AppError.js';
 import { assertNoRecordedAllergy } from '../clinical/services/allergy-check.js';
 import { hospitalLetterhead } from '../hospital-profile/services/letterhead.service.js';
+import { closeOpVisit } from '../visits/services/op-checkout.js';
 import { nextSequenceNumber } from '../patients/services/number-sequence.service.js';
 import type { CreateOpPrescriptionInput } from './op-prescriptions.validators.js';
 
@@ -83,7 +84,8 @@ export const opPrescriptionService = {
       const doctorId = linkedDoctor?.id ?? visit?.doctorId ?? null;
 
       const ids = input.items.map((item) => item.medicationId);
-      const medicines = await manager.getRepository(Medication).createQueryBuilder('m').where('m.id IN (:...ids)', { ids }).getMany();
+      // No medicines is allowed: the doctor may skip them and print diagnosis, tests and advice only.
+      const medicines = ids.length ? await manager.getRepository(Medication).createQueryBuilder('m').where('m.id IN (:...ids)', { ids }).getMany() : [];
       const byId = new Map(medicines.map((m) => [m.id, m]));
       for (const [index, item] of input.items.entries()) {
         const medicine = byId.get(item.medicationId);
@@ -119,6 +121,8 @@ export const opPrescriptionService = {
         }
         if (input.completeConsultation && !visit.consultationCompletedAt) visit.consultationCompletedAt = new Date();
         await manager.save(visit);
+        // Saving the prescription ends the OP visit: check the patient out automatically.
+        if (input.completeConsultation) await closeOpVisit(manager, visit, userId, `OP visit ${visit.visitNumber} checked out when prescription ${rxNumber} was saved`);
       }
 
       await manager.getRepository(PatientAuditLog).save(manager.create(PatientAuditLog, {
@@ -153,6 +157,16 @@ export const opPrescriptionService = {
     }));
   },
 
+  /** Latest prescriptions across all patients, for the Prescriptions page. */
+  async recent(limit = 25) {
+    const rows = await AppDataSource.query(
+      `SELECT rx.id, rx.rx_number AS rxNumber, rx.status, rx.created_at AS createdAt, rx.diagnosis, rx.patient_id AS patientId,
+         p.mrd_number AS uhid, TRIM(CONCAT_WS(' ', p.first_name, p.last_name)) AS patientName, d.name AS doctorName,
+         (SELECT COUNT(*) FROM prescriptions pr WHERE pr.op_prescription_id = rx.id) AS medicineCount
+       FROM op_prescriptions rx JOIN patients p ON p.id = rx.patient_id LEFT JOIN doctor_master d ON d.id = rx.doctor_id
+       ORDER BY rx.created_at DESC, rx.id DESC LIMIT ?`, [limit]) as Array<Record<string, unknown>>;
+    return rows.map((r) => ({ ...r, id: Number(r.id), patientId: Number(r.patientId), medicineCount: Number(r.medicineCount) }));
+  },
   async markPrinted(id: number, userId: number | null) {
     return AppDataSource.transaction(async (manager) => {
       const rx = await manager.getRepository(OpPrescription).findOne({ where: { id } });

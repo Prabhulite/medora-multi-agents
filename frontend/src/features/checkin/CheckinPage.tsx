@@ -68,15 +68,17 @@ export function CheckinPage() {
   const [success, setSuccess] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const doctorOptions = useMemo(
-    () => [
-      { value: '', label: 'Select a consultant' },
-      ...doctors
-        .filter((row) => row.isActive && (!registrationDepartmentId || row.departmentId === Number(registrationDepartmentId)))
-        .map((row) => ({ value: String(row.id), label: row.name })),
-    ],
-    [doctors, registrationDepartmentId],
-  );
+  const doctorOptions = useMemo(() => {
+    const active = doctors.filter((row) => row.isActive);
+    // Narrow to the department chosen at registration, but never to an empty list: a department without doctors
+    // would leave nothing to select and block the check-in.
+    const inDepartment = registrationDepartmentId ? active.filter((row) => row.departmentId === Number(registrationDepartmentId)) : [];
+    const list = inDepartment.length ? inDepartment : active;
+    return [
+      { value: '', label: list.length ? 'Select a consultant' : 'No active consultants: add one under Doctors' },
+      ...list.map((row) => ({ value: String(row.id), label: row.name })),
+    ];
+  }, [doctors, registrationDepartmentId]);
 
   const appointmentOptions = useMemo(
     () => [
@@ -107,7 +109,7 @@ export function CheckinPage() {
   useEffect(() => {
     if (!canRegister) return;
     let active = true;
-    void departmentsApi.listActive()
+    void departmentsApi.listClinical()
       .then((rows) => { if (active) setDepartments(rows); })
       .catch((err) => { if (active) setError(getErrorMessage(err, 'Failed to load departments')); });
     return () => { active = false; };
@@ -175,6 +177,7 @@ export function CheckinPage() {
 
   const selectPatient = (row: Patient) => {
     setPatient(row);
+    setShowRegistration(false); // an existing patient was chosen: the new-patient form is no longer needed
     setRegistrationDepartmentId('');
     setMrdQuery(row.mrdNumber);
     setReferredBy(row.referredBy || '');
@@ -253,7 +256,7 @@ export function CheckinPage() {
   };
 
   const submit = async (openBill = false) => {
-    if (saving || registering || showRegistration) return;
+    if (saving || registering) return;
     setError('');
     setSuccess('');
     const nextErrors: Record<string, string> = {};
@@ -479,11 +482,11 @@ export function CheckinPage() {
           </div>
 
           <div className="checkin-actions">
-            <Button onClick={() => void submit()} disabled={saving || showRegistration}>
+            <Button onClick={() => void submit()} disabled={saving || registering}>
               {saving ? 'Checking in…' : 'Check in'}
             </Button>
             {hasPermission(user, 'billing.create') ? (
-              <Button variant="secondary" onClick={() => void submit(true)} disabled={saving || showRegistration}>
+              <Button variant="secondary" onClick={() => void submit(true)} disabled={saving || registering}>
                 Check in and open bill
               </Button>
             ) : null}

@@ -93,3 +93,5 @@
 .patient-search-field__result.is-active {
   background: var(--color-hover);
 }
+
+.patient-search-field__selected { display: block; margin-top: 4px; font-size: .85rem; font-weight: 600; color: #15803d; }

@@ -1,9 +1,24 @@
+import { useEffect, useState } from 'react';
+import { PrintDocument } from '../../components/print/PrintDocument';
 import { Button } from '../../components/ui/Button';
+import { useLetterhead } from '../../lib/hospital';
 import type { BillingInvoice } from './billing.api';
+import { OpBillSheet } from './OpBillSheet';
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 
-export function PatientBillPanel({ invoice, onClose }: { invoice: BillingInvoice; onClose: () => void }) {
+/** Bill summary with a letterhead print. `autoPrint` opens the print dialog as soon as the letterhead has loaded. */
+export function PatientBillPanel({ invoice, onClose, autoPrint = false }: { invoice: BillingInvoice; onClose: () => void; autoPrint?: boolean }) {
+  const letterhead = useLetterhead();
+  const [printing, setPrinting] = useState(autoPrint);
+  // Print once the letterhead copy is in the page, then take it out again.
+  useEffect(() => {
+    if (!printing) return;
+    // Wait briefly for the letterhead (logo, GSTIN) so the copy is complete; print anyway after 3 s.
+    const timer = window.setTimeout(() => { window.print(); setPrinting(false); }, letterhead ? 150 : 3000);
+    return () => window.clearTimeout(timer);
+  }, [printing, letterhead]);
+
   return <div className="billing-modal-backdrop" role="presentation" onClick={onClose}>
     <section className="billing-modal billing-patient-bill" role="dialog" aria-modal="true" aria-labelledby="patient-bill-title" onClick={(event) => event.stopPropagation()}>
       <div className="billing-form">
@@ -14,8 +29,9 @@ export function PatientBillPanel({ invoice, onClose }: { invoice: BillingInvoice
         </tbody></table>
         <div className="billing-patient-bill__totals"><div><span>Total</span><strong>{money.format(Number(invoice.totalAmount ?? 0))}</strong></div><div><span>Received</span><strong>{money.format(Number(invoice.paidAmount ?? 0))}</strong></div><div><span>Balance</span><strong>{money.format(Number(invoice.balanceAmount ?? 0))}</strong></div></div>
         {invoice.notes && <p>Notes: {invoice.notes}</p>}
-        <div className="billing-modal__footer billing-patient-bill__actions"><Button variant="secondary" onClick={onClose}>Close</Button><Button onClick={() => window.print()}>Print bill</Button></div>
+        <div className="billing-modal__footer billing-patient-bill__actions"><Button variant="secondary" onClick={onClose}>Close</Button><Button onClick={() => setPrinting(true)}>Print bill</Button></div>
       </div>
     </section>
+    {printing ? <PrintDocument><OpBillSheet invoice={invoice} letterhead={letterhead} /></PrintDocument> : null}
   </div>;
 }

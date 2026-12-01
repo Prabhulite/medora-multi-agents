@@ -37,6 +37,7 @@ import specializationRoutes from './modules/specializations/routes/specializatio
 import userRoutes from './modules/users/routes/user.routes.js';
 import { auditRequest } from './middleware/auditRequest.js';
 import { rateLimit } from './middleware/rateLimit.js';
+import { notifyQueueOnWrite } from './modules/visits/queue-events.js';
 import fhirRoutes from './modules/interoperability/routes/fhir.routes.js';
 import bloodBankRoutes from './modules/blood-bank/routes/blood-bank.routes.js';
 import notificationRoutes from './modules/notifications/routes/notification.routes.js';
@@ -106,6 +107,8 @@ export function createApp() {
     (req, res, next) => (req.method === 'POST' && (req.path === '/login' || req.path === '/change-password') ? credentialLimiter(req, res, next) : next()),
     authRoutes,
   );
+  // Writes that change the OP queue push a live update to doctor tablets (see visits/queue-events.ts).
+  app.use(['/api/visits', '/api/op-prescriptions', '/api/appointments', '/api/patients'], notifyQueueOnWrite);
   app.use('/api/users', userRoutes);
   app.use('/api/departments', departmentRoutes);
   app.use('/api/service-categories', serviceCategoryRoutes);

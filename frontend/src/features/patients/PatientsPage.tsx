@@ -97,7 +97,7 @@ export function PatientsPage() {
 
   useEffect(() => {
     void load();
-    void departmentsApi.listActive().then(setDepartments).catch((err) => setError(getErrorMessage(err, 'Failed to load departments')));
+    void departmentsApi.listClinical().then(setDepartments).catch((err) => setError(getErrorMessage(err, 'Failed to load departments')));
     const raw = sessionStorage.getItem('medora.patient.registration.receipt');
     if (raw) {
       try {

@@ -60,7 +60,19 @@ export interface DischargePayload {
   homeMedicationsReviewed: true;
   homeMedicationReview: ({ homeMedicationId: number; decision: 'continue'; instructions: string; changeReason?: string } | { homeMedicationId: number; decision: 'stop'; reason: string })[];
   followUpInstructions?: string | null;
+  details?: DischargeDetails | null;
 }
+export interface DischargeDetails { presentingComplaints?: string | null; historyAndExamination?: string | null; proceduresDone?: string | null; conditionAtDischarge?: string | null; dietAndActivity?: string | null; warningSigns?: string | null; reviewDate?: string | null }
+/** Everything the printed discharge summary shows; assembled by the server from the whole stay. */
+export interface DischargeReport {
+  admission: { id: number; admissionNumber: string; admittedAt: string; dischargedAt: string | null; status: string; reason: string | null; dischargeSummary: string | null; dischargeDiagnosis: string | null; dischargeMedications: string | null; followUpInstructions: string | null; details: DischargeDetails | null; patientId: number; uhid: string; patientName: string; gender: string | null; dateOfBirth: string | null; ageYears: number | null; bloodGroup: string | null; doctorName: string | null; doctorQualification: string | null; doctorRegistration: string | null; departmentName: string | null; wardName: string; bedNumber: string; dischargedByName: string | null; lengthOfStayDays: number };
+  patient: { mobile: string | null; address: string | null; allergies: Array<{ allergen: string; reaction: string | null; severity: string | null }> };
+  vitals: { first: Vital | null; last: Vital | null; count: number };
+  labs: Array<{ testName: string; resultValue: string; resultUnit: string | null; referenceRange: string | null; critical: boolean; resultAt: string }>;
+  imaging: Array<{ studyName: string; impression: string | null; reportedAt: string }>;
+  surgeries: Array<{ procedure: string; completedAt: string | null; startedAt: string | null; outcome: string | null; surgeonName: string | null }>;
+}
+type Vital = { observedAt: string; temperatureC: string | null; pulseBpm: number | null; systolicBp: number | null; diastolicBp: number | null; spo2Percent: number | null };
 export interface NursingObservation { id: number; observedAt: string; temperatureC: string | null; pulseBpm: number | null; systolicBp: number | null; diastolicBp: number | null; spo2Percent: number | null; notes: string | null; recordedBy?: { fullName: string } | null }
 export interface NursingObservationPayload { temperatureC?: number; pulseBpm?: number; systolicBp?: number; diastolicBp?: number; spo2Percent?: number; notes?: string }
 export interface NursingCarePlan { id: number; problem: string; goal: string; interventions: string; reviewAt: string | null; status: 'active' | 'completed' | 'discontinued'; reviewNote: string | null; closedAt: string | null; createdAt: string; createdBy?: { fullName: string } | null; closedBy?: { fullName: string } | null }
@@ -161,6 +173,7 @@ export const inpatientApi = {
   listTransfers: async (id: number) => (await api.get<ApiEnvelope<BedTransfer[]>>(`/inpatient/admissions/${id}/transfers`)).data.data,
   transfer: async (id: number, toBedId: number, reason: string) => (await api.post<ApiEnvelope<BedTransfer>>(`/inpatient/admissions/${id}/transfers`, { toBedId, reason })).data.data,
   medicationOrders: async (id: number) => (await api.get<ApiEnvelope<MedicationOrder[]>>(`/inpatient/admissions/${id}/medication-orders`)).data.data,
+  dischargeReport: async (id: number) => (await api.get<ApiEnvelope<DischargeReport>>(`/inpatient/admissions/${id}/discharge-report`)).data.data,
   dischargeMedicationReview: async (id: number) => (await api.get<ApiEnvelope<DischargeMedicationReview>>(`/inpatient/admissions/${id}/discharge-medication-review`)).data.data,
   admissionMedicationReview: async (id: number) => (await api.get<ApiEnvelope<AdmissionMedicationReview | null>>(`/inpatient/admissions/${id}/admission-medication-review`)).data.data,
   saveAdmissionMedicationReview: async (id: number, payload: AdmissionMedicationReviewPayload) => (await api.post<ApiEnvelope<AdmissionMedicationReview>>(`/inpatient/admissions/${id}/admission-medication-review`, payload)).data.data,

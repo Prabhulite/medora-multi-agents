@@ -8,6 +8,7 @@ import { getErrorMessage } from '../../lib/api';
 import { doctorsApi, type ConsultantOption } from '../doctors/doctors.api';
 import { opConsultApi, type DoctorQueue, type QueueState, type RxDetail } from './opConsult.api';
 import { PrescriptionSheet } from './PrescriptionSheet';
+import { useQueueLive } from './useQueueLive';
 import { vitalsSummary } from './VitalsFields';
 import './OpConsult.css';
 
@@ -39,6 +40,8 @@ export function DoctorQueuePage({ basePath = '' }: { basePath?: string }) {
   }, [date, doctorId]);
 
   useEffect(() => { void load(); }, [load]);
+  // New check-ins appear instantly (live stream); the 15 s poll below is only a fallback.
+  useQueueLive(() => { void load(true); });
   useEffect(() => {
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 15_000);
     return () => window.clearInterval(timer);
@@ -52,6 +55,11 @@ export function DoctorQueuePage({ basePath = '' }: { basePath?: string }) {
 
   const suffix = doctorId ? `?doctorId=${doctorId}` : '';
   const open = (visitId: number) => navigate(`${basePath}/consult/${visitId}${suffix}`);
+  /** The doctor starts the consultation from the tablet; reception no longer does. */
+  const start = async (visitId: number) => {
+    try { await opConsultApi.startConsultation(visitId); } catch { /* already started elsewhere: just open it */ }
+    open(visitId);
+  };
   const pickDoctor = (id: string) => { const next = new URLSearchParams(params); if (id) next.set('doctorId', id); else next.delete('doctorId'); setParams(next); };
   const doctorPicker = <label className="op-queue__doctor">Doctor <select value={doctorId ?? ''} onChange={(e) => pickDoctor(e.target.value)}><option value="">Select doctor</option>{doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>;
 
@@ -66,7 +74,7 @@ export function DoctorQueuePage({ basePath = '' }: { basePath?: string }) {
     <div className="op-queue__head">
       <div>
         <h2>{queue?.doctor ? `${queue.doctor.name}${queue.doctor.qualification ? `, ${queue.doctor.qualification}` : ''}` : 'Patient queue'}</h2>
-        <p className="op-muted">{isToday ? 'Today' : date} · refreshes automatically</p>
+        <p className="op-muted">{isToday ? 'Today' : date} · updates live</p>
       </div>
       <div className="op-queue__stats">
         <span><strong>{queue?.summary.waiting ?? 0}</strong> waiting</span>
@@ -81,7 +89,7 @@ export function DoctorQueuePage({ basePath = '' }: { basePath?: string }) {
           <button type="button" className={filter === 'open' ? 'is-on' : ''} onClick={() => setFilter('open')}>To see</button>
           <button type="button" className={filter === 'all' ? 'is-on' : ''} onClick={() => setFilter('all')}>All</button>
         </div>
-        {nextWaiting && isToday ? <Button size="lg" onClick={() => open(nextWaiting.id)}>Call next · Token {nextWaiting.tokenNumber}</Button> : null}
+        {nextWaiting && isToday ? <Button size="lg" onClick={() => void start(nextWaiting.id)}>Start next · Token {nextWaiting.tokenNumber}</Button> : null}
       </div>
     </div>
     {error ? <Alert tone="error">{error}</Alert> : null}
@@ -99,7 +107,7 @@ export function DoctorQueuePage({ basePath = '' }: { basePath?: string }) {
         <span className={`op-state op-state--${row.queueState}`}>{STATE_LABEL[row.queueState]}</span>
         <div className="op-queue__actions">
           {row.queueState === 'waiting' || row.queueState === 'with_doctor'
-            ? <Button size="lg" onClick={() => open(row.id)}>{row.queueState === 'waiting' ? 'Start' : 'Continue'}</Button>
+            ? <Button size="lg" onClick={() => (row.queueState === 'waiting' ? void start(row.id) : open(row.id))}>{row.queueState === 'waiting' ? 'Start consultation' : 'Continue'}</Button>
             : <Button size="lg" variant="secondary" onClick={() => open(row.id)}>View</Button>}
           {row.prescriptions?.length ? <Button size="lg" variant="ghost" onClick={() => void opConsultApi.rx(row.prescriptions![row.prescriptions!.length - 1].id).then(setPrinting).catch((err) => setError(getErrorMessage(err, 'Unable to load prescription')))}>Print Rx</Button> : null}
         </div>

@@ -11,6 +11,9 @@ type Decision = { decision: '' | 'continue' | 'stop'; instructions: string; reas
 
 export function DischargeReviewForm({ admission, saving, submitError, onClose, onSubmit }: { admission: Admission; saving: boolean; submitError: string; onClose: () => void; onSubmit: (payload: DischargePayload) => void }) {
   const [form, setForm] = useState({ dischargeSummary: '', dischargeDiagnosis: admission.diagnosis || '', dischargeMedications: '', followUpInstructions: '' });
+  // Sections of the printed discharge summary (all optional except the summary itself).
+  const [details, setDetails] = useState({ presentingComplaints: admission.diagnosis || '', historyAndExamination: '', proceduresDone: '', conditionAtDischarge: 'Stable', dietAndActivity: '', warningSigns: 'Fever, breathlessness, chest pain, bleeding, reduced urine output or any worsening - return to the hospital immediately.', reviewDate: '' });
+  const updateDetail = (key: keyof typeof details, value: string) => setDetails((current) => ({ ...current, [key]: value }));
   const [orders, setOrders] = useState<MedicationOrder[]>([]);
   const [homeRows, setHomeRows] = useState<HomeMedication[]>([]);
   const [admissionReview, setAdmissionReview] = useState<AdmissionMedicationReview | null>(null);
@@ -63,7 +66,8 @@ export function DischargeReviewForm({ admission, saving, submitError, onClose, o
         ? { homeMedicationId: home.id, decision: 'continue', instructions: choice.instructions.trim(), ...(choice.changeReason.trim() ? { changeReason: choice.changeReason.trim() } : {}) }
         : { homeMedicationId: home.id, decision: 'stop', reason: choice.reason.trim() };
     });
-    onSubmit({ ...form, medicationsReviewed: true, medicationReview, homeMedicationsReviewed: true, homeMedicationReview });
+    const cleanDetails = Object.fromEntries(Object.entries(details).map(([k, v]) => [k, v.trim() || null])) as DischargePayload['details'];
+    onSubmit({ ...form, details: cleanDetails, medicationsReviewed: true, medicationReview, homeMedicationsReviewed: true, homeMedicationReview });
   };
 
   return <div className="inpatient-modal-backdrop" role="presentation" onClick={onClose}>
@@ -72,8 +76,12 @@ export function DischargeReviewForm({ admission, saving, submitError, onClose, o
       <form onSubmit={submit}>
         {submitError && <div className="inpatient-discharge-review__error"><Alert tone="error">{submitError}</Alert></div>}
         <div className="inpatient-form-grid">
-          <label className="inpatient-textarea"><span>Clinical summary *</span><textarea required minLength={2} maxLength={10000} rows={4} value={form.dischargeSummary} onChange={(event) => updateForm('dischargeSummary', event.target.value)} /></label>
-          <label className="inpatient-textarea"><span>Discharge diagnosis</span><textarea maxLength={5000} rows={2} value={form.dischargeDiagnosis} onChange={(event) => updateForm('dischargeDiagnosis', event.target.value)} /></label>
+          <label className="inpatient-textarea"><span>Presenting complaints / reason for admission</span><textarea maxLength={5000} rows={2} value={details.presentingComplaints} onChange={(event) => updateDetail('presentingComplaints', event.target.value)} /></label>
+          <label className="inpatient-textarea"><span>History and examination findings</span><textarea maxLength={5000} rows={3} value={details.historyAndExamination} onChange={(event) => updateDetail('historyAndExamination', event.target.value)} placeholder="Relevant history, findings on admission" /></label>
+          <label className="inpatient-textarea"><span>Course in hospital *</span><textarea required minLength={2} maxLength={10000} rows={4} value={form.dischargeSummary} onChange={(event) => updateForm('dischargeSummary', event.target.value)} placeholder="Treatment given and how the patient progressed. Lab, scan and surgery results are added to the printout automatically." /></label>
+          <label className="inpatient-textarea"><span>Final diagnosis</span><textarea maxLength={5000} rows={2} value={form.dischargeDiagnosis} onChange={(event) => updateForm('dischargeDiagnosis', event.target.value)} /></label>
+          <label className="inpatient-textarea"><span>Procedures done</span><textarea maxLength={5000} rows={2} value={details.proceduresDone} onChange={(event) => updateDetail('proceduresDone', event.target.value)} placeholder="Bedside procedures, transfusions, etc. Surgeries from the theatre list are added automatically." /></label>
+          <label className="inpatient-textarea"><span>Condition at discharge</span><textarea maxLength={5000} rows={1} value={details.conditionAtDischarge} onChange={(event) => updateDetail('conditionAtDischarge', event.target.value)} /></label>
           <section className="inpatient-discharge-review">
             <h3>Review active prescriptions</h3>
             <p>Choose what happens to each current prescription. Stopped prescriptions are marked stopped in the chart. Continuing a prescription does not create a new take-home prescription.</p>
@@ -109,6 +117,9 @@ export function DischargeReviewForm({ admission, saving, submitError, onClose, o
           </section>
           <label className="inpatient-textarea"><span>Other medication instructions</span><textarea maxLength={5000} rows={2} value={form.dischargeMedications} onChange={(event) => updateForm('dischargeMedications', event.target.value)} /></label>
           <label className="inpatient-textarea"><span>Follow-up instructions</span><textarea maxLength={5000} rows={2} value={form.followUpInstructions} onChange={(event) => updateForm('followUpInstructions', event.target.value)} /></label>
+          <label className="inpatient-textarea"><span>Diet and activity advice</span><textarea maxLength={5000} rows={2} value={details.dietAndActivity} onChange={(event) => updateDetail('dietAndActivity', event.target.value)} placeholder="e.g. Soft diet, avoid heavy lifting for 2 weeks" /></label>
+          <label className="inpatient-textarea"><span>When to come back immediately</span><textarea maxLength={5000} rows={2} value={details.warningSigns} onChange={(event) => updateDetail('warningSigns', event.target.value)} /></label>
+          <label className="inpatient-textarea"><span>Review date</span><input type="date" value={details.reviewDate} onChange={(event) => updateDetail('reviewDate', event.target.value)} /></label>
         </div>
         <div className="inpatient-modal__footer"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={saving} disabled={!ready || saving}>Confirm discharge</Button></div>
       </form>

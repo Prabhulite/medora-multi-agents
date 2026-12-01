@@ -205,7 +205,7 @@ export default function App() {
               </Route>
               <Route element={<ProtectedRoute permission="appointments.view" />}>
                 <Route path="appointments" element={<AppointmentsPage />} />
-                <Route path="calendar" element={<AppointmentsPage />} />
+                <Route path="calendar" element={<Navigate to="/appointments" replace />} />
               </Route>
               <Route element={<ProtectedRoute permission="patients.view" />}>
                 <Route path="prescriptions" element={<PrescriptionsPage />} />

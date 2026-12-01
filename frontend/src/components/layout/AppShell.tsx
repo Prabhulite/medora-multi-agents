@@ -32,7 +32,6 @@ const clinicalNavigation = [
   { route: '/pharmacy', label: 'Pharmacy POS' },
   { route: '/my-practice', label: 'Clinic' },
   { route: '/appointments', label: 'Appointments' },
-  { route: '/calendar', label: 'Calendar' },
   { route: '/prescriptions', label: 'Prescriptions' },
   { route: '/chat', label: 'Chat' },
 ] as const;
@@ -80,13 +79,44 @@ const clinicalIconPaths: Record<string, string> = {
   '/my-practice': 'M3 20V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v15M3 20h18M12 7v8m-4-4h8',
   '/doctors': 'M3 20V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v15M3 20h18M12 7v8m-4-4h8',
   '/appointments': 'M7 2v4m10-4v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm4 9h2m3 0h2m-7 3h2',
-  '/calendar': 'M7 2v4m10-4v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm4 5h12',
   '/prescriptions': 'M7 3h10l4 4v14H3V3h4Zm2 6h6m-6 4h8m-8 4h5',
   '/chat': 'M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5Z',
 };
 
 function ClinicalIcon({ route }: { route: string }) {
   return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={clinicalIconPaths[route]} /></svg>;
+}
+
+/** One icon per Management page so items are easy to tell apart. */
+const managementIconPaths: Record<string, string> = {
+  '/hr': 'M3 5h18v14H3zM8 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm-3 5a3 3 0 0 1 6 0M14 9h5m-5 4h4',
+  '/payroll': 'M2 7h20v10H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 7v10m12-10v10',
+  '/stores': 'M21 8 12 3 3 8v8l9 5 9-5V8ZM3 8l9 5 9-5M12 13v8',
+  '/credit-companies': 'M3 7h18v13H3zM8 7V4h8v3M3 13h18',
+  '/referral-partners': 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12 7a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+  '/memberships': 'M3 5h18v14H3zM3 10h18M7 15h4',
+  '/supplier-payments': 'M1 4h14v12H1zM15 9h4l3 3v4h-7M5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm12 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z',
+  '/cash-management': 'M6 3h12M6 8h12M6 13l8.5 8M6 13h3a5 5 0 0 0 0-10',
+  '/channelling': 'M8 2v4m8-4v4M3 10h11M21 15a5 5 0 1 1-10 0 5 5 0 0 1 10 0Zm-5-2v2l1.5 1.5M10 21H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3',
+  '/doctor-payments': 'M5 3v6a5 5 0 0 0 10 0V3M10 14v3a4 4 0 0 0 8 0v-1M18 16a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z',
+  '/queue-tokens': 'M3 7a2 2 0 0 0 0 4v6h18v-6a2 2 0 0 0 0-4V3H3v4ZM13 3v2m0 4v2m0 4v2',
+  '/optician': 'M6 18a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 0a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM10 14h4M2 14l2-8m18 8-2-8',
+  '/medical-certificates': 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6ZM14 3v6h6M12 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+  '/inpatient-billing': 'M5 2v20l2.5-1.5L10 22l2-1.5 2 1.5 2.5-1.5L19 22V2l-2.5 1.5L14 2l-2 1.5L10 2 7.5 3.5 5 2ZM8 8h8M8 12h8M8 16h5',
+  '/ward-requests': 'M9 3h6v3H9zM8 5H5v16h14V5h-3M9 11h6M9 15h6',
+  '/billing': 'M2 6h20v12H2zM2 10h20M6 15h4',
+  '/pharmacy': 'M10.5 20.5a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 7l-6 6ZM8.5 8.5l7 7',
+  '/suppliers': 'M2 20V10l6 4V10l6 4V6l8-3v17H2Zm4-4h2m4 0h2m4 0h2',
+  '/expenses': 'M8 14a6 6 0 1 0 0-12 6 6 0 0 0 0 12Zm10 8a6 6 0 1 0 0-12 6 6 0 0 0 0 12Z',
+  '/fixed-assets': 'M2 4h20v12H2zM8 20h8M12 16v4',
+  '/automation': 'M13 2 3 14h9l-1 8 10-12h-9l1-8Z',
+  '/reports': 'M3 3v18h18M7 16v-5m5 5V7m5 9v-4',
+};
+
+function ManagementIcon({ route }: { route: string }) {
+  const path = managementIconPaths[route];
+  if (!path) return <>{getMenuIcon('hospital')}</>;
+  return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>;
 }
 
 export function AppShell() {
@@ -165,7 +195,7 @@ export function AppShell() {
 
   const clinicalMenus = useMemo(() => clinicalNavigation.flatMap(({ route, label }) => {
     const destination = route === '/my-practice' && user?.isSuperAdmin ? '/doctors' : route;
-    const menu = navMenus.find((item) => item.route === destination || (route === '/calendar' && item.route === '/appointments') || (route === '/nursing' && item.route === '/inpatient') || (route === '/prescriptions' && item.route === '/patients'));
+    const menu = navMenus.find((item) => item.route === destination || (route === '/nursing' && item.route === '/inpatient') || (route === '/prescriptions' && item.route === '/patients'));
     if (route === '/chat' && user && (!searchQuery || label.toLowerCase().includes(searchQuery))) return [{ id: -1, route, label, icon: 'menus' } as MenuItem];
     return menu && (!searchQuery || label.toLowerCase().includes(searchQuery) || menu.label.toLowerCase().includes(searchQuery))
       ? [{ ...menu, route: destination, label }]
@@ -262,7 +292,7 @@ export function AppShell() {
           {rootMenus.filter((item) => item.route === '/').map((item) => <NavLink key={item.id} to={item.route} end title={item.label} className={({ isActive }) => `app-shell__nav-link ${isActive ? 'is-active' : ''}`}><span className="app-shell__nav-icon">{getMenuIcon(item.icon)}</span><span className="app-shell__nav-label">{item.label}</span></NavLink>)}
           {clinicalMenus.length > 0 && <><span className="app-shell__nav-heading">Clinical</span>{clinicalMenus.map((item) => <NavLink key={item.route} to={item.route} title={item.label} className={({ isActive }) => `app-shell__nav-link ${isActive ? 'is-active' : ''}`}><span className="app-shell__nav-icon"><ClinicalIcon route={item.route} /></span><span className="app-shell__nav-label">{item.label}</span></NavLink>)}</>}
           {(rootMenus.some((item) => item.route !== '/') || managementMenus.length > 0) && <span className="app-shell__nav-heading">Management</span>}
-          {managementMenus.map((item) => <NavLink key={item.route} to={item.route} title={item.label} className={({ isActive }) => `app-shell__nav-link ${isActive ? 'is-active' : ''}`}><span className="app-shell__nav-icon">{getMenuIcon(item.route === '/billing' ? 'menus' : item.route === '/reports' ? 'dashboard' : item.route === '/suppliers' ? 'front_office' : 'hospital')}</span><span className="app-shell__nav-label">{item.label}</span></NavLink>)}
+          {managementMenus.map((item) => <NavLink key={item.route} to={item.route} title={item.label} className={({ isActive }) => `app-shell__nav-link ${isActive ? 'is-active' : ''}`}><span className="app-shell__nav-icon"><ManagementIcon route={item.route} /></span><span className="app-shell__nav-label">{item.label}</span></NavLink>)}
           {rootMenus.filter((item) => item.route !== '/').map((item) => {
             const children = visibleChildrenByParent.get(item.id) || [];
             if (!children.length) {

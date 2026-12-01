@@ -222,17 +222,18 @@ export const doctorRepository = {
   },
 
   async nextDoctorCode(): Promise<string> {
-    const latest = await this.repo()
+    // Highest numbered DOC-#### code, ignoring hand-made codes such as DOC-TRIAL-01 (the newest row may be one of those).
+    const rows = await this.repo()
       .createQueryBuilder('doctor')
       .select('doctor.doctor_code', 'doctorCode')
       .where('doctor.doctor_code LIKE :prefix', { prefix: 'DOC-%' })
-      .orderBy('doctor.id', 'DESC')
-      .limit(1)
-      .getRawOne<{ doctorCode: string }>();
+      .getRawMany<{ doctorCode: string }>();
 
-    const match = latest?.doctorCode?.match(/^DOC-(\d+)$/i);
-    const next = match ? Number(match[1]) + 1 : 1;
-    return `DOC-${String(next).padStart(4, '0')}`;
+    const highest = rows.reduce((max, row) => {
+      const match = row.doctorCode?.match(/^DOC-(\d+)$/i);
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
+    return `DOC-${String(highest + 1).padStart(4, '0')}`;
   },
 
   async createWithDetails(input: {

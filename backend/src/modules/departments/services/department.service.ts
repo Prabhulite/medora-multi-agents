@@ -39,6 +39,7 @@ export const departmentService = {
       code,
       name: input.name.trim(),
       isActive: input.isActive,
+      isClinical: input.isClinical,
     });
   },
 
@@ -61,6 +62,7 @@ export const departmentService = {
       code: nextCode,
       name: input.name?.trim(),
       isActive: input.isActive,
+      isClinical: input.isClinical,
     });
 
     if (!updated) {

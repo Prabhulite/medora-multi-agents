@@ -1,4 +1,3 @@
-import { isImageSrc, usePublicHospital } from '../../lib/hospital';
 import { useState, type FormEvent, useEffect } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import medoraLogo from '../../assets/medora/medora-stacked.png';
@@ -48,15 +47,13 @@ export function LoginPage() {
     }
   };
 
-  const hospital = usePublicHospital();
-  useEffect(() => { document.title = `Sign in - ${hospital.hospitalName}`; }, [hospital.hospitalName]);
+  useEffect(() => { document.title = 'Sign in - Medora'; }, []);
 
   return (
     <div className="login-page">
       <div className="login-shell">
         <section className="login-shell__brand">
-          {isImageSrc(hospital.logoData) ? <img src={hospital.logoData} alt="" className="login-shell__hospital-logo" /> : <img src={medoraLogo} alt="Medora" className="login-shell__logo" />}
-          <h2 className="login-shell__hospital">{hospital.hospitalName}</h2>
+          <img src={medoraLogo} alt="Medora" className="login-shell__logo" />
           <h2>Welcome back!</h2>
           <p>
             Healing begins with connection. Sign in to continue seamless care,

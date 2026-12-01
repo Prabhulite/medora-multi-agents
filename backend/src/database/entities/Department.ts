@@ -22,6 +22,10 @@ export class Department {
   @Column({ name: 'is_active', type: 'boolean', default: true })
   isActive!: boolean;
 
+  /** Clinical speciality (shown at OP check-in and appointments) vs. an office department such as HR or Finance. */
+  @Column({ name: 'is_clinical', type: 'boolean', default: false })
+  isClinical!: boolean;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' })
   createdAt!: Date;
 

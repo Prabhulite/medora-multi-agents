@@ -20,6 +20,7 @@ export const inpatientController = {
   async addCarePlan(req: Request, res: Response) { return sendCreated(res, await inpatientService.addCarePlan(Number(req.params.id), req.body, req.user?.id ?? null), 'Care plan created'); },
   async closeCarePlan(req: Request, res: Response) { return sendSuccess(res, await inpatientService.closeCarePlan(Number(req.params.id), Number(req.params.planId), req.body, req.user?.id ?? null), 'Care plan closed'); },
   async medicationOrders(req: Request, res: Response) { return sendSuccess(res, await inpatientService.medicationOrders(Number(req.params.id)), 'Medication orders fetched'); },
+  async dischargeReport(req: Request, res: Response) { return sendSuccess(res, await inpatientService.dischargeReport(Number(req.params.id)), 'Discharge report fetched'); },
   async dischargeMedicationReview(req: Request, res: Response) { return sendSuccess(res, await inpatientService.dischargeMedicationReview(Number(req.params.id)), 'Discharge medication review fetched'); },
   async admissionMedicationReview(req: Request, res: Response) { return sendSuccess(res, await inpatientService.admissionMedicationReview(Number(req.params.id)), 'Admission medication review fetched'); },
   async recordAdmissionMedicationReview(req: Request, res: Response) { return sendCreated(res, await inpatientService.recordAdmissionMedicationReview(Number(req.params.id), req.body, req.user?.id ?? null), 'Admission medication review recorded'); },

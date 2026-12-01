@@ -26,7 +26,7 @@ export default async function check(ctx: CheckContext) {
   const voucher = await ok('POST', `${base}/vouchers`, { supplierId: supplier.id, voucherDate: '2026-01-10', paymentMethod: 'cheque', chequeNumber: 'SPAY-CHQ-1', chequeDate: '2026-01-12', bankName: 'Test Bank', notes: 'January dues', lines: [{ supplierInvoiceId: invA.id, amount: 500 }, { supplierInvoiceId: invB.id, amount: 500 }] }, 201);
   assert.equal(voucher.status, 'draft');
   assert.equal(voucher.totalAmount, 1000);
-  assert.match(voucher.voucherNumber, /^SPV-/);
+  assert.match(voucher.voucherNumber, /^SPV\//);
   // Reservation by the draft: only 300 of invoice A is still available.
   assert.equal((await request('POST', `${base}/vouchers`, { supplierId: supplier.id, voucherDate: '2026-01-10', paymentMethod: 'cash', lines: [{ supplierInvoiceId: invA.id, amount: 400 }] })).status, 422);
   dues = await ok('GET', `${base}/dues?supplierId=${supplier.id}`);

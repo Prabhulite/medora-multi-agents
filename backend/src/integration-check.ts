@@ -9,6 +9,48 @@ import type { NextFunction, Request, Response } from 'express';
 import { rateLimit } from './middleware/rateLimit.js';
 
 dotenv.config();
+
+/** Opens a Server-Sent Events stream and lets a check wait for a named event. */
+async function openEventStream(url: string, bearer: string) {
+  const controller = new AbortController();
+  const response = await fetch(url, { headers: { authorization: `Bearer ${bearer}`, accept: 'text/event-stream' }, signal: controller.signal });
+  if (!response.ok || !response.body) throw new Error(`Stream ${url} failed: ${response.status}`);
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const events: string[] = [];
+  const waiters: Array<() => void> = [];
+  void (async () => {
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let index: number;
+        while ((index = buffer.indexOf('\n\n')) >= 0) {
+          const block = buffer.slice(0, index); buffer = buffer.slice(index + 2);
+          const name = block.split('\n').find((line) => line.startsWith('event: '))?.slice(7);
+          if (name) { events.push(name); waiters.splice(0).forEach((wake) => wake()); }
+        }
+      }
+    } catch { /* aborted */ }
+  })();
+  return {
+    status: response.status,
+    contentType: response.headers.get('content-type') ?? '',
+    async waitFor(name: string, timeoutMs = 3000) {
+      const deadline = Date.now() + timeoutMs;
+      for (;;) {
+        const at = events.indexOf(name);
+        if (at >= 0) { events.splice(0, at + 1); return true; }
+        const left = deadline - Date.now();
+        if (left <= 0) return false;
+        await new Promise<void>((resolve) => { const t = setTimeout(resolve, left); waiters.push(() => { clearTimeout(t); resolve(); }); });
+      }
+    },
+    close() { controller.abort(); },
+  };
+}
 const limiter = rateLimit({ windowMs: 60_000, max: 2, keyPrefix: `integration-${randomBytes(4).toString('hex')}` });
 let rateLimitError: unknown;
 let retryAfter = '';
@@ -83,6 +125,16 @@ try {
   const immunization = await ok('POST', '/api/vaccination/records', { patientId: 1, vaccineId: trialVaccine.id, doseNumber: 1, administeredOn: '2026-01-15', lotNumber: 'IT-LOT' }, 201);
   assert.equal((await ok('GET', '/api/vaccination/patients/1/records'))[0].id, immunization.id);
   assert.equal((await ok('GET', '/api/vaccination/report?from=2026-01-01&to=2026-01-31')).some((row: { id: number }) => row.id === immunization.id), true);
+  // Several vaccines at one visit, each with a price for the bill; all-or-nothing.
+  const priced = await ok('POST', '/api/vaccination/vaccines', { code: 'IT-VAC-2', name: 'Integration vaccine two', price: 450 }, 201);
+  assert.equal(priced.price, 450);
+  assert.equal((await ok('PATCH', `/api/vaccination/vaccines/${trialVaccine.id}`, { price: 300 })).price, 300);
+  const batch = await ok('POST', '/api/vaccination/records/batch', { patientId: 1, administeredOn: '2026-01-20', items: [{ vaccineId: trialVaccine.id, doseNumber: 2 }, { vaccineId: priced.id, doseNumber: 1, nextDueOn: '2026-02-20' }] }, 201);
+  assert.deepEqual(batch.map((row: { price: number | null }) => row.price), [300, 450]);
+  const repeatBatch = await request('POST', '/api/vaccination/records/batch', { patientId: 1, administeredOn: '2026-01-21', items: [{ vaccineId: priced.id, doseNumber: 2 }, { vaccineId: trialVaccine.id, doseNumber: 1 }] });
+  assert.equal(repeatBatch.status, 409, 'An already-recorded dose rejects the whole batch');
+  assert.equal((await ok('GET', '/api/vaccination/patients/1/records')).filter((row: { vaccineId: number; doseNumber: number }) => row.vaccineId === priced.id && row.doseNumber === 2).length, 0, 'Nothing from the rejected batch was saved');
+  assert.equal((await request('POST', '/api/vaccination/records/batch', { patientId: 1, administeredOn: '2026-01-21', items: [{ vaccineId: priced.id, doseNumber: 3 }, { vaccineId: priced.id, doseNumber: 3 }] })).status, 422);
   assert.equal((await request('POST', '/api/vaccination/records', { patientId: 1, vaccineId: trialVaccine.id, doseNumber: 1, administeredOn: '2026-01-15' })).status, 409);
   const glucose = await ok('POST', '/api/glucose-monitoring/patients/1/readings', { valueMgDl: 110, context: 'fasting', measuredAt: '2026-01-15T08:00:00.000Z' }, 201);
   assert.equal((await ok('GET', '/api/glucose-monitoring/patients/1/readings'))[0].id, glucose.id);
@@ -951,7 +1003,16 @@ try {
   assert.equal((await request('PATCH', `/api/inpatient/admissions/${admission.id}/discharge`, { dischargeSummary: 'Incomplete home history', medicationsReviewed: true, medicationReview: dischargeReview, homeMedicationsReviewed: true, homeMedicationReview: [homeDischargeReview[0]] })).status, 422);
   assert.equal((await request('PATCH', `/api/inpatient/admissions/${admission.id}/discharge`, { dischargeSummary: 'Unexplained admission change', medicationsReviewed: true, medicationReview: dischargeReview, homeMedicationsReviewed: true, homeMedicationReview: [homeDischargeReview[0], { homeMedicationId: stoppedHome.id, decision: 'continue', instructions: 'Resume supplement after clinician review' }] })).status, 422);
   assert.equal(Number((await dataSource.query('SELECT COUNT(*) AS total FROM discharge_home_medication_reviews WHERE admission_id = ?', [admission.id]))[0].total), 0);
-  await ok('PATCH', `/api/inpatient/admissions/${admission.id}/discharge`, { dischargeSummary: 'Integration discharge', medicationsReviewed: true, medicationReview: dischargeReview, homeMedicationsReviewed: true, homeMedicationReview: homeDischargeReview });
+  await ok('PATCH', `/api/inpatient/admissions/${admission.id}/discharge`, { dischargeSummary: 'Integration discharge', details: { presentingComplaints: 'Fever for 5 days', conditionAtDischarge: 'Stable', reviewDate: '2030-01-10' }, medicationsReviewed: true, medicationReview: dischargeReview, homeMedicationsReviewed: true, homeMedicationReview: homeDischargeReview });
+  // Printed discharge summary: doctor's sections plus what the system knows about the stay.
+  const dischargeReport = await ok('GET', `/api/inpatient/admissions/${admission.id}/discharge-report`);
+  assert.equal(dischargeReport.admission.dischargeSummary, 'Integration discharge');
+  assert.equal(dischargeReport.admission.details.conditionAtDischarge, 'Stable');
+  assert.equal(dischargeReport.admission.details.reviewDate, '2030-01-10');
+  assert.ok(dischargeReport.admission.lengthOfStayDays >= 1);
+  assert.ok(Array.isArray(dischargeReport.labs) && Array.isArray(dischargeReport.imaging) && Array.isArray(dischargeReport.surgeries));
+  assert.ok(dischargeReport.vitals.count >= 1, 'Nursing observations from the stay are included');
+  assert.equal((await request('GET', '/api/inpatient/admissions/99999999/discharge-report')).status, 404);
   const closedHandoff = (await ok('GET', `/api/inpatient/admissions/${admission.id}/handoffs`)).find((row: { id: number }) => row.id === dischargeHandoff.id);
   assert.ok(closedHandoff.closedOnDischargeAt);
   assert.equal(closedHandoff.acknowledgedAt, null);
@@ -1767,7 +1828,7 @@ try {
   assert.equal((await request('GET', reportPath)).status, 403);
   token = adminToken;
   const { runFeatureChecks } = await import('./integration/index.js');
-  const featureChecks = await runFeatureChecks({ ok, request, dataSource, asAdmin: () => { token = adminToken; }, asLimitedUser: () => { token = driverToken; } });
+  const featureChecks = await runFeatureChecks({ ok, request, dataSource, openStream: (path: string) => openEventStream(`${base}${path}`, token), asAdmin: () => { token = adminToken; }, asLimitedUser: () => { token = driverToken; } });
   if (featureChecks.length) console.log(`Feature checks passed: ${featureChecks.join(', ')}`);
   const systemAudit = await ok('GET', '/api/audit-logs?limit=20&page=1');
   const actorEntry = systemAudit.rows.find((row: { user?: { id: number } | null }) => row.user);

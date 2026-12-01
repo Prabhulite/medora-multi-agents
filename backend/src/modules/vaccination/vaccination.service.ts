@@ -4,18 +4,52 @@ import { PatientImmunization } from '../../database/entities/PatientImmunization
 import { Vaccine } from '../../database/entities/Vaccine.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors/AppError.js';
 import type { z } from 'zod';
-import type { catalogSchema, recordSchema, reportSchema } from './vaccination.validators.js';
+import type { batchRecordSchema, catalogSchema, recordSchema, reportSchema, updateVaccineSchema } from './vaccination.validators.js';
 
 type CatalogInput = z.infer<typeof catalogSchema>;
 type RecordInput = z.infer<typeof recordSchema>;
 type ReportInput = z.infer<typeof reportSchema>;
+type UpdateVaccineInput = z.infer<typeof updateVaccineSchema>;
+type BatchInput = z.infer<typeof batchRecordSchema>;
 
 export const vaccinationService = {
   catalog() { return AppDataSource.getRepository(Vaccine).find({ order: { name: 'ASC' } }); },
   async addVaccine(input: CatalogInput) {
     const repo = AppDataSource.getRepository(Vaccine);
     if (await repo.exist({ where: { code: input.code } })) throw new ConflictError('Vaccine code already exists');
-    return repo.save(repo.create(input));
+    return repo.save(repo.create({ ...input, price: input.price ?? null }));
+  },
+  async updateVaccine(id: number, input: UpdateVaccineInput) {
+    const repo = AppDataSource.getRepository(Vaccine);
+    const vaccine = await repo.findOneBy({ id });
+    if (!vaccine) throw new NotFoundError('Vaccine not found');
+    if (input.name !== undefined) vaccine.name = input.name;
+    if (input.price !== undefined) vaccine.price = input.price;
+    if (input.isActive !== undefined) vaccine.isActive = input.isActive;
+    return repo.save(vaccine);
+  },
+  /** Records several vaccines for one patient in one go: all are saved or none. Returns each with its price for billing. */
+  async addRecords(input: BatchInput, userId: number) {
+    if (input.administeredOn > new Date().toISOString().slice(0, 10)) throw new ValidationError('Administration date cannot be in the future');
+    return AppDataSource.transaction(async (manager) => {
+      const patient = await manager.getRepository(Patient).findOneBy({ id: input.patientId });
+      if (!patient || !patient.isActive || patient.mergedIntoPatientId) throw new NotFoundError('Active patient not found');
+      const saved: Array<{ id: number; vaccineId: number; vaccineName: string; doseNumber: number; price: number | null }> = [];
+      for (const item of input.items) {
+        const vaccine = await manager.getRepository(Vaccine).findOneBy({ id: item.vaccineId });
+        if (!vaccine || !vaccine.isActive) throw new NotFoundError('Active vaccine not found');
+        const repo = manager.getRepository(PatientImmunization);
+        if (await repo.exist({ where: { patientId: input.patientId, vaccineId: item.vaccineId, doseNumber: item.doseNumber } })) {
+          throw new ConflictError(`${vaccine.name} dose ${item.doseNumber} is already recorded for this patient`);
+        }
+        const row = await repo.save(repo.create({
+          patientId: input.patientId, vaccineId: item.vaccineId, doseNumber: item.doseNumber, administeredOn: input.administeredOn,
+          nextDueOn: item.nextDueOn || null, lotNumber: item.lotNumber || null, remarks: input.remarks || null, recordedByUserId: userId,
+        }));
+        saved.push({ id: row.id, vaccineId: vaccine.id, vaccineName: vaccine.name, doseNumber: item.doseNumber, price: vaccine.price });
+      }
+      return saved;
+    });
   },
   async records(patientId?: number) {
     const qb = AppDataSource.getRepository(PatientImmunization).createQueryBuilder('r')

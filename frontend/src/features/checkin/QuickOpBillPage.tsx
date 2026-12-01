@@ -115,6 +115,7 @@ export function QuickOpBillPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedInvoice, setSavedInvoice] = useState<BillingInvoice | null>(null);
+  const [printOnSave, setPrintOnSave] = useState(false);
   const [error, setError] = useState('');
 
   const [locationName, setLocationName] = useState('Main Branch');
@@ -184,6 +185,20 @@ export function QuickOpBillPage() {
     };
   }, [visitId, stateVisit]);
 
+  // A fresh bill starts with the consultant's new-consultation fee, so a consultation-only bill is one tap.
+  const [autoConsultationDone, setAutoConsultationDone] = useState(false);
+  useEffect(() => {
+    if (autoConsultationDone || loading || savedInvoice || !doctors.length) return;
+    setAutoConsultationDone(true);
+    const doctor = doctors.find((row) => String(row.id) === consultantId);
+    if (!doctor || items.length) return;
+    setItems([{
+      key: `consultation-${Date.now()}`, serviceId: null, name: `New consultation - ${doctor.name}`, qty: '1',
+      price: doctor.newConsultationFee === null || doctor.newConsultationFee === undefined ? '' : String(doctor.newConsultationFee),
+      gstPercent: '0', discountPercent: '0', allowDiscount: true, allowQuantity: false,
+    }]);
+  }, [autoConsultationDone, loading, savedInvoice, doctors, consultantId, items.length]);
+
   const suggestions = useMemo(() => {
     const q = search.trim().toLowerCase();
     return services
@@ -225,6 +240,27 @@ export function QuickOpBillPage() {
       },
     ]);
     setSearch('');
+    setError('');
+  };
+
+  const consultant = doctors.find((row) => String(row.id) === consultantId) ?? null;
+  const consultationFees = consultant ? ([
+    ['New consultation', consultant.newConsultationFee],
+    ['Follow-up consultation', consultant.followUpConsultationFee],
+    ['Emergency consultation', consultant.emergencyConsultationFee],
+  ] as const).filter(([, fee]) => fee !== null && fee !== undefined) : [];
+
+  /** Adds (or replaces) the consultation charge for the selected consultant. */
+  const addConsultation = (label: string, fee: number | null | undefined) => {
+    if (!consultant) { setError('Select the consultant first'); return; }
+    setItems((current) => [
+      ...current.filter((item) => !item.key.startsWith('consultation-')),
+      {
+        key: `consultation-${Date.now()}`, serviceId: null, name: `${label} - ${consultant.name}`,
+        qty: '1', price: fee === null || fee === undefined ? '' : String(fee), gstPercent: '0', discountPercent: '0',
+        allowDiscount: true, allowQuantity: false,
+      },
+    ]);
     setError('');
   };
 
@@ -322,6 +358,7 @@ export function QuickOpBillPage() {
       }
 
       if (printAfterSave) {
+        setPrintOnSave(true);
         try {
           const updated = (await billingApi.listInvoices(visit.patientId))
             .find((row) => row.id === invoice.id);
@@ -430,6 +467,13 @@ export function QuickOpBillPage() {
         </div>
 
         <div className="qob-card">
+          <div className="qob-consultation">
+            <span>Consultation charge{consultant ? ` · ${consultant.name}` : ''}:</span>
+            {consultationFees.length
+              ? consultationFees.map(([label, fee]) => <button key={label} type="button" className="qob-consultation__btn" onClick={() => addConsultation(label, fee)}>{label} {money(Number(fee))}</button>)
+              : <button type="button" className="qob-consultation__btn" onClick={() => addConsultation('Consultation', null)}>Consultation (enter fee)</button>}
+            {consultant && !consultationFees.length ? <small>No fee set for this doctor. Set it under Doctors → Edit → Fees.</small> : null}
+          </div>
           <div className="qob-service-picker">
             <label>
               Search services
@@ -661,7 +705,7 @@ export function QuickOpBillPage() {
         <PatientBillPanel invoice={savedInvoice} onClose={() => navigate('/checkin', {
           replace: true,
           state: { notice: `OP bill saved for ${visit?.patientName ?? 'patient'}.` },
-        })} />
+        })} autoPrint={printOnSave} />
       ) : null}
     </div>
   );

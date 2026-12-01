@@ -32,7 +32,7 @@ export default async function check(ctx: CheckContext) {
 
   // Membership enrolment and one-active-membership-per-patient rule.
   const membership = await ok('POST', '/api/memberships', { schemeId: scheme.id, primaryPatientId: p1, feeReference: `RCPT-${tag}`, members: [{ patientId: p2, relation: 'spouse' }] }, 201);
-  assert.match(membership.membershipNumber, /^MBR-/);
+  assert.match(membership.membershipNumber, /^MBR\//);
   assert.equal(membership.status, 'active');
   assert.equal(membership.startDate, today);
   assert.equal(membership.activeMemberCount, 2);

@@ -8,6 +8,22 @@ export default async function check(ctx: CheckContext) {
   const now = new Date();
   const monthCode = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}`;
 
+  // Departments: specialities are flagged clinical (check-in lists only these); office departments are not.
+  const departments: Array<{ name: string; isClinical: boolean }> = await ctx.ok('GET', '/api/departments/active');
+  for (const name of ['Orthopaedics', 'Paediatrics', 'Dermatology', 'General Medicine']) {
+    assert.equal(departments.find((d) => d.name === name)?.isClinical, true, `${name} is a clinical department`);
+  }
+  const office = await ctx.ok('POST', '/api/departments', { code: 'it-office', name: 'Integration Office', isActive: true }, 201);
+  assert.equal(office.isClinical, false, 'New departments default to office');
+  const madeClinical = await ctx.ok('PUT', `/api/departments/${office.id}`, { isClinical: true });
+  assert.equal(madeClinical.isClinical, true);
+
+  // Doctor codes continue from the highest DOC-#### even when the newest doctor has a hand-made code.
+  await ctx.dataSource.query("INSERT INTO doctor_master (doctor_code,name,mobile_number,qualification,specialization_id,department_id,medical_registration_number,is_active) VALUES ('DOC-0007','Code Seq One','9999999981','MBBS',1,1,'SEQ-REG-1',1),('DOC-TRIAL-01','Code Seq Trial','9999999982','MBBS',1,1,'SEQ-REG-2',1)");
+  const { doctorRepository } = await import('../modules/doctors/repositories/doctor.repository.js');
+  assert.equal(await doctorRepository.nextDoctorCode(), 'DOC-0008');
+  await ctx.dataSource.query("DELETE FROM doctor_master WHERE doctor_code IN ('DOC-0007','DOC-TRIAL-01')");
+
   // UHID: YYMM + monthly running number, all digits, consecutive.
   const register = (firstName: string, mobile: string) => ctx.ok('POST', '/api/patients', {
     firstName, lastName: 'Opflow', gender: 'female', ageYears: 34, createVisit: false, contact: { mobileNumber: mobile },
@@ -25,11 +41,17 @@ export default async function check(ctx: CheckContext) {
   assert.equal(badVitals.status, 422, 'Systolic lower than diastolic is rejected');
   const halfBp = await ctx.request('POST', '/api/visits/checkin', { patientId: first.id, doctorId: 1, natureOfVisit: 'OP consultation', purposeOfVisit: 'Fever', vitals: { bpSystolic: 120 } });
   assert.equal(halfBp.status, 422, 'BP needs both values');
+  // Live queue: an open doctor screen hears about a new check-in straight away.
+  const live = await ctx.openStream('/api/visits/queue-stream');
+  assert.match(live.contentType, /text\/event-stream/);
+  assert.equal(await live.waitFor('hello'), true, 'Stream greets on connect');
   const visit = await ctx.ok('POST', '/api/visits/checkin', {
     patientId: first.id, doctorId: 1, natureOfVisit: 'OP consultation', purposeOfVisit: 'Fever',
     vitals: { chiefComplaint: 'Fever and body ache for 3 days', bpSystolic: 128, bpDiastolic: 84, pulseRate: 92, temperatureF: 100.6, spo2: 98, weightKg: 61.5 },
   }, 201);
   assert.equal(visit.queueState, 'waiting');
+  assert.equal(await live.waitFor('queue'), true, 'Check-in pushes a live queue update');
+  live.close();
   assert.equal(visit.vitals.chiefComplaint, 'Fever and body ache for 3 days');
   assert.equal(visit.vitals.temperatureF, 100.6);
   assert.equal(visit.vitals.bpSystolic, 128);
@@ -85,7 +107,7 @@ export default async function check(ctx: CheckContext) {
   const before = await counts();
   assert.equal((await ctx.request('POST', '/api/op-prescriptions', { ...base, items: [item(paracetamol!.id), item(paracetamol!.id)] })).status, 422, 'Duplicate medicine rejected');
   assert.equal((await ctx.request('POST', '/api/op-prescriptions', { ...base, items: [item(paracetamol!.id), item(99999999)] })).status, 422, 'Unknown medicine rejected');
-  assert.equal((await ctx.request('POST', '/api/op-prescriptions', { ...base, items: [] })).status, 422, 'Empty prescription rejected');
+  assert.equal((await ctx.request('POST', '/api/op-prescriptions', { ...base, diagnosis: '', items: [] })).status, 422, 'No medicines is allowed, but a diagnosis is still required');
   assert.equal((await ctx.request('POST', '/api/op-prescriptions', { ...base, diagnosis: '', items: [item(paracetamol!.id)] })).status, 422, 'Diagnosis required');
   await ctx.dataSource.query("INSERT INTO patient_allergies (patient_id, allergen, severity) VALUES (?, 'Amoxicillin', 'severe')", [first.id]);
   const allergic = await ctx.request('POST', '/api/op-prescriptions', { ...base, items: [item(paracetamol!.id), item(coAmox!.id)] });
@@ -98,7 +120,7 @@ export default async function check(ctx: CheckContext) {
     followUpDate: new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10), completeConsultation: true,
     items: [item(paracetamol!.id, { frequency: '1-1-1', quantity: 15 }), item(pantoprazole!.id, { frequency: '1-0-0', quantity: 5, instructions: 'Before food' })],
   }, 201);
-  assert.match(rx.rxNumber, /^RX-\d{2}-\d{6}$/);
+  assert.match(rx.rxNumber, /^RX\/\d{2}\/\d{4,}$/);
   assert.equal(rx.items.length, 2);
   assert.equal(rx.patient.uhid, first.mrdNumber);
   assert.equal(rx.chiefComplaint, 'Fever and body ache for 3 days', 'Complaint from reception carries onto the prescription');
@@ -110,7 +132,8 @@ export default async function check(ctx: CheckContext) {
   assert.equal(after.headers, before.headers + 1);
   assert.equal(after.lines, before.lines + 2);
   const seen = await ctx.ok('GET', `/api/visits/${visit.id}`);
-  assert.equal(seen.queueState, 'seen');
+  assert.equal(seen.queueState, 'checked_out', 'Saving the prescription checks the patient out');
+  assert.ok(seen.checkedOutAt, 'Check-out time is stamped automatically');
   assert.equal((await ctx.request('POST', `/api/visits/${visit.id}/complete-consultation`)).status, 409);
   const queueAfter = await ctx.ok('GET', '/api/visits/doctor-queue?doctorId=1');
   assert.equal(queueAfter.rows.find((r: { id: number }) => r.id === visit.id).prescriptions[0].rxNumber, rx.rxNumber);
@@ -119,7 +142,33 @@ export default async function check(ctx: CheckContext) {
 
   // Doctor finishing without a prescription.
   const done = await ctx.ok('POST', `/api/visits/${plainVisit.id}/complete-consultation`);
-  assert.equal(done.queueState, 'seen');
+  assert.equal(done.queueState, 'checked_out', 'Finishing without a prescription also checks out');
+  assert.equal((await ctx.request('PATCH', `/api/visits/${plainVisit.id}/checkout`)).status, 409, 'Already checked out');
+
+  // Medicines may be skipped: diagnosis, tests and advice only.
+  const noMeds = await ctx.ok('POST', '/api/op-prescriptions', {
+    patientId: second.id, visitId: null, chiefComplaint: null, diagnosis: 'Viral fever', examinationNotes: null,
+    investigations: 'CBC', advice: 'Rest', followUpDate: null, completeConsultation: false, items: [],
+  }, 201);
+  assert.equal(noMeds.items.length, 0);
+  assert.match(noMeds.rxNumber, /^RX\//);
+
+  // Old-format numbers are converted (and can be reverted): documents to PREFIX/YY/NNNN, patients to numeric UHIDs.
+  const { convertDocumentNumbers, revertDocumentNumbers } = await import('../database/number-format.js');
+  await ctx.dataSource.query("UPDATE op_prescriptions SET rx_number = 'RX-26-000077' WHERE id = ?", [noMeds.id]);
+  await ctx.dataSource.query("UPDATE patients SET mrd_number = 'MRD-26-0777' WHERE id = ?", [second.id]);
+  await convertDocumentNumbers(ctx.dataSource);
+  const [convertedRx] = await ctx.dataSource.query('SELECT rx_number AS n FROM op_prescriptions WHERE id = ?', [noMeds.id]);
+  assert.equal(convertedRx.n, 'RX/26/0077');
+  const [convertedPatient] = await ctx.dataSource.query('SELECT mrd_number AS n FROM patients WHERE id = ?', [second.id]);
+  assert.match(convertedPatient.n, /^\d{8,}$/, 'Old MRD number becomes a numeric UHID');
+  await revertDocumentNumbers(ctx.dataSource);
+  assert.equal((await ctx.dataSource.query('SELECT rx_number AS n FROM op_prescriptions WHERE id = ?', [noMeds.id]))[0].n, 'RX-26-000077');
+  assert.equal((await ctx.dataSource.query('SELECT mrd_number AS n FROM patients WHERE id = ?', [second.id]))[0].n, 'MRD-26-0777');
+  await ctx.dataSource.query('UPDATE patients SET mrd_number = ? WHERE id = ?', [second.mrdNumber, second.id]);
+
+  const recent = await ctx.ok('GET', '/api/op-prescriptions/recent') as Array<{ id: number; patientName: string; uhid: string }>;
+  assert.ok(recent.some((row) => row.id === rx.id && row.uhid === first.mrdNumber), 'Recent prescriptions list shows the new prescription');
 
   // Print, history, letterhead.
   const printed = await ctx.ok('POST', `/api/op-prescriptions/${rx.id}/print`);
@@ -142,7 +191,7 @@ export default async function check(ctx: CheckContext) {
   // Dashboard: one summary call; sections follow the user's permissions.
   const dash = await ctx.ok('GET', '/api/dashboard/summary');
   assert.ok(dash.patients.total >= 2 && dash.patients.today >= 2, 'New registrations counted');
-  assert.ok(dash.opToday.total >= 2 && dash.opToday.seen >= 1, 'OP visits for today are counted');
+  assert.ok(dash.opToday.total >= 2 && dash.opToday.seen + dash.opToday.checkedOut >= 1, 'OP visits for today are counted');
   assert.equal(dash.weeklyOp.length, 7);
   assert.ok(dash.weeklyOp[6].visits >= 2);
   assert.ok(Array.isArray(dash.doctorsToday) && dash.doctorsToday.some((d: { id: number }) => d.id === 1));

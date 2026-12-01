@@ -264,3 +264,9 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* One-tap consultation charge for the selected consultant */
+.qob-consultation { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; font-weight: 600; }
+.qob-consultation small { font-weight: 400; color: #b45309; }
+.qob-consultation__btn { border: 1px solid #0b6b4f; background: #e6f4ee; color: #0b6b4f; border-radius: 6px; padding: 8px 14px; font-weight: 600; cursor: pointer; min-height: 40px; }
+.qob-consultation__btn:hover { background: #0b6b4f; color: #fff; }

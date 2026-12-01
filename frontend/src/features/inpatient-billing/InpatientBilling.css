@@ -1,1 +1,7 @@
 .ipb{padding:24px}.ipb-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.ipb-card{background:#fff;border:1px solid #dce4ea;border-radius:12px;padding:20px;min-width:0;overflow:auto}.ipb-card h2{margin:0 0 14px;font-size:1.15rem}.ipb-card table{width:100%;border-collapse:collapse}.ipb-card th,.ipb-card td{text-align:left;padding:8px;border-bottom:1px solid #e8eef2}.ipb-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.ipb-form label{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:.85rem}.ipb input,.ipb select,.ipb textarea{padding:8px;border:1px solid #aebec8;border-radius:6px;font:inherit}.ipb-wide{grid-column:1/-1}.ipb-actions{display:flex;gap:8px;flex-wrap:wrap}.ipb-print{display:none}@media(max-width:800px){.ipb-grid,.ipb-form{grid-template-columns:1fr}}@media print{.ipb>*:not(.ipb-print){display:none!important}.ipb-print{display:block}.ipb-print table{width:100%;border-collapse:collapse}.ipb-print td,.ipb-print th{border-bottom:1px solid #bbb;padding:8px}}
+
+.ipb-muted { color: #6b7280; font-size: .9rem; margin: 4px 0 10px; }
+.ipb-rates table { width: 100%; margin-top: 10px; }
+.ipb-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.ipb-chip { border: 1px solid #0b6b4f; background: #e6f4ee; color: #0b6b4f; border-radius: 16px; padding: 5px 12px; font-size: .85rem; font-weight: 600; cursor: pointer; }
+.ipb-chip:hover { background: #0b6b4f; color: #fff; }

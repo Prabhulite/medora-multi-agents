@@ -7,6 +7,7 @@ export interface DepartmentView {
   code: string;
   name: string;
   isActive: boolean;
+  isClinical: boolean;
   createdAt: Date;
   updatedAt: Date;
   userCount: number;
@@ -18,6 +19,7 @@ function toView(department: Department, userCount = 0): DepartmentView {
     code: department.code,
     name: department.name,
     isActive: department.isActive,
+    isClinical: department.isClinical,
     createdAt: department.createdAt,
     updatedAt: department.updatedAt,
     userCount,
@@ -76,12 +78,14 @@ export const departmentRepository = {
     code: string;
     name: string;
     isActive: boolean;
+    isClinical?: boolean;
   }): Promise<DepartmentView> {
     const saved = await this.repo().save(
       this.repo().create({
         code: input.code,
         name: input.name,
         isActive: input.isActive,
+        isClinical: input.isClinical ?? false,
       }),
     );
     return this.findById(saved.id) as Promise<DepartmentView>;
@@ -93,6 +97,7 @@ export const departmentRepository = {
       code?: string;
       name?: string;
       isActive?: boolean;
+      isClinical?: boolean;
     },
   ): Promise<DepartmentView | null> {
     const row = await this.repo().findOne({ where: { id } });
@@ -101,6 +106,7 @@ export const departmentRepository = {
     if (input.code !== undefined) row.code = input.code;
     if (input.name !== undefined) row.name = input.name;
     if (input.isActive !== undefined) row.isActive = input.isActive;
+    if (input.isClinical !== undefined) row.isClinical = input.isClinical;
 
     await this.repo().save(row);
     return this.findById(id);

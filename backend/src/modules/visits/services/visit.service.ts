@@ -9,6 +9,7 @@ import {
   PatientAuditLog,
 } from '../../../database/entities/index.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../../shared/errors/AppError.js';
+import { closeOpVisit } from './op-checkout.js';
 import { nextMonthlyNumber, nextSequenceNumber } from '../../patients/services/number-sequence.service.js';
 import type { CreateOpCheckinInput, DoctorQueueQuery, VisitListFilters, VitalsInput } from '../validators/visit.validators.js';
 
@@ -528,6 +529,8 @@ export const visitService = {
         patientId: visit.patientId, action: 'consultation_completed', changedById: userId,
         changeSummary: `OP consultation completed for visit ${visit.visitNumber}`, beforeData: null, afterData: null,
       }));
+      // The doctor finishing is the end of the OP visit: check out automatically, no separate step at reception.
+      await closeOpVisit(manager, visit, userId, `OP visit ${visit.visitNumber} checked out when the consultation was completed`);
       return toCheckinView((await repo.findOne({ where: { id }, relations: visitRelations }))!);
     });
   },
@@ -547,36 +550,7 @@ export const visitService = {
       }
       if (visit.status === 'cancelled') throw new ConflictError('Cancelled visits cannot be checked out');
 
-      visit.checkedOutAt = new Date();
-      visit.checkedOutById = userId;
-      visit.status = 'completed';
-      await repo.save(visit);
-
-      const linkedAppointments = await manager.getRepository(Appointment)
-        .createQueryBuilder('appointment')
-        .where('appointment.visitId = :visitId', { visitId: visit.id })
-        .getMany();
-      for (const appointment of linkedAppointments) {
-        if (appointment.status !== 'checked_in') continue;
-        appointment.status = 'completed';
-        appointment.updatedById = userId;
-        await manager.save(appointment);
-        await manager.save(manager.create(AppointmentStatusHistory, {
-          appointmentId: appointment.id,
-          fromStatus: 'checked_in',
-          toStatus: 'completed',
-          notes: `OP visit ${visit.opNumber || visit.visitNumber} checked out`,
-          changedById: userId,
-        }));
-      }
-      await manager.getRepository(PatientAuditLog).save(manager.create(PatientAuditLog, {
-        patientId: visit.patientId,
-        action: 'op_checkout',
-        changedById: userId,
-        changeSummary: `OP visit ${visit.visitNumber} checked out`,
-        beforeData: null,
-        afterData: JSON.stringify({ visitId: visit.id, appointmentIds: linkedAppointments.map((row) => row.id) }),
-      }));
+      await closeOpVisit(manager, visit, userId, `OP visit ${visit.visitNumber} checked out`);
 
       const saved = await repo.findOne({
         where: { id },

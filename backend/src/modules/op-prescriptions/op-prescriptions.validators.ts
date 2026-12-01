@@ -22,7 +22,7 @@ export const createOpPrescriptionSchema = z.object({
   advice: text(4000),
   followUpDate: z.string().date().nullable().optional(),
   completeConsultation: z.boolean().optional().default(false),
-  items: z.array(opPrescriptionItemSchema).min(1, 'Add at least one medicine').max(40),
+  items: z.array(opPrescriptionItemSchema).max(40),
 }).refine((input) => new Set(input.items.map((item) => item.medicationId)).size === input.items.length, {
   message: 'The same medicine is listed twice; combine it into one line', path: ['items'],
 });

@@ -10,3 +10,20 @@
 .vaccination-table-wrap { overflow-x: auto; margin-top: 16px; }
 .vaccination-table-wrap table { border-collapse: collapse; width: 100%; }
 .vaccination-table-wrap th, .vaccination-table-wrap td { padding: 10px; border-bottom: 1px solid #e1e9ec; text-align: left; }
+
+/* Several vaccines in one save, with an optional bill */
+.vaccination-notice { color: #15803d; font-weight: 600; }
+.vaccination-lines select, .vaccination-lines input { width: 100%; padding: 8px; border: 1px solid #bccbd0; border-radius: 6px; }
+.vaccination-lines td { padding: 6px; }
+.vaccination-add { margin-top: 8px; background: none; border: 1px dashed #116b72; color: #116b72; border-radius: 6px; padding: 8px 14px; cursor: pointer; font-weight: 600; }
+.vaccination-link { background: none; border: 0; color: #116b72; cursor: pointer; font-weight: 600; padding: 0; }
+.vaccination-bill { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; margin-top: 14px; padding: 12px; background: #f4f8f7; border-radius: 8px; }
+.vaccination-bill label { display: flex; flex-direction: column; gap: 4px; }
+.vaccination-bill input, .vaccination-bill select { padding: 8px; border: 1px solid #bccbd0; border-radius: 6px; }
+.vaccination-bill strong { font-size: 1.1rem; align-self: center; }
+.vaccination-check { flex-direction: row !important; align-items: center; gap: 8px !important; font-weight: 600; align-self: center; }
+.vaccination-actions { margin-top: 12px; display: flex; justify-content: flex-end; }
+.vaccination-actions button { padding: 10px 22px; border: 0; border-radius: 6px; background: #116b72; color: #fff; font-weight: 600; cursor: pointer; }
+.vaccination-actions button:disabled { opacity: .55; cursor: default; }
+.vaccination-price { display: inline-flex; gap: 8px; align-items: center; }
+.vaccination-price input { width: 110px; padding: 6px; border: 1px solid #bccbd0; border-radius: 6px; }

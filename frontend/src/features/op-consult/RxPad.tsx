@@ -28,7 +28,7 @@ export function linesToItems(lines: RxLine[]): RxItemInput[] {
 }
 
 export function validateLines(lines: RxLine[]): string | null {
-  if (!lines.length) return 'Add at least one medicine';
+  // An empty list is allowed: the doctor may skip medicines (diagnosis, tests and advice only).
   for (const [i, line] of lines.entries()) {
     if (!line.dose.trim()) return `${line.medicine.brandName}: enter the dose`;
     if (!Number.isInteger(line.days) || line.days < 1 || line.days > 3650) return `${line.medicine.brandName}: days should be 1 to 3650`;
