@@ -232,6 +232,7 @@ steps(['Search first by mobile or name — the patient may already be registered
 fig('04-register-patient', 'Patient registration form.')
 tip('Registered someone twice? <b>Patients → Merge patient records</b> moves visits, bills and records onto one UHID.')
 fig('03-patients', 'The patient list. Click a UHID to open the patient\'s full record.')
+fig('05-patient-chart', 'A patient\'s full record: visits, prescriptions, tests, bills and appointments in tabs.')
 h2('Check a patient in to a doctor')
 fig('07-checkin-form', 'OPD Queue → Create New: check-in with complaint and vitals.', [(28, 30, 'Find the patient by <b>UHID, name or mobile</b>.'), (47, 40.5, 'Choose the <b>Consultant</b> (doctor). Pick the appointment if they booked one.'), (57, 60, 'Type the <b>chief complaint</b> in the patient\'s words.'), (40, 69.5, 'Enter what you measured: BP (both values), pulse, temperature °F, SpO2, weight… BMI is worked out. Leave blank what was not measured.'), (51, 95, '<b>Check in</b> — or <b>Check in and open bill</b> to take the fee now.')])
 p('The patient gets that doctor\'s next <b>token number</b> and appears at once on the doctor\'s screen with the complaint and vitals. A patient can have only one open OP visit a day.')
@@ -250,6 +251,7 @@ steps(['<b>Schedule session</b>: doctor, date, time, slots and fees. Open it for
 fig('29-channelling', 'Channelling sessions.', small=True)
 h2('Memberships and discounts')
 steps(['<b>Schemes</b>: set the fee, validity and discount rules (for example 10% on lab).', '<b>Enrol patient</b>, add family members or bulk upload; print the membership card.', '<b>Renew</b> or cancel when needed. Discounts apply on bills automatically.'])
+fig('30-memberships', 'Memberships: schemes, members and reports.', small=True)
 h2('Medical certificates')
 steps(['<b>Issue Certificate</b>: patient, template (fitness, sick leave…), doctor, dates and diagnosis. Check the live preview.', 'Issue and <b>Print</b> on the letterhead.', '<b>Issued Certificates</b> lists all; a wrong one is revoked with a reason. Templates are set up by administrators.'])
 fig('31-medical-certificates', 'Medical certificates.', small=True)
@@ -261,6 +263,7 @@ svg(consult_flow(), 'The doctor\'s loop.')
 h2('Your patient queue')
 fig('50-doctor-queue', 'Doctor portal home: today\'s queue.', [(62, 9, 'Your counts for today: waiting, with doctor, seen, total.'), (94, 14.5, '<b>Call next</b> opens the next waiting token.'), (50, 29, 'Each patient: token, name, UHID, age/sex, complaint and vitals from reception.'), (96, 29, '<b>Start</b> / <b>Continue</b> / <b>View</b> / <b>Print Rx</b>.'), (35.5, 14.5, '<b>To see</b> or <b>All</b>; pick a date to look back.')])
 tip('Managers and staff without a doctor profile open the same queue from <b>OPD Queue → Doctor queue</b> and choose a doctor.', 'info')
+fig('09-doctor-queue-admin', 'OPD Queue → Doctor queue: any doctor\'s live queue, from the staff portal.', small=True)
 h2('The consultation screen')
 fig('51-consult-open', 'Opening a patient marks them "With Doctor".', [(13, 23, 'Visit details and a link to the full patient record.'), (31, 35, 'Allergy status — red when allergies are recorded.'), (25, 55, 'Vitals from reception — correct or add, then Save vitals.'), (60, 37, 'Complaints (copied from reception), examination, diagnosis.')])
 h2('Writing the prescription')
@@ -295,6 +298,7 @@ steps(['<b>Order a test</b> for a patient.', 'Collect the sample, enter the <b>r
 fig('16-laboratory', 'Laboratory (LIS).', small=True)
 h2('Radiology')
 p('<b>Order imaging</b> → schedule on a scanner or room → <b>Mark performed</b> → write the report and impression → finalise → <b>Print report</b>. <b>Manage resources</b> adds scanners and rooms.')
+fig('17-radiology', 'Radiology (RIS): worklist with orders, schedule and reports.', small=True)
 h2('Emergency, theatre, blood bank, ambulance')
 table(['Screen', 'Main steps'], [
     ['<b>Emergency (ER)</b>', '<b>New triage</b> with vitals and category → mark <b>in care</b> → <b>Disposition</b> (discharged, admitted, referred).'],
@@ -303,11 +307,15 @@ table(['Screen', 'Main steps'], [
     ['<b>Ambulance</b>', 'Set up <b>Vehicles</b> and <b>Drivers</b> → <b>Dispatch ambulance</b> → update the trip until completed.'],
 ])
 fig('19-emergency', 'Emergency triage board.', small=True)
+fig('20-surgery', 'Operation Theatre: scheduled and running cases.', small=True)
+fig('21-blood-bank', 'Blood Bank: units received, released, issued and discarded.', small=True)
+fig('22-ambulance', 'Ambulance: vehicles, drivers and trips.', small=True)
 h2('Vaccination')
 steps(['<b>Vaccine catalog</b>: enter a <b>Code</b> and <b>Name</b>, click <b>Add vaccine</b> (check spelling — vaccines can\'t be edited).', '<b>Record immunization</b>: patient, vaccine, dose number, date; optional next due date, lot number, remarks → <b>Save dose</b>.', '<b>Immunization list and report</b> shows doses between two dates.'])
 fig('18-vaccination', 'Vaccination.', small=True)
 h2('Optician')
 p('<b>Examinations</b> records the eye test and spectacle prescription. <b>Orders/Sales</b> sells frames and lenses from <b>Products &amp; Stock</b> and collects payment. <b>Repairs</b> tracks repair jobs; <b>Reports</b> shows sales.')
+fig('40-optician', 'Optician.', small=True)
 end()
 
 # 6 Pharmacy
@@ -323,11 +331,13 @@ p('<b>Price List</b> (Clinical menu) keeps every price in one place, in tabs: <b
 fig('67-price-list-medicines', 'Price List → Medicines: the list doctors prescribe from. <b>Barcode</b> saves a pack\'s barcode for ward scanning.', small=True)
 h2('Suppliers and purchase orders')
 steps(['<b>Suppliers</b>: add suppliers.', '<b>New purchase order</b>: items and quantities; send to the supplier.', '<b>Receive stock</b> against the order with batch number, expiry and prices.', 'Supplier invoices are settled in Supplier Payments (Chapter 7).'])
+fig('24-suppliers', 'Suppliers and purchase orders.', small=True)
 h2('General stores')
 p('For consumables and department supplies. Tabs: <b>Items</b> (with reorder level), <b>Stock</b>, <b>GRN</b> (goods received), <b>Requests/Issues</b> (departments request, stores issue), <b>Transfers</b> between stores, <b>Adjustments</b> and <b>Reports</b>.')
 fig('23-stores', 'General Stores.', small=True)
 h2('Ward medicine requests')
 p('Nurses request medicines for an admitted patient; the pharmacy issues them; the ward receives and can return unused medicine. Issued medicines are charged to that patient\'s inpatient bill automatically.')
+fig('41-ward-requests', 'Ward Medicine Requests.', small=True)
 end()
 
 # 7 Billing
@@ -361,6 +371,11 @@ table(['Screen', 'What it is for'], [
     ['<b>Activities &amp; Expenses</b>', 'Record hospital expenses by category and see spending.'],
 ])
 fig('25-cash-management', 'Cash Management.', small=True)
+fig('26-credit-companies', 'Credit Companies: insurers and corporates, coverage, credit bills and settlements.', small=True)
+fig('39-referral-partners', 'Referral Partners.', small=True)
+fig('27-supplier-payments', 'Supplier Payments.', small=True)
+fig('28-doctor-payments', 'Doctor Payments.', small=True)
+fig('35-expenses', 'Activities &amp; Expenses.', small=True)
 end()
 
 # 8 HR
@@ -398,6 +413,7 @@ h2('Users and roles')
 steps(['<b>Users → Add User</b>: name, username, department, and one or more <b>roles</b> (Front Desk, Physician, Ward Nurse, Pharmacist, Cashier…). Give a temporary password.', 'To link a doctor\'s login to their doctor record: <b>Doctors</b> → the doctor → <b>Account</b>. Only linked doctors see their queue.', '<b>Roles</b>: each role is a set of permissions. Add a permission to a role to open a screen for everyone in it.', 'Deactivate users who leave — never share accounts.'])
 fig('37-users', 'User Management.', small=True)
 p('The users list shows <b>2-step on</b> for staff who use two-step sign-in. For someone who lost their phone, confirm who they are, then <b>⋮ → Reset two-step sign-in</b>.')
+fig('69-users-two-step', 'Users: the 2-step badge, and Reset two-step sign-in in the row menu.', small=True)
 fig('38-roles', 'Role Management: permissions per role.', small=True)
 h2('Masters')
 p('<b>Departments</b>, <b>Specializations</b>, <b>Services</b> (with prices) and <b>Doctors</b> (qualification, registration number, fee, schedule) are set up once and used everywhere. <b>Menus</b> controls the sidebar. <b>Automation</b> sets reminders.')
