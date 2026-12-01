@@ -43,7 +43,7 @@ export function PrintLetterhead({ letterhead, title }: { letterhead: Letterhead 
     <header className="print-letterhead">
       {isImageSrc(letterhead?.logoData) ? <img src={letterhead!.logoData!} alt="" /> : null}
       <div className="print-letterhead__text">
-        <h1>{letterhead?.hospitalName || 'VRSI'}</h1>
+        <h1>{letterhead?.hospitalName || 'Medora'}</h1>
         {address ? <p>{address}</p> : null}
         {contact ? <p>{contact}</p> : null}
         {letterhead?.registrationNumber || letterhead?.gstNumber ? <p>{[letterhead.registrationNumber && `Reg. No. ${letterhead.registrationNumber}`, letterhead.gstNumber && `GSTIN: ${letterhead.gstNumber}`].filter(Boolean).join(' · ')}</p> : null}

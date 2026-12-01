@@ -9,7 +9,7 @@ export type Letterhead = {
 };
 
 /** Shown until the hospital profile loads or if it cannot be reached. */
-export const DEFAULT_HOSPITAL_NAME = 'VRSI';
+export const DEFAULT_HOSPITAL_NAME = 'Medora';
 
 let letterheadCache: Promise<Letterhead> | null = null;
 let publicCache: Promise<{ hospitalName: string; logoData: string | null }> | null = null;

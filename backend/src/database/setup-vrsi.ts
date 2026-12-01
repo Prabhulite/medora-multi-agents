@@ -1,5 +1,6 @@
 /**
- * Fills the hospital profile (name, address, phone, email, website, logo) for VRSI Multi Speciality Hospital.
+ * Fills the hospital profile (name, address, phone, email, website, logo) for Medora Multi Speciality Hospital
+ * (the letterhead name and logo are Medora; the address, phone, email, website and GSTIN are the hospital's own).
  * Safe to run more than once. The GSTIN is a PLACEHOLDER: enter the real one under Hospital Profile.
  *
  *   npx tsx src/database/setup-vrsi.ts
@@ -12,14 +13,14 @@ import { hospitalProfileService } from '../modules/hospital-profile/services/hos
 import { upsertHospitalProfileSchema } from '../modules/hospital-profile/validators/hospital-profile.validators.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const logo = `data:image/png;base64,${readFileSync(path.join(here, 'assets', 'vrsi-logo.png')).toString('base64')}`;
+const logo = `data:image/png;base64,${readFileSync(path.join(here, 'assets', 'medora-logo.png')).toString('base64')}`;
 
 async function main() {
   await AppDataSource.initialize();
   try {
     const current = await hospitalProfileService.get().catch(() => null) as { hospitalCode?: string } | null;
     await hospitalProfileService.upsert(upsertHospitalProfileSchema.parse({
-      hospitalName: 'VRSI Multi Speciality Hospital',
+      hospitalName: 'Medora Multi Speciality Hospital',
       hospitalCode: current?.hospitalCode || 'VRSI',
       hospitalType: 'multi_speciality',
       gstNumber: '33AAAAA0000A1Z5', // PLACEHOLDER: replace with the real GSTIN

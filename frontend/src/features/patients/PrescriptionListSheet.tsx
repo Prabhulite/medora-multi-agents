@@ -41,6 +41,6 @@ export function PrescriptionListSheet({ patient, items, letterhead }: { patient:
     </table>
     {notes ? <><h2>Advice</h2><p>{notes}</p></> : null}
     <div className="print-signature"><div /><div>{first?.prescriberName || 'Doctor'}<br /><small>Signature</small></div></div>
-    <footer className="print-footer"><span>{letterhead?.hospitalName || 'VRSI'} · {patient.mrdNumber}</span><span>Printed {formatPrintDate(new Date(), true)}</span></footer>
+    <footer className="print-footer"><span>{letterhead?.hospitalName || 'Medora'} · {patient.mrdNumber}</span><span>Printed {formatPrintDate(new Date(), true)}</span></footer>
   </article>;
 }

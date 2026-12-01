@@ -87,7 +87,7 @@ export function InpatientBillSheet({ bill, letterhead }: { bill: Bill; letterhea
       <div>Patient / attendant signature</div>
       <div>Billing officer</div>
     </div>
-    <footer className="print-footer"><span>{letterhead?.hospitalName || 'VRSI'} · {bill.admission.admissionNumber}</span><span>Printed {formatPrintDate(new Date(), true)}</span></footer>
+    <footer className="print-footer"><span>{letterhead?.hospitalName || 'Medora'} · {bill.admission.admissionNumber}</span><span>Printed {formatPrintDate(new Date(), true)}</span></footer>
     </div>
   </article>;
 }

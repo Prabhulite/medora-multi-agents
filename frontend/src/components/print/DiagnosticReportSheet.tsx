@@ -21,6 +21,6 @@ export function DiagnosticReportSheet({ letterhead, title, fields, children, sig
       {signatures.map((s) => <div key={s}>{s}</div>)}
     </div>
     <p className="dx-report__end"><small>— End of report — This report relates only to the sample / study described above and should be interpreted with the clinical findings.</small></p>
-    <footer className="print-footer"><span>{letterhead?.hospitalName || 'VRSI'} · {footerRef}</span><span>Printed {formatPrintDate(new Date(), true)}</span></footer>
+    <footer className="print-footer"><span>{letterhead?.hospitalName || 'Medora'} · {footerRef}</span><span>Printed {formatPrintDate(new Date(), true)}</span></footer>
   </article>;
 }

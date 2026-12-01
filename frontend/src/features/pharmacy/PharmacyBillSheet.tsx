@@ -63,6 +63,6 @@ export function PharmacyBillSheet({ bill, letterhead }: { bill: PharmacyBill; le
     <p className="op-bill-print__words"><strong>Amount in words:</strong> {rupeesInWords(bill.total)}</p>
     <p><small>Amount = MRP, which includes GST (e.g. ₹100 at 18% = ₹84.75 + ₹15.25 GST). Medicines once sold are taken back only as per hospital policy, with this bill and in original condition. Check expiry before use.</small></p>
     <div className="print-signature"><div>Patient / attendant signature</div><div>Pharmacist</div></div>
-    <footer className="print-footer"><span>{letterhead?.hospitalName || 'VRSI'} · {bill.invoiceNumber}</span><span>Printed {formatPrintDate(new Date(), true)}</span></footer>
+    <footer className="print-footer"><span>{letterhead?.hospitalName || 'Medora'} · {bill.invoiceNumber}</span><span>Printed {formatPrintDate(new Date(), true)}</span></footer>
   </article>;
 }

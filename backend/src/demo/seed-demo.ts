@@ -196,7 +196,7 @@ if (mr) await admin('POST', '/api/vaccination/records', { patientId: byName('Aad
 if (process.env.DEMO_ADMIN_PASSWORD) {
   await db.query('UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE is_super_admin = 1 AND username = ?', [await bcrypt.hash(process.env.DEMO_ADMIN_PASSWORD, 12), process.env.SUPER_ADMIN_USERNAME ?? 'admin']);
 }
-// Optional per-user demo passwords: DEMO_USER_PASSWORDS="dr.anil=Anil@123,reception=..." (others keep the staff password).
+// Optional per-user demo passwords: DEMO_USER_PASSWORDS="dr.anil=<password>,reception=<password>" (others keep the staff password).
 for (const pair of (process.env.DEMO_USER_PASSWORDS ?? '').split(',').map((p) => p.trim()).filter(Boolean)) {
   const at = pair.indexOf('=');
   if (at > 0) await db.query('UPDATE users SET password_hash = ? WHERE username = ? AND is_super_admin = 0', [await bcrypt.hash(pair.slice(at + 1), 10), pair.slice(0, at)]);

@@ -3,7 +3,7 @@ import { AppDataSource } from '../../../config/data-source.js';
 import { HospitalProfile } from '../../../database/entities/index.js';
 
 /** Name used on screens and prints until the hospital profile is filled in. */
-export const DEFAULT_HOSPITAL_NAME = 'VRSI';
+export const DEFAULT_HOSPITAL_NAME = 'Medora';
 
 /** What every printout and screen header needs about the hospital. Never fails: falls back to the default name. */
 export async function hospitalLetterhead(manager: EntityManager = AppDataSource.manager) {
