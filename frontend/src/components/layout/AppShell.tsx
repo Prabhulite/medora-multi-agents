@@ -27,11 +27,13 @@ const clinicalNavigation = [
   { route: '/inpatient', label: 'Inpatient & Beds' },
   { route: '/checkin', label: 'OPD Queue' },
   { route: '/emergency', label: 'Emergency (ER)' },
+  { route: '/nursing', label: 'Nursing Station' },
   { route: '/surgery', label: 'Operation Theatre' },
   { route: '/laboratory', label: 'Laboratory (LIS)' },
   { route: '/radiology', label: 'Radiology (RIS)' },
-  // With pharmacy billing off (see lib/features), Pharmacy POS gives way to the Medicines list doctors prescribe from.
-  PHARMACY_BILLING ? { route: '/pharmacy', label: 'Pharmacy POS' } : { route: '/medicines', label: 'Price List' },
+  // Pharmacy POS appears only with pharmacy billing on (see lib/features); the Price List is always available.
+  ...(PHARMACY_BILLING ? [{ route: '/pharmacy', label: 'Pharmacy POS' }] : []),
+  { route: '/medicines', label: 'Price List' },
   { route: '/my-practice', label: 'Clinic' },
   { route: '/appointments', label: 'Appointments' },
   { route: '/prescriptions', label: 'Prescriptions' },
@@ -106,10 +108,9 @@ const managementRoutes = new Set<string>(managementNavigation.map((item) => item
  * '/pharmacy' here is the duplicate "Inventory Mgmt" entry; the same page is "Pharmacy POS" under Clinical.
  */
 const HIDDEN_MANAGEMENT_ROUTES = new Set<string>([
-  '/hr', '/payroll', '/stores', '/credit-companies', '/referral-partners', '/memberships', '/supplier-payments',
-  '/cash-management', '/channelling', '/doctor-payments', '/optician', '/expenses', '/fixed-assets', '/automation', '/pharmacy',
-  // Pharmacy billing off: ward medicine requests and purchasing are done in the hospital's pharmacy software.
-  ...(PHARMACY_BILLING ? [] : ['/ward-requests', '/suppliers']),
+  // Every management module (HR, Payroll, Stores, Expenses, ...) is shown; access is still controlled by permissions.
+  // Pharmacy billing off: Inventory Mgmt, ward medicine requests and purchasing are done in the hospital's pharmacy software.
+  ...(PHARMACY_BILLING ? [] : ['/pharmacy', '/ward-requests', '/suppliers']),
 ]);
 /** Menus from the server for Medora's own pharmacy (e.g. Pharmacy Procurement) are hidden while pharmacy billing is off. */
 // Services now lives in Price List (Services tab); its old menu entry is hidden.
@@ -121,6 +122,7 @@ const clinicalIconPaths: Record<string, string> = {
   '/vaccination': 'M12 2v20M2 12h20',
   '/patients': 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m14-17a4 4 0 0 1 0 8m6 9v-2a4 4 0 0 0-3-3.87M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
   '/inpatient': 'M3 3v18m0-6h18v6m0-6V9a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v6m0-3h14',
+  '/nursing': 'M20 8a4 4 0 0 0-8-1 4 4 0 0 0-8 1c0 5 8 11 8 11s8-6 8-11ZM4 12h4l2-3 3 6 2-3h5',
   '/checkin': 'M3 11h4l9-5v12l-9-5H3v-2Zm13-3a5 5 0 0 1 0 8M7 13l2 7h3',
   '/emergency': 'M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4M9 16v-4a3 3 0 0 1 6 0v4m-8 0h10M8 20h8',
   '/surgery': 'M4 20 20 4M7 4l13 13M4 4l4 4m8 8 4 4M3 17l4 4m10-18 4 4',
