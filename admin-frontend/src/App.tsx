@@ -63,6 +63,7 @@ const HRPage = lazy(() => import('../../frontend/src/features/hr/HRPage'));
 const PayrollPage = lazy(() => import('../../frontend/src/features/hr/PayrollPage'));
 const StoresPage = lazy(() => import('../../frontend/src/features/stores/StoresPage'));
 const CreditCompaniesPage = lazy(() => import('../../frontend/src/features/credit-companies/CreditCompaniesPage'));
+const TpaPage = lazy(() => import('../../frontend/src/features/tpa/TpaPage'));
 const ReferralPartnersPage = lazy(() => import('../../frontend/src/features/referral-partners/ReferralPartnersPage'));
 const MembershipsPage = lazy(() => import('../../frontend/src/features/memberships/MembershipsPage'));
 const SupplierPaymentsPage = lazy(() => import('../../frontend/src/features/supplier-payments/SupplierPaymentsPage'));
@@ -100,6 +101,9 @@ export default function App() {
               </Route>
               <Route element={<ProtectedRoute permission="credit_companies.view" />}>
                 <Route path="credit-companies" element={<CreditCompaniesPage />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="tpa.view" />}>
+                <Route path="tpa" element={<TpaPage />} />
               </Route>
               <Route element={<ProtectedRoute permission="referral_partners.view" />}>
                 <Route path="referral-partners" element={<ReferralPartnersPage />} />

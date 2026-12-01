@@ -20,6 +20,7 @@ import gstCheck from './gst.check.js';
 import twoFactorCheck from './two-factor.check.js';
 import drugSafetyCheck from './drug-safety.check.js';
 import barcodeCheck from './barcode-administration.check.js';
+import tpaCheck from './tpa.check.js';
 import medicineListCheck from './medicine-list.check.js';
 import type { CheckContext, FeatureCheck } from './context.js';
 
@@ -47,6 +48,7 @@ const checks: Array<[string, FeatureCheck]> = [
   ['two-factor', twoFactorCheck],
   ['drug-safety', drugSafetyCheck],
   ['barcode-administration', barcodeCheck],
+  ['tpa', tpaCheck],
   ['medicine-list', medicineListCheck],
 ];
 
