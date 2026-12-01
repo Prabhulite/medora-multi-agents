@@ -1,4 +1,4 @@
-# Builds manual.html (A4, print-ready) for the VRSI / Medora user manual.
+# Builds manual.html (A4, print-ready): Medora HMS user manual, Edition 2.
 import html, os
 
 H = html.escape
@@ -28,7 +28,7 @@ def tip(t, kind='tip'):
 
 def fig(name, caption, marks=(), small=False):
     fig_no[0] += 1
-    pins = ''.join(f'<span class="pin" style="left:{x}%;top:{y}%">{i+1}</span>' for i, (x, y, _) in enumerate(marks))
+    pins = ''  # Edition 2: notes are listed under the picture (positions changed with the new screens).
     legend = ''
     if marks:
         legend = '<ol class="legend">' + ''.join(f'<li><span class="pin s">{i+1}</span><span>{t}</span></li>' for i, (_, _, t) in enumerate(marks)) + '</ol>'
@@ -174,15 +174,15 @@ def module_map():
     return s + '</svg>'
 
 # ---------- content ----------
-add('''<section class="cover"><div class="cover-top"><div class="brand">VRSI</div><div class="brand-sub">Hospital Information System</div></div>
-<div class="cover-mid"><div class="kicker">User Manual</div><h1 class="cover-title">Medora at VRSI</h1><p class="cover-sub">Step-by-step guide for reception, doctors, nurses, pharmacy, laboratory, billing, HR and administrators</p>
-<div class="cover-chips"><span>Front office</span><span>Doctors</span><span>Wards</span><span>Pharmacy</span><span>Billing</span><span>HR</span><span>Admin</span></div></div>
+add('''<section class="cover"><div class="cover-top"><div class="brand">MEDORA</div><div class="brand-sub">Hospital Management System</div></div>
+<div class="cover-mid"><div class="kicker">User Manual</div><h1 class="cover-title">Medora HMS</h1><p class="cover-sub">Step-by-step guide for reception, doctors, nurses, pharmacy, laboratory, billing, HR and administrators</p>
+<div class="cover-chips"><span>Front office</span><span>Doctors</span><span>Wards</span><span>Pharmacy</span><span>Billing</span><span>Insurance</span><span>HR</span><span>Admin</span></div></div>
 <div class="cover-shot"><img src="shots/50-doctor-queue.jpg"></div>
-<div class="cover-foot"><span>Edition 1 · November 2026</span><span>For internal use by VRSI staff</span></div></section>''')
+<div class="cover-foot"><span>Edition 2 · December 2026</span><span>For hospital staff</span></div></section>''')
 
 toc = [(1, 'Getting started'), (2, 'The patient journey'), (3, 'Front office and reception'), (4, 'Doctors'), (5, 'Wards and clinical services'), (6, 'Pharmacy and stores'), (7, 'Billing and finance'), (8, 'HR and payroll'), (9, 'Dashboard, reports and audit'), (10, 'Administration'), (11, 'Quick reference and help')]
 add('<section class="toc"><h1>Contents</h1><ol>' + ''.join(f'<li><a href="#ch{n}"><span class="tn">{n:02d}</span>{t}</a></li>' for n, t in toc) + '</ol>')
-add('<div class="how"><h3>How to use this manual</h3><p>Read Chapters 1 and 2 first — they explain the screen and how a patient moves through the hospital. Then go to the chapter for your job. Numbered circles on a screenshot match the numbered list under it.</p></div>')
+add('<div class="how"><h3>How to use this manual</h3><p>Read Chapters 1 and 2 first — they explain the screen and how a patient moves through the hospital. Then go to the chapter for your job. The numbered notes under a screenshot explain its main parts, from the top of the screen down.</p></div>')
 svg(module_map(), 'The six areas of Medora. You only see the menus your job needs.')
 add('</section>')
 
@@ -196,6 +196,11 @@ table(['Portal', 'Who uses it', 'What it is for'], [
 h2('Signing in')
 fig('01-login', 'The sign-in page shows the hospital name.', small=True)
 steps(['Open the Medora address given by your IT team.', 'Type your <b>Username</b> and <b>Password</b>, then click <b>Sign in</b>.', 'If asked, change your temporary password to one only you know.', 'When you finish, click your initials (top right) → <b>Logout</b>. Always sign out on shared computers.'])
+h2('Two-step sign-in (recommended)')
+p('Two-step sign-in protects your account even if someone learns your password. After your password, Medora asks for a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator or Authy). Each code works once and changes every 30 seconds.')
+steps(['Click your initials (top right) → <b>Account security</b>.', 'Under <b>Two-step sign-in</b>, click <b>Set up two-step sign-in</b>.', 'In the authenticator app, add an account and <b>scan the QR code</b> (or type the key shown).', 'Type the 6-digit code the app shows and click <b>Turn on</b>.', '<b>Save the 10 recovery codes</b> (Copy or Print) and keep them safe. Each works once if you lose your phone.'])
+fig('44-account-security', 'Account security: password and two-step sign-in.', small=True)
+tip('Lost your phone and your recovery codes? Ask the administrator: <b>Users → ⋮ → Reset two-step sign-in</b>. You can then sign in with your password and set it up again.', 'info')
 h2('The main screen')
 fig('02-dashboard', 'The home dashboard after signing in.', [(8, 9.3, '<b>Search menu</b> — type any screen\'s name to jump to it.'), (8, 40, '<b>Sidebar</b> — Clinical work at the top, Management (billing, stores, HR, settings) below.'), (75, 3.5, '<b>Patient search</b> — UHID, name or mobile opens the full patient record.'), (90, 3.5, '<b>Chat and notifications</b> — the red number shows unread notifications.'), (96.5, 3.5, '<b>Your account</b> — account security and Logout.'), (55, 25, '<b>Today at a glance</b> — click any card to open that list.')])
 tip('You see only the menus your role allows. If a screen is missing, or you see "You do not have permission", ask the administrator to update your role (Chapter 10).', 'info')
@@ -203,18 +208,18 @@ h2('The UHID — one number for life')
 svg(uhid(), 'Every patient gets one UHID at registration and keeps it for OP visits, admissions, lab, pharmacy and bills.')
 tip('Patients registered before this numbering keep their older number (for example MRD-26-0001). Both kinds can be searched.', 'info')
 h2('Printing')
-p('Print buttons open the browser\'s print window showing only the document — prescription, bill, receipt or certificate — on the VRSI letterhead. Choose the printer and A4 paper there. The letterhead uses the name, address and logo saved in <b>Hospital Profile</b>.')
+p('Print buttons open the browser\'s print window showing only the document — prescription, bill, receipt or certificate — on the hospital letterhead. Choose the printer and A4 paper there. The letterhead uses the name, address and logo saved in <b>Hospital Profile</b>.')
 end()
 
 # 2 Journey
 chapter(2, 'The patient journey', 'This map shows who does what, in order. Each step is explained in the chapter for that department.', '#0e7490')
-svg(journey(), 'How an out-patient moves through VRSI, and what happens when a doctor admits them.')
+svg(journey(), 'How an out-patient moves through the hospital, and what happens when a doctor admits them.')
 table(['Step', 'Who', 'Screen', 'Chapter'], [
     ['Register patient, get UHID', 'Reception', 'Patients → Register Patient', '3'],
     ['Check in to a doctor with vitals', 'Reception', 'OPD Queue → Create New', '3'],
     ['See patient, prescribe, print', 'Doctor', 'Doctor portal → My patients', '4'],
     ['Dispense medicines', 'Pharmacy', 'Pharmacy POS', '6'],
-    ['Collect payment, check out', 'Cashier / Reception', 'Hospital Cashier, OPD Queue', '7, 3'],
+    ['Collect payment, check out', 'Cashier / Reception', 'Billing &amp; Refunds, OPD Queue', '7, 3'],
     ['Admit, ward care, discharge', 'Doctor, nurses', 'Inpatient & Beds', '5'],
     ['Final inpatient bill', 'Billing', 'Inpatient Billing', '7'],
 ])
@@ -259,11 +264,14 @@ tip('Managers and staff without a doctor profile open the same queue from <b>OPD
 h2('The consultation screen')
 fig('51-consult-open', 'Opening a patient marks them "With Doctor".', [(13, 23, 'Visit details and a link to the full patient record.'), (31, 35, 'Allergy status — red when allergies are recorded.'), (25, 55, 'Vitals from reception — correct or add, then Save vitals.'), (60, 37, 'Complaints (copied from reception), examination, diagnosis.')])
 h2('Writing the prescription')
-fig('52-consult-pad', 'The prescription pad — every choice is one tap.', [(72, 3, 'Type a few letters (“para 650”, “pantop”) and tap the medicine.'), (66, 16.5, '<b>Dose</b>: ½, 1, 2 — or type “5 ml”, “2 puffs”. Route on the right.'), (63, 22, '<b>When</b>: 1-0-1, 1-1-1, 1-0-0, 0-0-1, SOS, Stat, Weekly.'), (63, 33.5, '<b>Food</b>: after, before, with food, empty stomach, bedtime.'), (63, 39, '<b>Days</b>: tap or type.'), (86, 39, '<b>Qty</b> is worked out (dose × times a day × days). Change it if needed.'), (52.5, 97, '<b>Save &amp; print</b>, <b>Save only</b>, or <b>Seen, no prescription</b>.')])
 svg(dose(), 'The “When” pattern printed on every prescription.')
 steps(['Type the <b>diagnosis</b> (required) and examination findings.', 'Add medicines with the pad. Tap <b>Repeat medicines</b> on an earlier prescription to copy it, then check the doses.', 'Tap investigations (CBC, RBS, X-ray…), advice, and the <b>Review after</b> date.', 'Click <b>Save &amp; print</b>. The patient becomes <b>Seen</b> and the pharmacy sees the medicines to dispense.'])
+h2('Prescribing safety check')
+p('While you add medicines, the <b>Safety check</b> panel under the pad reviews the whole prescription — and the medicines the patient is already taking from other active prescriptions — and shows alerts at once:')
+bullets(['<b>Interactions</b> between medicines, e.g. a blood thinner with a painkiller (bleeding risk), sildenafil with nitrates, opioids with sleeping tablets.', '<b>Duplicates</b>: two medicines of the same kind (two painkillers, two antacids) or the same ingredient twice (paracetamol alone and in a combination).', '<b>Daily dose</b> above the usual adult maximum (e.g. paracetamol over 4 g a day), added across all medicines.', '<b>Once-a-week medicines</b> (methotrexate) written daily.', '<b>Age cautions</b>: medicines unsafe for children (aspirin under 16, codeine under 12) or risky in older adults; a pregnancy note for women of child-bearing age.', '<b>Allergies</b> recorded for the patient.'])
+fig('60-rx-safety', 'The Safety check: serious alerts (red) need a reason to continue; cautions (amber) are for your judgement.', [(0, 0, '<b>Serious</b> alerts: change the prescription, or write why you are going ahead.'), (0, 0, '<b>Caution</b> alerts: check and continue.'), (0, 0, 'The reason is saved in the patient\'s record (audit log).')])
+tip('A prescription with a <b>serious</b> alert cannot be saved until you change it or type a reason of at least 10 characters. Allergies are always refused. The check covers common high-risk problems; it does not replace clinical judgement.', 'warn')
 tip('Medora refuses to save if the diagnosis is missing, a medicine is listed twice, or the patient is allergic to a medicine or any ingredient of a combination. Nothing is half-saved — fix the message and save again.', 'warn')
-fig('54-rx-print', 'The printed OP prescription on the VRSI letterhead.')
 h2('Correcting a mistake')
 p('After saving, <b>Cancel it</b> (with a reason) withdraws a prescription written by mistake — as long as the pharmacy has not dispensed from it. Then write a new one. A cancelled prescription prints marked CANCELLED.')
 fig('55-doctor-queue-after', 'At the end of the day: seen patients with Print Rx.', small=True)
@@ -275,6 +283,12 @@ h2('Inpatient and beds')
 steps(['<b>New admission</b>: patient (same UHID), bed, admitting doctor and reason. The bed becomes occupied.', '<b>Bed Board</b> shows every ward and bed.', 'Row actions for each admitted patient: <b>Observations</b>, <b>Medications</b> (record each dose given), <b>Intake/output</b>, <b>Care plans</b>, <b>Handoffs</b> (next shift must acknowledge), <b>Transfers</b>.', '<b>Discharge</b>: summary, diagnosis, medicines, follow-up. The bed is freed and the final bill can be made (Chapter 7).'])
 fig('11-inpatient', 'Inpatient & Beds: occupancy, care plans due and handoffs.')
 fig('43-nursing', 'Nursing Station: admitted patients with every ward action.')
+h2('Barcode wristbands and giving medicines safely')
+p('Every admitted patient can wear a printed wristband with a barcode. Before giving a medicine, the nurse scans the wristband and the medicine pack: Medora confirms it is the right patient and the right medicine, and warns if the dose is too early.')
+steps(['<b>Inpatient &amp; Beds</b> → the patient\'s row → <b>Wristband</b>. Print it on the wristband printer and put it on the patient.', 'To give a medicine: the patient\'s row → <b>Medications</b>.', '<b>1 Scan wristband</b>: the patient\'s name is confirmed in green. A red <b>WRONG PATIENT</b> means stop and check.', '<b>2 Scan medicine</b>: the matching order is picked by itself. <b>WRONG MEDICINE</b> means this medicine is not ordered for this patient.', 'Check the dose and route, then <b>Record outcome ✓ scanned</b>. Withheld or refused doses need a reason.'])
+fig('61-ward-scan', 'Medication administration with both scans confirmed.')
+fig('62-wristband', 'The printed wristband: name, UHID, age/sex, ward and bed, and the barcode.', small=True)
+tip('A USB or Bluetooth barcode scanner works like a keyboard: click in the box and scan. You can also type the code. If a pack has no barcode in Medora yet, pharmacy adds it in <b>Price List → Medicines → Barcode</b>. If a dose is given earlier than its schedule allows, Medora asks you to confirm.', 'info')
 h2('Laboratory')
 svg(lab_flow(), 'Laboratory workflow. Radiology follows the same steps.')
 steps(['<b>Order a test</b> for a patient.', 'Collect the sample, enter the <b>result</b>, then <b>Release</b> the report and <b>Print report</b>.', 'A released report is corrected with <b>Add a correction</b> (an addendum approved by a second person). The original stays on record.', 'Critical results: <b>Record communication</b> — who was told and when.', '<b>Manage tests</b>: add tests with ranges and prices; revise, retire or reactivate.'])
@@ -304,9 +318,11 @@ steps(['Pick the patient\'s prescription in <b>Prescriptions to dispense</b>.', 
 tip('Medora will not release expired or quarantined batches for dispensing.', 'warn')
 h2('Medicine list')
 p('About 335 common medicines are already loaded by generic name and strength — tablets, capsules, syrups, injections, IV fluids, inhalers, drops and creams. Add brands or new items in the pharmacy catalog. A medicine must be in the list before a doctor can prescribe it.')
+h2('Price List')
+p('<b>Price List</b> (Clinical menu) keeps every price in one place, in tabs: <b>Medicines</b>, <b>Lab tests</b>, <b>Scans &amp; X-ray</b>, <b>Vaccines</b>, <b>Services</b>, <b>Surgeries</b>, <b>Packages</b> and <b>Allergy groups</b>.')
+fig('67-price-list-medicines', 'Price List → Medicines: the list doctors prescribe from. <b>Barcode</b> saves a pack\'s barcode for ward scanning.', small=True)
 h2('Suppliers and purchase orders')
 steps(['<b>Suppliers</b>: add suppliers.', '<b>New purchase order</b>: items and quantities; send to the supplier.', '<b>Receive stock</b> against the order with batch number, expiry and prices.', 'Supplier invoices are settled in Supplier Payments (Chapter 7).'])
-fig('24-suppliers', 'Suppliers and purchase orders.', small=True)
 h2('General stores')
 p('For consumables and department supplies. Tabs: <b>Items</b> (with reorder level), <b>Stock</b>, <b>GRN</b> (goods received), <b>Requests/Issues</b> (departments request, stores issue), <b>Transfers</b> between stores, <b>Adjustments</b> and <b>Reports</b>.')
 fig('23-stores', 'General Stores.', small=True)
@@ -317,13 +333,24 @@ end()
 # 7 Billing
 chapter(7, 'Billing and finance', 'OP and IP are billed separately so each bill stays clear.', '#b45309')
 svg(bills(), 'OP bill versus IP bill.')
-h2('OP billing (Hospital Cashier)')
+h2('OP billing (Billing & Refunds)')
 fig('14-billing', 'Billing & Payments: invoices, collections and dues.', [(73, 9.5, '<b>Create invoice</b>, charge master, receivables, cashier report, closeouts.'), (40, 17, 'Today\'s billed, collected and outstanding.'), (73, 39, '<b>Print bill</b>, <b>View / refund</b>, insurance <b>Claim</b>.')])
 steps(['<b>Create invoice</b> for the patient (or use <b>Check in and open bill</b> at check-in).', 'Add the items; apply discounts.', '<b>Record payment</b>: cash, card, UPI, bank transfer or insurance. Print the receipt.', 'At shift end, do the cashier <b>closeout</b> and deposit.'])
 h2('Inpatient billing and the final bill')
 fig('12-inpatient-billing', 'Inpatient Billing: running charges, advances and final bill.', [(55, 6, 'Choose the <b>admission</b> (BHT).'), (32, 11, '<b>Post room charges</b> adds the daily bed charge.'), (82, 12, '<b>Add charge</b>: services, doctor fees, others.'), (82, 30, '<b>Record advance</b> payments.'), (82, 46, '<b>Final bill</b>: discount and tax; finalise after discharge.')])
 steps(['Post room charges and add service and doctor charges during the stay. Ward medicines come in automatically.', 'Record advances as the family pays.', '<b>Print interim bill</b> at any time.', 'After discharge, enter any discount and <b>Finalize bill</b>. Advances are applied; the balance or refund is shown.'])
-fig('13-ip-bill-print', 'Printed inpatient bill: grouped by category, advances, balance or refund.')
+h2('Treatment packages')
+p('A package is a fixed price for a treatment, e.g. <i>Total knee replacement: ₹1,85,000, 5 days</i>. It covers chosen bill heads (bed, nursing, theatre, surgeon, consumables…). Charges inside the package stay on the bill marked <b>in package</b> but are not added to the total; anything outside it, and days beyond the included days, is billed as usual.')
+steps(['Set up packages once in <b>Price List → Packages</b>: price, included days, the bill heads covered, what is and is not included.', 'On the patient\'s inpatient bill, choose the package and click <b>Apply package</b>.', 'Charges added later that fall inside the package are covered automatically.', 'To bill item by item instead, click <b>Remove package</b> and give a reason. Every charge is billed again.'])
+fig('12b-package-bill', 'An inpatient bill on a package: covered charges are struck through and marked "in package".')
+fig('66-price-list-packages', 'Price List → Packages.', small=True)
+h2('Insurance / TPA (cashless)')
+p('<b>Insurance / TPA</b> (Management menu) follows each cashless case from the pre-authorisation request to the payment from the insurer. Add each insurer first under <b>Credit Companies</b> with type <i>insurer</i>.')
+steps(['<b>+ New case</b>: patient, admission, insurer, TPA, policy number, diagnosis and estimated cost.', 'Tick the documents received (ID, policy card, signed pre-auth form) and click <b>Send pre-auth to insurer</b>. The insurer\'s response clock starts.', 'Record what the insurer does: <b>query</b> (and your reply), <b>approval</b> (full or partial, with claim number) or <b>denial</b>.', 'Need more during the stay? <b>Request enhancement</b>, then record the extra amount approved.', 'At discharge: tick the discharge summary and final bill, <b>Send final bill</b>, then <b>Record final approval</b>. Deductions and what the patient pays are worked out.', 'When the money arrives: <b>Record payment received</b> with the UTR or cheque number.'])
+fig('63-tpa-dashboard', 'The TPA desk: cases waiting on insurers, queries, receivables, denial rate and approval time.')
+fig('64-tpa-case', 'A case: amounts, next steps, document checklist and timeline.')
+tip('Cases waiting longer than the IRDAI limits (1 hour for pre-authorisation, 3 hours for final approval) are marked <b>overdue</b> so the desk can follow up.', 'info')
+fig('65-tpa-ageing', 'Receivables ageing: final-approved amounts not yet paid, by insurer and age.', small=True)
 h2('Other finance screens')
 table(['Screen', 'What it is for'], [
     ['<b>Cash Management</b>', 'Cash drawers per counter, cash in/out, transfers between drawers, <b>petty cash</b> vouchers, approvals and reports.'],
@@ -354,6 +381,9 @@ p('The home page shows today\'s patients, OP visits, in-patients and free beds, 
 h2('Reports')
 p('<b>Reports</b> has tabs for Patients (registrations by source), Appointments, Billing, Pharmacy, Doctor &amp; Pharmacy Activity and Operations. Choose the date range and click <b>Refresh</b>; print or export where offered.')
 fig('34-reports', 'Reports.', small=True)
+h2('Report builder: make your own report')
+steps(['<b>Reports → Report builder</b>.', 'Choose what to report on: patient registrations, OP visits, admissions, bills, payments, laboratory, radiology or insurance cases. Set the date range.', '<b>List</b>: tick the columns you want. <b>Summary</b>: group by up to two fields (e.g. payment method, doctor, month) and add totals.', 'Add filters if needed (e.g. Status is paid) and click <b>Run report</b>. Click a column heading to sort.', '<b>Export CSV (Excel)</b> to download, or <b>Save report</b> to use it again, just for you or shared.'])
+fig('68-report-builder', 'Report builder: payments grouped by method with totals.')
 h2('Audit logs')
 p('<b>Audit Logs</b> records every change: who, what, when and from where. Filter by user, method, status and date. Use it to answer “who changed this bill?”.')
 fig('42-audit', 'Audit logs.', small=True)
@@ -362,11 +392,12 @@ end()
 # 10 Admin
 chapter(10, 'Administration', 'For the administrator: hospital details, staff accounts and what each role may do.', '#475569')
 h2('Hospital profile')
-p('Enter VRSI\'s full name, registration and GST numbers, contact number, email, address and <b>logo</b>. These print on every prescription, bill and certificate and show on the login page.')
+p('Enter the hospital\'s full name, registration and GST numbers, contact number, email, address and <b>logo</b>. These print on every prescription, bill and certificate and show on the login page.')
 fig('36-hospital-profile', 'Hospital Profile.', small=True)
 h2('Users and roles')
 steps(['<b>Users → Add User</b>: name, username, department, and one or more <b>roles</b> (Front Desk, Physician, Ward Nurse, Pharmacist, Cashier…). Give a temporary password.', 'To link a doctor\'s login to their doctor record: <b>Doctors</b> → the doctor → <b>Account</b>. Only linked doctors see their queue.', '<b>Roles</b>: each role is a set of permissions. Add a permission to a role to open a screen for everyone in it.', 'Deactivate users who leave — never share accounts.'])
 fig('37-users', 'User Management.', small=True)
+p('The users list shows <b>2-step on</b> for staff who use two-step sign-in. For someone who lost their phone, confirm who they are, then <b>⋮ → Reset two-step sign-in</b>.')
 fig('38-roles', 'Role Management: permissions per role.', small=True)
 h2('Masters')
 p('<b>Departments</b>, <b>Specializations</b>, <b>Services</b> (with prices) and <b>Doctors</b> (qualification, registration number, fee, schedule) are set up once and used everywhere. <b>Menus</b> controls the sidebar. <b>Automation</b> sets reminders.')
@@ -380,10 +411,11 @@ h2('Who does what')
 table(['Job', 'Main screens'], [
     ['Reception', 'Patients · Appointments · OPD Queue (check-in, check-out) · Queue Console · Channelling · Memberships'],
     ['Doctor', 'Doctor portal: My patients · Consultation · Prescriptions · Medical certificates'],
-    ['Nurse', 'Nursing Station · Inpatient & Beds · Ward Medicine Requests · Vaccination'],
+    ['Nurse', 'Nursing Station · Inpatient & Beds (Medications with barcode scanning, Wristband) · Ward Medicine Requests · Vaccination'],
     ['Pharmacist', 'Pharmacy POS · Suppliers · Ward Medicine Requests'],
     ['Lab / radiology', 'Laboratory · Radiology'],
-    ['Cashier / billing', 'Hospital Cashier · Inpatient Billing · Cash Management · Credit Companies'],
+    ['Cashier / billing', 'Billing &amp; Refunds · Inpatient Billing · Cash Management · Credit Companies'],
+    ['Insurance desk', 'Insurance / TPA · Credit Companies · Inpatient Billing'],
     ['Accounts', 'Supplier Payments · Doctor Payments · Expenses · Reports'],
     ['HR', 'HR · Payroll'],
     ['Administrator', 'Hospital Profile · Users · Roles · Doctors · Departments · Services · Audit Logs'],
@@ -394,15 +426,18 @@ table(['What you see', 'What to do'], [
     ['“Patient already checked in today”', 'The patient has an open visit. Continue from OPD Queue, or check out the old visit first.'],
     ['Doctor\'s queue is empty', 'Check the patient was checked in to that doctor. A doctor\'s login must be linked to their doctor record.'],
     ['“Recorded allergy to …” when saving a prescription', 'The patient is allergic to that medicine or an ingredient. Choose another medicine.'],
-    ['Medicine not found on the pad', 'Ask pharmacy to add it to the catalog.'],
+    ['Medicine not found on the pad', 'Ask pharmacy to add it to Price List → Medicines.'],
+    ['A red Safety check alert stops saving the prescription', 'Change the prescription, or type why you are going ahead (10+ characters). It is recorded.'],
+    ['WRONG PATIENT or WRONG MEDICINE when scanning', 'Stop. Check the wristband and the pack. Do not give the medicine until both scans match.'],
+    ['“Enter the code from your authenticator app”', 'Open the app and type the current 6-digit code. Lost phone: use a recovery code, or ask the administrator to reset two-step sign-in.'],
     ['“Please check: …” under a form', 'The message names the field to correct (for example SpO2 above 100).'],
     ['Signed out unexpectedly', 'Sign in again. Sessions end when your password is changed or after a long idle time.'],
     ['Print shows the wrong hospital name or no logo', 'Update Hospital Profile, then reprint.'],
 ])
 tip('Never share your password. Everything you do is recorded under your name in the audit log.', 'warn')
-add('<div class="end-note">VRSI · Medora Hospital Information System · User Manual, Edition 1, November 2026.<br>Screenshots show a demonstration hospital with made-up patients.</div>')
+add('<div class="end-note">Medora Hospital Management System · User Manual, Edition 2, December 2026.<br>Screenshots show a demonstration hospital with made-up patients.</div>')
 end()
 
 CSS = open('manual.css', encoding='utf-8').read()
-open('manual.html', 'w', encoding='utf-8').write(f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>VRSI — Medora User Manual</title><style>{CSS}</style></head><body>{"".join(parts)}</body></html>')
+open('manual.html', 'w', encoding='utf-8').write(f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Medora HMS — User Manual</title><style>{CSS}</style></head><body>{"".join(parts)}</body></html>')
 print('figures', fig_no[0])
