@@ -39,6 +39,8 @@ export type CreateRxInput = {
   patientId: number; visitId: number | null; chiefComplaint: string | null; diagnosis: string; examinationNotes: string | null;
   investigations: string | null; advice: string | null; followUpDate: string | null; completeConsultation: boolean; items: RxItemInput[];
   labTestIds?: number[]; radiologyStudies?: Array<{ modalityId: number; studyName: string }>; orderPriority?: 'routine' | 'urgent' | 'stat';
+  /** Why the doctor goes ahead despite a serious safety alert (needed only then). */
+  safetyOverrideReason?: string | null;
 };
 export type OrderCatalog = {
   labTests: Array<{ id: number; code: string; name: string; category: string | null; price: number }>;
@@ -78,6 +80,7 @@ export const opConsultApi = {
     medicineCache ??= api.get<ApiResponse<Medicine[]>>('/pharmacy/medications').then((r) => r.data.data.filter((m) => m.isActive)).catch((err) => { medicineCache = null; throw err; });
     return medicineCache;
   },
+  safetyCheck: async (patientId: number, items: Array<Pick<RxItemInput, 'medicationId' | 'medicineName' | 'dosage' | 'frequency'>>) => (await api.post<ApiResponse<SafetyReview>>('/op-prescriptions/safety-check', { patientId, items })).data.data,
   createRx: async (input: CreateRxInput) => (await api.post<ApiResponse<RxDetail & { orders?: CreatedOrders }>>('/op-prescriptions', input)).data.data,
   orderCatalog: async () => (await api.get<ApiResponse<OrderCatalog>>('/op-prescriptions/order-catalog')).data.data,
   rx: async (id: number) => (await api.get<ApiResponse<RxDetail>>(`/op-prescriptions/${id}`)).data.data,
@@ -86,3 +89,11 @@ export const opConsultApi = {
   recentRx: async () => (await api.get<ApiResponse<RecentRx[]>>('/op-prescriptions/recent')).data.data,
   patientRx: async (patientId: number) => (await api.get<ApiResponse<RxSummary[]>>('/op-prescriptions', { params: { patientId } })).data.data,
 };
+
+/** Prescribing-safety review (see backend clinical/services/drug-safety.ts). */
+export type SafetyAlert = {
+  severity: 'major' | 'moderate' | 'info';
+  kind: 'interaction' | 'duplicate' | 'dose' | 'frequency' | 'age' | 'pregnancy' | 'allergy';
+  title: string; advice: string; medicines: string[]; refs: string[];
+};
+export type SafetyReview = { alerts: SafetyAlert[]; overrideRequired: boolean; currentMedicines: string[]; uncheckedMedicines: string[] };

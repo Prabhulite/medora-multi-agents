@@ -6,9 +6,10 @@ import { Button } from '../../components/ui/Button';
 import { PageLoader } from '../../components/ui/Loader';
 import { getErrorMessage } from '../../lib/api';
 import { AllergyBanner } from '../clinical/AllergyBanner';
-import { opConsultApi, type Medicine, type OrderCatalog, type QueueVisit, type RxDetail, type RxSummary } from './opConsult.api';
+import { opConsultApi, type Medicine, type OrderCatalog, type QueueVisit, type RxDetail, type RxSummary, type SafetyReview } from './opConsult.api';
 import { PrescriptionSheet } from './PrescriptionSheet';
 import { RxPad, linesToItems, newLine, validateLines, type RxLine } from './RxPad';
+import { MIN_SAFETY_REASON, RxSafety } from './RxSafety';
 import { VitalsFields, draftToVitals, vitalsSummary, vitalsToDraft, type VitalsDraft } from './VitalsFields';
 import './OpConsult.css';
 
@@ -56,6 +57,9 @@ export function ConsultPage({ basePath = '' }: { basePath?: string }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  // Prescribing-safety review of the medicines (live), and the doctor's reason when a serious alert is accepted.
+  const [safety, setSafety] = useState<SafetyReview | null>(null);
+  const [safetyReason, setSafetyReason] = useState('');
   const [vitals, setVitals] = useState<VitalsDraft>(vitalsToDraft(null));
   const [vitalsDirty, setVitalsDirty] = useState(false);
   const [complaint, setComplaint] = useState('');
@@ -149,6 +153,7 @@ export function ConsultPage({ basePath = '' }: { basePath?: string }) {
         examinationNotes: examination.trim() || null, investigations: testsText || null, advice: advice.trim() || null,
         followUpDate: followUp || null, completeConsultation: true, items: linesToItems(lines),
         labTestIds: labIds, radiologyStudies: studies, orderPriority: urgent ? 'urgent' : 'routine',
+        safetyOverrideReason: lines.length && safetyReason.trim() ? safetyReason.trim() : null,
       });
       setSaved(rx); setLines([]);
       const orders = rx.orders;
@@ -178,7 +183,12 @@ export function ConsultPage({ basePath = '' }: { basePath?: string }) {
     }
     if (key === 'exam') return examination.trim() ? null : 'Write the examination findings, or tap Skip.';
     if (key === 'diagnosis') return diagnosis.trim().length >= 2 ? null : 'Enter the diagnosis. It is needed for the prescription.';
-    if (key === 'medicines') return lines.length ? validateLines(lines) : 'Add a medicine, or tap Skip for no medicines.';
+    if (key === 'medicines') {
+      if (!lines.length) return 'Add a medicine, or tap Skip for no medicines.';
+      const lineProblem = validateLines(lines);
+      if (lineProblem) return lineProblem;
+      return safety?.overrideRequired && safetyReason.trim().length < MIN_SAFETY_REASON ? 'There is a serious safety alert. Change the medicines, or write why you are going ahead.' : null;
+    }
     if (key === 'lab') return labIds.length || investigations.trim() ? null : 'Choose the lab tests, or tap Skip.';
     if (key === 'radiology') return studies.length ? null : 'Add the X-ray / scan, or tap Skip.';
     if (key === 'advice') return advice.trim() || followUp ? null : 'Add advice or a review date, or tap Skip.';
@@ -313,7 +323,7 @@ export function ConsultPage({ basePath = '' }: { basePath?: string }) {
             </> : null}
             {STEPS[step].key === 'exam' ? <label className="op-field"><span>Examination findings</span><textarea rows={6} maxLength={4000} value={examination} disabled={busy || closed} onChange={(e) => setExamination(e.target.value)} placeholder="e.g. Throat congested, chest clear" /></label> : null}
             {STEPS[step].key === 'diagnosis' ? <label className="op-field op-field--strong"><span>Diagnosis *</span><input value={diagnosis} maxLength={500} disabled={busy || closed} onChange={(e) => setDiagnosis(e.target.value)} placeholder="Diagnosis / provisional diagnosis" /></label> : null}
-            {STEPS[step].key === 'medicines' ? <><h2 className="op-rx__title">Prescription — Medicines</h2><RxPad medicines={medicines} lines={lines} onChange={setLines} disabled={busy || closed} /></> : null}
+            {STEPS[step].key === 'medicines' ? <><h2 className="op-rx__title">Prescription — Medicines</h2><RxPad medicines={medicines} lines={lines} onChange={setLines} disabled={busy || closed} /><RxSafety patientId={visit.patientId} lines={lines} reason={safetyReason} onReason={setSafetyReason} onReview={setSafety} disabled={busy || closed} /></> : null}
             {STEPS[step].key === 'lab' ? <>
               <h2 className="op-rx__title">Laboratory tests</h2>
               {orderCatalog.labTests.length === 0 ? <p className="op-muted">The laboratory test list is empty. Ask the admin to add tests under Laboratory → Test catalog. You can still type tests below.</p> : <>

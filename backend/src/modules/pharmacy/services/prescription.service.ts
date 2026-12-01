@@ -2,6 +2,7 @@ import { AppDataSource } from '../../../config/data-source.js';
 import { ClinicalEncounter, Medication, Patient, PatientAuditLog, Prescription } from '../../../database/entities/index.js';
 import { NotFoundError, ValidationError } from '../../../shared/errors/AppError.js';
 import { assertNoRecordedAllergy } from '../../clinical/services/allergy-check.js';
+import { drugSafetyService, overrideSummary } from '../../clinical/services/drug-safety.service.js';
 import type { CreatePrescriptionInput } from '../validators/prescription.validators.js';
 
 export const prescriptionService = {
@@ -117,11 +118,16 @@ export const prescriptionService = {
         if (!medication) throw new ValidationError('Medication is invalid or inactive');
       }
       await assertNoRecordedAllergy(manager, input.patientId, [input.medicineName, medication?.brandName, medication?.genericName]);
+      // Interactions with the patient's current medicines, dose limits and age cautions; serious ones need a reason.
+      const { safetyOverrideReason, ...fields } = input;
+      const safety = await drugSafetyService.assertReviewed(manager, input.patientId, [{ medicationId: input.medicationId ?? null, medicineName: input.medicineName, dosage: input.dosage ?? null, frequency: input.frequency ?? null }], safetyOverrideReason);
+      const override = overrideSummary(safety, safetyOverrideReason);
       const prescription = await manager.getRepository(Prescription).save(manager.getRepository(Prescription).create({
-        ...input, createdById: userId, dosage: input.dosage ?? null, frequency: input.frequency ?? null,
+        ...fields, createdById: userId, dosage: input.dosage ?? null, frequency: input.frequency ?? null,
         durationDays: input.durationDays ?? null, quantityPrescribed: input.quantityPrescribed ?? null, instructions: input.instructions ?? null,
       }));
-      await manager.getRepository(PatientAuditLog).save({ patientId: input.patientId, action: 'prescription_created', changedById: userId, changeSummary: `Prescription created: #${prescription.id}`, beforeData: null, afterData: JSON.stringify({ prescriptionId: prescription.id, encounterId: prescription.encounterId, medicationId: prescription.medicationId, quantityPrescribed: prescription.quantityPrescribed }) });
+      await manager.getRepository(PatientAuditLog).save({ patientId: input.patientId, action: 'prescription_created', changedById: userId, changeSummary: `Prescription created: #${prescription.id}`, beforeData: null, afterData: JSON.stringify({ prescriptionId: prescription.id, encounterId: prescription.encounterId, medicationId: prescription.medicationId, quantityPrescribed: prescription.quantityPrescribed, ...(override ? { safetyOverride: override } : {}) }) });
+      if (override) await manager.getRepository(PatientAuditLog).save({ patientId: input.patientId, action: 'drug_safety_override', changedById: userId, changeSummary: `Safety alerts overridden for prescription #${prescription.id}: ${override.alerts.join('; ')}`.slice(0, 500), beforeData: null, afterData: JSON.stringify({ prescriptionId: prescription.id, ...override }) });
       return prescription;
     });
   },

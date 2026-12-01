@@ -6,8 +6,9 @@ import { getErrorMessage } from '../../lib/api'
 import { clinicalApi } from './clinical.api'
 import { prescriptionsApi } from './prescriptions.api'
 import { useAuth } from '../auth/AuthContext'
-import { opConsultApi, type Medicine } from '../op-consult/opConsult.api'
+import { opConsultApi, type Medicine, type SafetyReview } from '../op-consult/opConsult.api'
 import { RxPad, linesToItems, validateLines, type RxLine } from '../op-consult/RxPad'
+import { MIN_SAFETY_REASON, RxSafety } from '../op-consult/RxSafety'
 import './PrescriptionComposer.css'
 import '../op-consult/OpConsult.css'
 
@@ -25,6 +26,9 @@ export function PrescriptionComposer({ patientId, patientName, visitId, onSaved 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  // Live prescribing-safety review; a serious alert needs the prescriber's reason (kept in the audit log).
+  const [safety, setSafety] = useState<SafetyReview | null>(null)
+  const [safetyReason, setSafetyReason] = useState('')
 
   useEffect(() => {
     let active = true
@@ -48,6 +52,7 @@ export function PrescriptionComposer({ patientId, patientName, visitId, onSaved 
     if (!lines.length) { setError('Add at least one medicine.'); return }
     const problem = validateLines(lines)
     if (problem) { setError(problem); return }
+    if (safety?.overrideRequired && safetyReason.trim().length < MIN_SAFETY_REASON) { setError('There is a serious safety alert. Change the medicines, or write why you are going ahead.'); return }
     setBusy(true)
     const items = linesToItems(lines)
     let savedCount = 0
@@ -55,7 +60,7 @@ export function PrescriptionComposer({ patientId, patientName, visitId, onSaved 
     try {
       for (const [i, item] of items.entries()) {
         const instructions = [`Diagnosis: ${diagnosis.trim()}`, item.instructions ?? '', notes.trim() ? `Notes: ${notes.trim()}` : ''].filter(Boolean).join(' | ')
-        const saved = await prescriptionsApi.create({ patientId, encounterId, medicationId: item.medicationId ?? null, medicineName: lines[i].medicine.brandName, dosage: item.dosage, frequency: item.frequency, durationDays: item.durationDays, quantityPrescribed: item.quantity, route: item.route, instructions })
+        const saved = await prescriptionsApi.create({ patientId, encounterId, medicationId: item.medicationId ?? null, medicineName: lines[i].medicine.brandName, dosage: item.dosage, frequency: item.frequency, durationDays: item.durationDays, quantityPrescribed: item.quantity, route: item.route, instructions, safetyOverrideReason: safetyReason.trim() || null })
         savedCount += 1
         savedIds.push(saved.id)
       }
@@ -63,6 +68,7 @@ export function PrescriptionComposer({ patientId, patientName, visitId, onSaved 
       setLines([])
       setDiagnosis('')
       setNotes('')
+      setSafetyReason('')
     } catch (err) {
       setLines((current) => current.slice(savedCount))
       if (savedIds.length) onSaved(savedIds)
@@ -76,7 +82,7 @@ export function PrescriptionComposer({ patientId, patientName, visitId, onSaved 
     <div className="rx-sheet__identity"><div><span>Patient</span><strong>{patientName || `Patient ${patientId}`}</strong></div><div><span>Prescribing doctor</span><strong>{user?.fullName || 'Signed-in doctor'}</strong></div></div>
     <Input label="Diagnosis *" required maxLength={300} value={diagnosis} onChange={(event) => setDiagnosis(event.target.value)} placeholder="What is the diagnosis?" />
     <section className="rx-sheet__medicines"><h4>Medicines</h4>
-      {loaded ? <RxPad medicines={medicines} lines={lines} onChange={setLines} disabled={busy} /> : <p className="rx-pad__hint">Loading medicines…</p>}
+      {loaded ? <><RxPad medicines={medicines} lines={lines} onChange={setLines} disabled={busy} /><RxSafety patientId={patientId} lines={lines} reason={safetyReason} onReason={setSafetyReason} onReview={setSafety} disabled={busy} /></> : <p className="rx-pad__hint">Loading medicines…</p>}
     </section>
     <label className="ui-field"><span className="ui-field__label">Additional instructions (optional)</span><textarea className="ui-field__input" rows={3} maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
     <div className="rx-sheet__footer"><Button type="submit" loading={busy} disabled={!loaded || !lines.length}>Save Prescription</Button></div>

@@ -3,6 +3,7 @@ import { AppDataSource } from '../../config/data-source.js';
 import { Doctor, LaboratoryTest, Medication, OpPrescription, RadiologyModality, Patient, PatientAllergy, PatientAuditLog, PatientVisit, Prescription } from '../../database/entities/index.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors/AppError.js';
 import { assertNoRecordedAllergy } from '../clinical/services/allergy-check.js';
+import { drugSafetyService, overrideSummary } from '../clinical/services/drug-safety.service.js';
 import { hospitalLetterhead } from '../hospital-profile/services/letterhead.service.js';
 import { closeOpVisit } from '../visits/services/op-checkout.js';
 import { laboratoryService } from '../laboratory/services/laboratory.service.js';
@@ -150,6 +151,10 @@ export const opPrescriptionService = {
           if (hit) throw new ConflictError(`Recorded allergy to ${hit.allergen} ("${typed}"). Review the patient's allergy record before proceeding.`);
         }
       }
+      // Interactions (incl. the patient's current medicines), daily dose limits, once-weekly drugs and age cautions:
+      // serious alerts need a written reason, which is kept in the patient audit log.
+      const safety = await drugSafetyService.assertReviewed(manager, patient.id, input.items, input.safetyOverrideReason);
+      const override = overrideSummary(safety, input.safetyOverrideReason);
 
       const rxNumber = await nextSequenceNumber(manager, 'OPRX', 'RX', 6);
       const header = await manager.getRepository(OpPrescription).save(manager.getRepository(OpPrescription).create({
@@ -184,8 +189,15 @@ export const opPrescriptionService = {
       await manager.getRepository(PatientAuditLog).save(manager.create(PatientAuditLog, {
         patientId: patient.id, action: 'op_prescription_created', changedById: userId,
         changeSummary: `OP prescription ${rxNumber} with ${input.items.length} medicine(s)`, beforeData: null,
-        afterData: JSON.stringify({ opPrescriptionId: header.id, visitId: visit?.id ?? null, medicationIds: ids, outsideMedicines: outsideNames }),
+        afterData: JSON.stringify({ opPrescriptionId: header.id, visitId: visit?.id ?? null, medicationIds: ids, outsideMedicines: outsideNames, ...(override ? { safetyOverride: override } : {}) }),
       }));
+      if (override) {
+        await manager.getRepository(PatientAuditLog).save(manager.create(PatientAuditLog, {
+          patientId: patient.id, action: 'drug_safety_override', changedById: userId,
+          changeSummary: `Safety alerts overridden on ${rxNumber}: ${override.alerts.join('; ')}`.slice(0, 500), beforeData: null,
+          afterData: JSON.stringify({ opPrescriptionId: header.id, ...override }),
+        }));
+      }
       return detail(manager, header.id);
     });
   },

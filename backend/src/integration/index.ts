@@ -18,6 +18,7 @@ import wardsCheck from './wards.check.js';
 import emergencyBillCheck from './emergency-bill.check.js';
 import gstCheck from './gst.check.js';
 import twoFactorCheck from './two-factor.check.js';
+import drugSafetyCheck from './drug-safety.check.js';
 import medicineListCheck from './medicine-list.check.js';
 import type { CheckContext, FeatureCheck } from './context.js';
 
@@ -43,6 +44,7 @@ const checks: Array<[string, FeatureCheck]> = [
   ['emergency-bill', emergencyBillCheck],
   ['gst', gstCheck],
   ['two-factor', twoFactorCheck],
+  ['drug-safety', drugSafetyCheck],
   ['medicine-list', medicineListCheck],
 ];
 

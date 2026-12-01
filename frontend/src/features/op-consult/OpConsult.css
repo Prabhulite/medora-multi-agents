@@ -194,3 +194,26 @@
 .op-order-studies small { display: block; color: #6b7280; }
 .op-order-urgent { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; }
 .op-order-urgent input { width: 20px; height: 20px; }
+
+/* Prescribing-safety panel under the Rx pad */
+.rx-safety { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--color-border, #dee2e6); border-radius: 6px; background: #fbfcfb; }
+.rx-safety__head { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; }
+.rx-safety__status { color: #4b5563; font-size: 14px; }
+.rx-safety__meta, .rx-safety__foot { margin: 0; color: #4b5563; font-size: 13px; }
+.rx-safety__foot { font-size: 12px; }
+.rx-safety__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rx-safety__alert { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 8px 10px; border-radius: 4px; border-left: 4px solid; }
+.rx-safety__alert p { margin: 2px 0 0; font-size: 14px; }
+.rx-safety__alert--major { background: #fdecec; border-color: #c62828; }
+.rx-safety__alert--moderate { background: #fff6e5; border-color: #b26a00; }
+.rx-safety__alert--info { background: #eaf3fb; border-color: #1f6fb2; }
+.rx-safety__badge { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; padding: 2px 6px; border-radius: 3px; background: #fff; white-space: nowrap; }
+.rx-safety__alert--major .rx-safety__badge { color: #a01e1e; }
+.rx-safety__alert--moderate .rx-safety__badge { color: #8a5200; }
+.rx-safety__alert--info .rx-safety__badge { color: #17598f; }
+.rx-safety__meds { color: #374151; }
+.rx-safety__reason { display: grid; gap: 4px; font-size: 14px; }
+.rx-safety__reason em { color: #4b5563; font-style: normal; }
+.rx-safety__reason textarea { width: 100%; font: inherit; padding: 8px 10px; border: 2px solid #c62828; border-radius: 3px; resize: vertical; }
+.rx-safety__reason small { color: #a01e1e; }
+@media (max-width: 600px) { .rx-safety__alert { grid-template-columns: 1fr; gap: 4px; } }

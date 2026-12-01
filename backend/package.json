@@ -28,7 +28,7 @@
     "smoke": "tsx src/smoke.ts",
     "test:integration": "tsx src/integration-check.ts",
     "test:license": "tsx --test src/licensing/license.test.ts",
-    "test:unit": "tsx --test src/shared/utils/totp.test.ts src/licensing/license.test.ts"
+    "test:unit": "tsx --test src/shared/utils/totp.test.ts src/modules/clinical/services/drug-safety.test.ts src/licensing/license.test.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

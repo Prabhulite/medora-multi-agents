@@ -12,5 +12,7 @@ export const createPrescriptionSchema = z.object({
   quantityPrescribed: z.number().int().positive().max(1000000).nullable().optional(),
   route: z.string().trim().min(2).max(40).default('oral'),
   instructions: z.string().trim().max(2000).nullable().optional(),
+  /** Needed when the safety review finds a serious alert: why the prescriber goes ahead. */
+  safetyOverrideReason: z.string().trim().max(500).nullable().optional(),
 });
 export type CreatePrescriptionInput = z.infer<typeof createPrescriptionSchema>;

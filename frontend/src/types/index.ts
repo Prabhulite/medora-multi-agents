@@ -687,6 +687,7 @@ export interface CreatePrescriptionPayload {
   durationDays?: number | null;
   route?: string;
   instructions?: string | null;
+  safetyOverrideReason?: string | null;
 }
 
 export type AppointmentType = 'new_consultation' | 'follow_up' | 'review';

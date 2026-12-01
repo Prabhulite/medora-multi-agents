@@ -36,6 +36,8 @@ export const createOpPrescriptionSchema = z.object({
   labTestIds: z.array(z.number().int().positive()).max(30).optional().default([]),
   radiologyStudies: z.array(z.object({ modalityId: z.number().int().positive(), studyName: z.string().trim().min(2).max(160) })).max(20).optional().default([]),
   orderPriority: z.enum(['routine', 'urgent', 'stat']).optional().default('routine'),
+  /** Needed when the safety review finds a serious alert (interaction, overdose, age): why the doctor goes ahead. */
+  safetyOverrideReason: z.string().trim().max(500).nullable().optional(),
 }).refine((input) => new Set(input.items.map(itemKey)).size === input.items.length, {
   message: 'The same medicine is listed twice; combine it into one line', path: ['items'],
 }).refine((input) => new Set(input.labTestIds).size === input.labTestIds.length, {
@@ -51,3 +53,14 @@ export const cancelOpPrescriptionSchema = z.object({ reason: z.string().trim().m
 export const opPrescriptionIdSchema = z.object({ id: z.coerce.number().int().positive() });
 
 export type CreateOpPrescriptionInput = z.infer<typeof createOpPrescriptionSchema>;
+
+/** Live safety review while the doctor builds the prescription (nothing is saved). */
+export const safetyCheckSchema = z.object({
+  patientId: z.number().int().positive(),
+  items: z.array(z.object({
+    medicationId: z.number().int().positive().nullable().optional(),
+    medicineName: z.string().trim().max(160).nullable().optional(),
+    dosage: z.string().trim().max(80).nullable().optional(),
+    frequency: z.string().trim().max(80).nullable().optional(),
+  })).max(40),
+});
