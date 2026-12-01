@@ -3,7 +3,7 @@ import type { MedicineNameRow } from '../pharmacy/stockImport';
 
 interface Envelope<T> { success: boolean; data: T }
 
-export interface Medicine { id: number; medicineCode: string; brandName: string; genericName: string; form: string | null; strength: string | null; isActive: boolean; updatedAt: string }
+export interface Medicine { id: number; medicineCode: string; brandName: string; genericName: string; form: string | null; strength: string | null; barcode?: string | null; isActive: boolean; updatedAt: string }
 export interface MedicineFields { brandName: string; genericName?: string | null; form?: string | null; strength?: string | null }
 export interface MedicineImportResult {
   committed: boolean;
@@ -19,5 +19,7 @@ export const medicinesApi = {
   },
   async create(fields: MedicineFields) { return (await api.post<Envelope<Medicine>>('/pharmacy/medicine-list', fields)).data.data; },
   async update(id: number, fields: Partial<MedicineFields> & { isActive?: boolean }) { return (await api.patch<Envelope<Medicine>>(`/pharmacy/medicine-list/${id}`, fields)).data.data; },
+  /** Pack barcode for ward scanning; null clears it. */
+  async setBarcode(id: number, barcode: string | null) { return (await api.patch<Envelope<{ id: number; barcode: string | null }>>(`/pharmacy/medications/${id}/barcode`, { barcode })).data.data; },
   async importNames(rows: MedicineNameRow[], commit: boolean) { return (await api.post<Envelope<MedicineImportResult>>('/pharmacy/medicine-list/import', { rows, commit })).data.data; },
 };

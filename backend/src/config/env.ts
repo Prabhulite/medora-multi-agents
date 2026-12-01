@@ -22,6 +22,11 @@ export const envSchema = z.object({
    * in which case changing JWT_SECRET means every user must set up two-step sign-in again.
    */
   TOTP_ENCRYPTION_KEY: z.string().min(32).optional(),
+  /**
+   * Ward barcode scanning: when true, recording a medicine as given needs both scans (wristband + medicine) or a
+   * written reason for skipping them. When false (default), scans are checked when made and recorded as verified.
+   */
+  MEDICATION_SCAN_REQUIRED: z.enum(['true', 'false']).optional().default('false').transform((v) => v === 'true'),
   SUPER_ADMIN_USERNAME: z.string().min(3),
   SUPER_ADMIN_PASSWORD: z.string().min(8),
   SUPER_ADMIN_FULL_NAME: z.string().min(2),

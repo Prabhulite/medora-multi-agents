@@ -89,6 +89,17 @@ function MedicinesTab() {
     } catch (err) { setError(getErrorMessage(err, 'Unable to change the medicine')); }
   };
 
+  /** A USB scanner types into the prompt and presses Enter; an empty answer removes the barcode. */
+  const setBarcode = async (m: Medicine) => {
+    const answer = window.prompt(`Scan the pack barcode for ${m.brandName}.\nLeave empty and press OK to remove it.`, m.barcode ?? '');
+    if (answer === null) return;
+    try {
+      const saved = await medicinesApi.setBarcode(m.id, answer.trim() || null);
+      setNotice(saved.barcode ? `${m.brandName}: barcode ${saved.barcode} saved. Nurses can now scan this pack on the ward.` : `${m.brandName}: barcode removed.`);
+      setReload((n) => n + 1);
+    } catch (err) { setError(getErrorMessage(err, 'Unable to save the barcode')); }
+  };
+
   return <>
     <div className="catalog-tab__head">
       <p className="medicines-page__lead">The list doctors choose from when writing a prescription. Stock and billing stay in your pharmacy software.</p>
@@ -116,9 +127,10 @@ function MedicinesTab() {
             <td data-label="Generic">{m.genericName && m.genericName !== m.brandName ? m.genericName : '—'}</td>
             <td data-label="Form" className="medicines-page__form">{m.form || '—'}</td>
             <td data-label="Strength">{m.strength || '—'}</td>
-            <td data-label="Code" className="medicines-page__code">{m.medicineCode}</td>
+            <td data-label="Code" className="medicines-page__code">{m.medicineCode}{m.barcode ? <><br /><small title="Pack barcode for ward scanning">▮▯ {m.barcode}</small></> : null}</td>
             <td className="medicines-page__actions">
               <Button size="sm" variant="secondary" onClick={() => setEditing(m)}>Edit</Button>
+              <Button size="sm" variant="ghost" title="Scan or type the pack barcode, used when giving medicines on the ward" onClick={() => void setBarcode(m)}>Barcode</Button>
               <Button size="sm" variant={m.isActive ? 'ghost' : 'secondary'} onClick={() => void toggle(m)}>{m.isActive ? 'Switch off' : 'Switch on'}</Button>
             </td>
           </tr>)}

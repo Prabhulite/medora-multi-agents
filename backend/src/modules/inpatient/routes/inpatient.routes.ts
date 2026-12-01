@@ -6,6 +6,8 @@ import { asyncHandler } from '../../../shared/utils/asyncHandler.js';
 import { inpatientController } from '../controllers/inpatient.controller.js';
 import { addBedsSchema, createWardSchema, updateBedSchema, updateWardSchema, wardIdParamSchema } from '../validators/inpatient.validators.js';
 import { inpatientService } from '../services/inpatient.service.js';
+import { wristbandService } from '../services/wristband.service.js';
+import { z } from 'zod';
 import { admissionIdParamSchema, admissionListQuerySchema, admissionMedicationReviewSchema, carePlanIdParamSchema, closeCarePlanSchema, continueCarePlanSchema, createAdmissionSchema, createCarePlanSchema, createNursingHandoffSchema, dischargeSummaryEditSchema, dischargeSummarySchema, dueCarePlanQuerySchema, escalateNursingHandoffSchema, handoffIdParamSchema, handoffReceiverQuerySchema, medicationAdministrationSchema, nursingHandoffIdParamSchema, nursingObservationSchema, pendingHandoffQuerySchema, reassignNursingHandoffSchema, transferBedSchema } from '../validators/inpatient.validators.js';
 
 const router = Router(); router.use(authenticate);
@@ -56,4 +58,8 @@ router.get('/admissions/:id/observations', authorize('inpatient.view'), validate
 router.post('/admissions/:id/observations', authorize('inpatient.update'), validate(admissionIdParamSchema, 'params'), validate(nursingObservationSchema), asyncHandler(inpatientController.addObservation));
 router.patch('/admissions/:id/discharge', authorize('inpatient.view', 'inpatient.update', 'clinical.view', 'clinical.update'), validate(admissionIdParamSchema, 'params'), validate(dischargeSummarySchema), asyncHandler(inpatientController.discharge));
 router.patch('/admissions/:id/discharge-summary', authorize('inpatient.view', 'inpatient.update', 'clinical.view', 'clinical.update'), validate(admissionIdParamSchema, 'params'), validate(dischargeSummaryEditSchema), asyncHandler(inpatientController.updateDischargeSummary));
+// Barcode medication administration: wristband print data, and what a scanned medicine pack is.
+router.get('/admissions/:id/wristband', authorizeAny('inpatient.view', 'inpatient.update'), validate(admissionIdParamSchema, 'params'), asyncHandler(async (req, res) => { res.json({ success: true, data: await wristbandService.wristband(Number(req.params.id)) }); }));
+router.get('/scan/medicine', authorizeAny('inpatient.view', 'inpatient.update'), validate(z.object({ code: z.string().trim().min(1).max(80) }), 'query'), asyncHandler(async (req, res) => { res.json({ success: true, data: await wristbandService.medicineByScan(String(req.query.code)) }); }));
+
 export default router;

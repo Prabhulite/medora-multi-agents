@@ -4,6 +4,8 @@ import { IsNull } from 'typeorm';
 import { Admission, AdmissionHomeMedicationReview, Bed, BedTransfer, Department, DischargeHomeMedicationReview, DischargeMedicationReview, Doctor, HomeMedication, MedicationAdministration, NursingCarePlan, NursingCarePlanReview, NursingHandoff, NursingHandoffAssignment, NursingHandoffEscalation, NursingObservation, Patient, PatientAuditLog, PatientVisit, Prescription, Ward, Medication, User, UserNotification } from '../../../database/entities/index.js';
 import { ADMITTED_NOTE, closeOpVisit } from '../../visits/services/op-checkout.js';
 import { assertNoRecordedAllergy } from '../../clinical/services/allergy-check.js';
+import { assertNotTooSoon, findMedicineByScan, wristbandMatches } from './bedside-scan.js';
+import { env } from '../../../config/env.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/AppError.js';
 import { nextMonthlyNumber } from '../../patients/services/number-sequence.service.js';
 import type { CreateAdmissionInput } from '../validators/inpatient.validators.js';
@@ -394,12 +396,39 @@ export const inpatientService = {
       if (admission.status === 'discharged') throw new ConflictError('Cannot record medication after discharge');
       const prescription = await manager.getRepository(Prescription).findOne({ where: { id: input.prescriptionId, patientId: admission.patientId, status: 'active' } });
       if (!prescription) throw new ValidationError('Active prescription for this patient not found');
+      // Bedside barcode checks: a wrong wristband or a medicine that is not this order is refused outright.
+      const patientScan = input.patientScan?.trim() || null;
+      const medicineScan = input.medicineScan?.trim() || null;
+      if (patientScan) {
+        const patient = await manager.getRepository(Patient).findOne({ where: { id: admission.patientId } });
+        if (!wristbandMatches(patientScan, admission.admissionNumber, patient?.mrdNumber)) {
+          throw new ConflictError('WRONG PATIENT: the wristband scanned does not belong to this admission. Stop and check the patient.', { reason: 'WRONG_PATIENT' });
+        }
+      }
+      if (medicineScan) {
+        const scanned = await findMedicineByScan(manager, medicineScan);
+        if (!scanned) throw new ConflictError('The medicine barcode is not on the medicine list. Check the pack, or add its barcode in Price List.', { reason: 'UNKNOWN_MEDICINE' });
+        if (!prescription.medicationId || scanned.id !== prescription.medicationId) {
+          throw new ConflictError(`WRONG MEDICINE: scanned ${scanned.brandName}, but this order is ${prescription.medicineName}.`, { reason: 'WRONG_MEDICINE', scanned: scanned.brandName });
+        }
+      }
+      const verifiedByScan = Boolean(patientScan && medicineScan);
+      const scanSkipReason = input.scanSkipReason?.trim() || null;
       if (input.outcome === 'given') {
+        if (env.MEDICATION_SCAN_REQUIRED && !verifiedByScan && (scanSkipReason ?? '').length < 5) {
+          throw new ValidationError('Scan the patient wristband and the medicine, or write why scanning is not possible.', { reason: 'SCAN_REQUIRED' });
+        }
         const medication = prescription.medicationId ? await manager.getRepository(Medication).findOne({ where: { id: prescription.medicationId } }) : null;
         await assertNoRecordedAllergy(manager, admission.patientId, [prescription.medicineName, medication?.brandName, medication?.genericName]);
+        await assertNotTooSoon(manager, prescription, input.confirmEarly === true);
       }
-      const record = await manager.getRepository(MedicationAdministration).save(manager.getRepository(MedicationAdministration).create({ admissionId, prescriptionId: prescription.id, outcome: input.outcome, doseGiven: input.outcome === 'given' ? input.doseGiven ?? null : null, route: input.outcome === 'given' ? input.route ?? prescription.route : null, notes: input.notes ?? null, administeredById: userId }));
-      await manager.getRepository(PatientAuditLog).save({ patientId: admission.patientId, action: 'medication_administration_recorded', changedById: userId, changeSummary: `Medication administration recorded for admission ${admission.admissionNumber}`, beforeData: null, afterData: JSON.stringify({ admissionId, administrationId: record.id, prescriptionId: prescription.id, outcome: input.outcome }) });
+      const earlyDoseConfirmed = input.outcome === 'given' && input.confirmEarly === true;
+      const record = await manager.getRepository(MedicationAdministration).save(manager.getRepository(MedicationAdministration).create({
+        admissionId, prescriptionId: prescription.id, outcome: input.outcome, doseGiven: input.outcome === 'given' ? input.doseGiven ?? null : null,
+        route: input.outcome === 'given' ? input.route ?? prescription.route : null, notes: input.notes ?? null, administeredById: userId,
+        patientScan, medicineScan, verifiedByScan, scanSkipReason: verifiedByScan ? null : scanSkipReason, earlyDoseConfirmed,
+      }));
+      await manager.getRepository(PatientAuditLog).save({ patientId: admission.patientId, action: 'medication_administration_recorded', changedById: userId, changeSummary: `Medication administration recorded for admission ${admission.admissionNumber}${verifiedByScan ? ' (barcode verified)' : ''}${earlyDoseConfirmed ? ' (early dose confirmed)' : ''}`, beforeData: null, afterData: JSON.stringify({ admissionId, administrationId: record.id, prescriptionId: prescription.id, outcome: input.outcome, verifiedByScan, scanSkipReason: verifiedByScan ? null : scanSkipReason, earlyDoseConfirmed }) });
       return medicationAdministrationResponse(await manager.getRepository(MedicationAdministration).findOne({ where: { id: record.id }, relations: { prescription: true, administeredBy: true } }));
     });
   },

@@ -6,6 +6,7 @@ import { validate } from '../../../middleware/validate.js';
 import { asyncHandler } from '../../../shared/utils/asyncHandler.js';
 import { inventoryController } from '../controllers/inventory.controller.js';
 import { inventoryService } from '../services/inventory.service.js';
+import { wristbandService } from '../../inpatient/services/wristband.service.js';
 import { adjustStockSchema, bulkMedicationTaxSchema, batchHoldSchema,batchIdParamSchema, dispensePrescriptionsSchema, dispenseStockSchema, medicationTaxListSchema, medicationTaxSchema, disposeStockSchema, importStockSchema, inventoryListSchema, inventoryMedicationLookupSchema, inventoryPatientLookupSchema, inventoryWorklistSchema, receiveStockSchema, stockMovementListSchema } from '../validators/inventory.validators.js';
 import { z } from 'zod';
 const router = Router();
@@ -24,6 +25,8 @@ router.post('/inventory/receipts', authorize('pharmacy.inventory.create'), valid
 router.post('/inventory/import', authorize('pharmacy.inventory.create'), validate(importStockSchema), asyncHandler(inventoryController.importStock));
 router.get('/medications-tax', authorize('pharmacy.inventory.view'), validate(medicationTaxListSchema, 'query'), asyncHandler(inventoryController.medicationTax));
 router.post('/medications-tax/bulk', authorize('pharmacy.inventory.create'), validate(bulkMedicationTaxSchema), asyncHandler(async (req, res) => { res.json({ success: true, data: await inventoryService.bulkUpdateMedicationTax(req.body) }); }));
+// Pack barcode for ward scanning (EAN/GS1); null clears it.
+router.patch('/medications/:id/barcode', authorize('pharmacy.inventory.create'), validate(batchIdParamSchema, 'params'), validate(z.object({ barcode: z.string().trim().max(64).nullable() })), asyncHandler(async (req, res) => { res.json({ success: true, data: await wristbandService.setMedicineBarcode(Number(req.params.id), req.body.barcode) }); }));
 router.patch('/medications-tax/:id',authorize('pharmacy.inventory.create'), validate(batchIdParamSchema, 'params'), validate(medicationTaxSchema), asyncHandler(inventoryController.updateMedicationTax));
 // Medicine list for prescribing (no stock): doctors and admins add / rename / switch off medicines, and import the Excel list.
 const MEDICINE_EDIT = ['pharmacy.inventory.create', 'pharmacy.create'] as const;

@@ -1,5 +1,5 @@
 import { PHARMACY_BILLING } from '../../lib/features';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
 import { Badge } from '../../components/ui/Badge';
@@ -18,6 +18,7 @@ import { inpatientApi, type Admission, type AdmissionDues,type Bed, type BedTran
 import './InpatientDashboardPage.css';
 import { WardSetupPanel } from './WardSetupPanel';
 import { MedicationAdministrationPanel } from './MedicationAdministrationPanel';
+import { WristbandPrint } from './WristbandPrint';
 import { CarePlanPanel } from './CarePlanPanel';
 import { NursingHandoffPanel } from './NursingHandoffPanel';
 import { DischargeReviewForm } from './DischargeReviewForm';
@@ -80,6 +81,8 @@ export function InpatientDashboardPage() {
   const [intakeOutputTarget, setIntakeOutputTarget] = useState<Admission | null>(null);
   const [transferTarget, setTransferTarget] = useState<Admission | null>(null);
   const [medicationTarget, setMedicationTarget] = useState<Admission | null>(null);
+  const [wristbandFor, setWristbandFor] = useState<number | null>(null);
+  const closeWristband = useCallback(() => setWristbandFor(null), []);
   const [admissionReviewTarget, setAdmissionReviewTarget] = useState<Admission | null>(null);
   const [carePlanTarget, setCarePlanTarget] = useState<Admission | null>(null);
   const [handoffTarget, setHandoffTarget] = useState<Admission | null>(null);
@@ -185,7 +188,7 @@ export function InpatientDashboardPage() {
       return <div className="inpatient-row-actions">
         {canSeeDues && dues[row.id] ? <button type="button" className={`inpatient-dues ${dues[row.id].totalDue > 0 ? 'is-due' : 'is-clear'}`} onClick={() => setDuesView(row)} title="What this patient still has to pay">{dues[row.id].totalDue > 0 ? `Due ${inr(dues[row.id].totalDue)}` : 'No dues'}</button> : null}
         {open && canDischarge ? <Button size="sm" variant="secondary" onClick={() => setDischargeTarget(row)}>Discharge</Button> : row.status === 'discharged' ? <Button size="sm" variant="secondary" onClick={() => setDischargeView(row)}>View discharge</Button> : null}
-        <Button size="sm" variant="secondary" onClick={() => setMedicationTarget(row)}>Medications</Button>
+        <Button size="sm" variant="secondary" onClick={() => setMedicationTarget(row)}>Medications</Button><Button size="sm" variant="secondary" onClick={() => setWristbandFor(row.id)} title="Print the barcode wristband">Wristband</Button>
         <ActionMenu items={items} label={`Actions for ${row.patientName}`} />
       </div>;
     } },
@@ -275,6 +278,7 @@ export function InpatientDashboardPage() {
     {observationTarget ? <ObservationPanel admission={observationTarget} observations={observations} onClose={() => setObservationTarget(null)} onSave={async (payload) => { await inpatientApi.addObservation(observationTarget.id, payload); setObservations(await inpatientApi.listObservations(observationTarget.id)); }} /> : null}
     {transferTarget ? <TransferPanel admission={transferTarget} availableBeds={availableBeds} transfers={transfers} onClose={() => setTransferTarget(null)} onSave={async (toBedId, reason) => { await inpatientApi.transfer(transferTarget.id, toBedId, reason); setTransfers(await inpatientApi.listTransfers(transferTarget.id)); await load(); }} /> : null}
     {medicationTarget ? <MedicationAdministrationPanel admission={medicationTarget} onClose={() => setMedicationTarget(null)} /> : null}
+    {wristbandFor ? <WristbandPrint admissionId={wristbandFor} onDone={closeWristband} /> : null}
     {admissionReviewTarget ? <AdmissionMedicationReviewPanel admission={admissionReviewTarget} onClose={() => setAdmissionReviewTarget(null)} /> : null}
     {handoffTarget ? <NursingHandoffPanel admission={handoffTarget} onClose={() => { setHandoffTarget(null); if (linkedHandoffId) setSearchParams((current) => { const next = new URLSearchParams(current); next.delete('handoff'); return next; }, { replace: true }); void loadPendingHandoffs(); }} /> : null}
     {carePlanTarget ? <CarePlanPanel admission={carePlanTarget} onClose={() => { setCarePlanTarget(null); void loadDueCarePlans(); }} /> : null}

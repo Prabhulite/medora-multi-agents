@@ -89,10 +89,13 @@ export interface DueCarePlan { id: number; admissionId: number; problem: string;
 export interface DueCarePlanPage { items: DueCarePlan[]; total: number; page: number; pageSize: number }
 export interface NursingCarePlanPayload { problem: string; goal: string; interventions: string; reviewAt?: string | null }
 export interface BedTransfer { id: number; fromBed: { number: string; ward: { name: string } }; toBed: { number: string; ward: { name: string } }; reason: string; transferredAt: string; transferredBy?: { fullName: string } | null }
-export interface MedicationOrder { id: number; medicineName: string; dosage: string | null; frequency: string | null; route: string; status: string }
-export interface MedicationAdministration { id: number; prescriptionId: number; prescription: MedicationOrder; outcome: 'given' | 'withheld' | 'refused'; doseGiven: string | null; route: string | null; notes: string | null; recordedAt: string; administeredBy?: { fullName: string } | null }
+export interface MedicationOrder { id: number; medicationId: number | null; medicineName: string; dosage: string | null; frequency: string | null; route: string; status: string }
+export interface MedicationAdministration { id: number; prescriptionId: number; prescription: MedicationOrder; outcome: 'given' | 'withheld' | 'refused'; doseGiven: string | null; route: string | null; notes: string | null; recordedAt: string; verifiedByScan?: boolean; scanSkipReason?: string | null; earlyDoseConfirmed?: boolean; administeredBy?: { fullName: string } | null }
 export interface DischargeMedicationReview { medicationsReviewedAt: string | null; medicationsReviewedById: number | null; items: { id: number; prescriptionId: number; medicineName: string; dosage: string | null; frequency: string | null; route: string; decision: 'continue' | 'stop'; instructions: string | null; reason: string | null; reviewedAt: string; reviewedBy: { id: number; fullName: string } | null }[]; homeItems: { id: number; homeMedicationId: number; medicineName: string; dosage: string | null; frequency: string | null; route: string | null; source: string; sourceDetail: string | null; decision: 'continue' | 'stop'; instructions: string | null; reason: string | null; changeReason: string | null; reviewedAt: string; reviewedBy: { id: number; fullName: string } | null }[] }
-export interface MedicationAdministrationPayload { prescriptionId: number; outcome: MedicationAdministration['outcome']; doseGiven?: string; route?: string; notes?: string }
+export interface MedicationAdministrationPayload { prescriptionId: number; outcome: MedicationAdministration['outcome']; doseGiven?: string; route?: string; notes?: string; patientScan?: string | null; medicineScan?: string | null; scanSkipReason?: string | null; confirmEarly?: boolean }
+/** Printed on the inpatient wristband; `barcode` (the admission number) is what the ward scanner reads. */
+export interface WristbandData { barcode: string; admissionNumber: string; mrdNumber: string; patientName: string; gender: string; age: string; dateOfBirth: string | null; bloodGroup: string | null; wardName: string | null; bedNumber: string | null; admittedAt: string; doctorName: string | null; allergies: string[]; status: string }
+export interface ScannedMedicine { id: number; brandName: string; genericName: string; strength: string | null; form: string; barcode: string | null; medicineCode: string }
 export type AdmissionHomeMedicationDecision = 'continue' | 'hold' | 'stop';
 export interface AdmissionMedicationReview {
   reviewedAt: string | null;
@@ -188,5 +191,7 @@ export const inpatientApi = {
   admissionMedicationReview: async (id: number) => (await api.get<ApiEnvelope<AdmissionMedicationReview | null>>(`/inpatient/admissions/${id}/admission-medication-review`)).data.data,
   saveAdmissionMedicationReview: async (id: number, payload: AdmissionMedicationReviewPayload) => (await api.post<ApiEnvelope<AdmissionMedicationReview>>(`/inpatient/admissions/${id}/admission-medication-review`, payload)).data.data,
   medicationAdministrations: async (id: number) => (await api.get<ApiEnvelope<MedicationAdministration[]>>(`/inpatient/admissions/${id}/medication-administrations`)).data.data,
+  wristband: async (id: number) => (await api.get<ApiEnvelope<WristbandData>>(`/inpatient/admissions/${id}/wristband`)).data.data,
+  scanMedicine: async (code: string) => (await api.get<ApiEnvelope<ScannedMedicine>>('/inpatient/scan/medicine', { params: { code } })).data.data,
   addMedicationAdministration: async (id: number, payload: MedicationAdministrationPayload) => (await api.post<ApiEnvelope<MedicationAdministration>>(`/inpatient/admissions/${id}/medication-administrations`, payload)).data.data,
 };

@@ -6,7 +6,7 @@ import { guessForm } from './stock-import.js';
 export interface ImportNameRow { row: number; brandName?: string; genericName?: string; form?: string; strength?: string; medicineCode?: string }
 export interface MedicineInput { brandName: string; genericName?: string | null; form?: string | null; strength?: string | null; medicineCode?: string | null }
 
-const row = (m: Medication) => ({ id: m.id, medicineCode: m.medicineCode, brandName: m.brandName, genericName: m.genericName, form: m.form, strength: m.strength, isActive: m.isActive, updatedAt: m.updatedAt });
+const row = (m: Medication) => ({ id: m.id, medicineCode: m.medicineCode, brandName: m.brandName, genericName: m.genericName, form: m.form, strength: m.strength, barcode: m.barcode, isActive: m.isActive, updatedAt: m.updatedAt });
 
 /** Next free code for a medicine added by hand: MED-00001, MED-00002, ... */
 async function nextCode(): Promise<string> {
@@ -26,7 +26,7 @@ export const medicineListService = {
     const q = AppDataSource.getRepository(Medication).createQueryBuilder('m');
     if (!includeInactive) q.where('m.is_active = 1');
     const term = search.trim();
-    if (term) q.andWhere('(m.brand_name LIKE :s OR m.generic_name LIKE :s OR m.medicine_code LIKE :s)', { s: `%${term.replace(/[%_\\]/g, '\\$&')}%` });
+    if (term) q.andWhere('(m.brand_name LIKE :s OR m.generic_name LIKE :s OR m.medicine_code LIKE :s OR m.barcode LIKE :s)', { s: `%${term.replace(/[%_\\]/g, '\\$&')}%` });
     const rows = await q.orderBy('m.is_active', 'DESC').addOrderBy('m.brandName', 'ASC').take(300).getMany();
     const [{ total }] = await AppDataSource.query('SELECT COUNT(*) AS total FROM medications WHERE is_active = 1');
     return { items: rows.map(row), activeTotal: Number(total) };

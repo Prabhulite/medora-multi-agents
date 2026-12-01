@@ -167,3 +167,25 @@
 /* Edit discharge summary (after discharge) */
 .ds-edit { display: contents; }
 .ds-edit__note { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; background: #f4faf6; color: #3d4d45; font-size: .88rem; }
+
+/* Bedside barcode check (Medication administration) */
+.mar-scan { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; padding: 12px; border: 1px solid var(--color-border, #dee2e6); border-radius: 6px; background: #f8faf9; }
+.mar-scan__step { display: grid; gap: 6px; }
+.mar-scan__step label { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.mar-scan__num { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--color-primary, #168447); color: #fff; font-size: 13px; }
+.mar-scan__step input { min-height: 44px; font-size: 16px; padding: 0 12px; border: 2px solid var(--color-primary, #168447); border-radius: 4px; }
+.mar-scan__step input:disabled { border-color: #cfd6d2; background: #f1f3f2; }
+.mar-scan__result { margin: 0; font-size: 14px; color: #4b5563; }
+.mar-scan__result--ok { color: #136c39; font-weight: 600; }
+.mar-scan__result--ok::before { content: '✓ '; }
+.mar-scan__result--bad { color: #fff; background: #c62828; padding: 6px 8px; border-radius: 4px; font-weight: 700; }
+.mar-scan__reset { justify-self: start; align-self: end; border: 0; background: none; color: var(--color-primary, #168447); text-decoration: underline; cursor: pointer; font: inherit; }
+.mar-early { margin: 10px 0; padding: 10px 12px; border-radius: 4px; background: #fff6e5; border-left: 4px solid #b26a00; }
+.mar-early__actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+
+/* Printed wristband: 25 mm high strip */
+.wristband { display: flex; align-items: center; gap: 4mm; width: 230mm; height: 25mm; padding: 1.5mm 4mm; border: 0.3mm dashed #999; box-sizing: border-box; font-family: Arial, sans-serif; color: #000; background: #fff; }
+.wristband__text { display: grid; gap: 0.4mm; font-size: 8pt; line-height: 1.15; min-width: 0; flex: 1 1 auto; }
+.wristband__name { font-size: 11pt; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wristband__allergy { flex: 0 0 auto; max-width: 45mm; padding: 1mm 2mm; background: #c62828; color: #fff; font-weight: 700; font-size: 7.5pt; line-height: 1.15; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.wristband__barcode { flex: 0 0 auto; height: 20mm; width: auto; }

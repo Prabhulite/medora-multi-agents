@@ -17,7 +17,14 @@ export const handoffReceiverQuerySchema = z.object({ search: z.string().trim().m
 export const reassignNursingHandoffSchema = z.object({ recipientId: z.number().int().positive(), reason: z.string().trim().min(5).max(500) });
 export const escalateNursingHandoffSchema = z.object({ recipientId: z.number().int().positive(), reason: z.string().trim().min(5).max(500) });
 export const transferBedSchema = z.object({ toBedId: z.number().int().positive(), reason: z.string().trim().min(2).max(500) });
-export const medicationAdministrationSchema = z.object({ prescriptionId: z.number().int().positive(), outcome: z.enum(['given', 'withheld', 'refused']), doseGiven: z.string().trim().max(80).nullable().optional(), route: z.string().trim().max(40).nullable().optional(), notes: z.string().trim().max(1000).nullable().optional() }).superRefine((value, context) => {
+export const medicationAdministrationSchema = z.object({
+  prescriptionId: z.number().int().positive(), outcome: z.enum(['given', 'withheld', 'refused']), doseGiven: z.string().trim().max(80).nullable().optional(), route: z.string().trim().max(40).nullable().optional(), notes: z.string().trim().max(1000).nullable().optional(),
+  // Bedside barcode scans (wristband, medicine pack); a reason when they were skipped; confirmation of an early dose.
+  patientScan: z.string().trim().max(80).nullable().optional(),
+  medicineScan: z.string().trim().max(80).nullable().optional(),
+  scanSkipReason: z.string().trim().max(300).nullable().optional(),
+  confirmEarly: z.boolean().optional().default(false),
+}).superRefine((value, context) => {
   if (value.outcome === 'given' && !value.doseGiven) context.addIssue({ code: z.ZodIssueCode.custom, path: ['doseGiven'], message: 'Dose is required when medication is given' });
   if (value.outcome !== 'given' && !value.notes) context.addIssue({ code: z.ZodIssueCode.custom, path: ['notes'], message: 'Reason is required when medication is not given' });
 });
