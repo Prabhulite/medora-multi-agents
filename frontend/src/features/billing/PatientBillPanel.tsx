@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { PrintDocument } from '../../components/print/PrintDocument';
+import { PrintDocument, printThen } from '../../components/print/PrintDocument';
 import { Button } from '../../components/ui/Button';
 import { useLetterhead } from '../../lib/hospital';
 import type { BillingInvoice } from './billing.api';
 import { OpBillSheet } from './OpBillSheet';
+import { pharmacyApi, type PharmacyBill } from '../pharmacy/pharmacy.api';
+import { PharmacyBillSheet } from '../pharmacy/PharmacyBillSheet';
 
 const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
 
@@ -11,11 +13,14 @@ const money = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR
 export function PatientBillPanel({ invoice, onClose, autoPrint = false }: { invoice: BillingInvoice; onClose: () => void; autoPrint?: boolean }) {
   const letterhead = useLetterhead();
   const [printing, setPrinting] = useState(autoPrint);
+  // Bills made at the pharmacy counter reprint with HSN, GST, batch and expiry.
+  const [pharmacyBill, setPharmacyBill] = useState<PharmacyBill | null>(null);
+  useEffect(() => { if (!invoice.notes?.startsWith('Pharmacy bill')) return; let active = true; pharmacyApi.pharmacyBill(invoice.id).then((b) => { if (active) setPharmacyBill(b); }).catch(() => undefined); return () => { active = false; }; }, [invoice.id, invoice.notes]);
   // Print once the letterhead copy is in the page, then take it out again.
   useEffect(() => {
     if (!printing) return;
     // Wait briefly for the letterhead (logo, GSTIN) so the copy is complete; print anyway after 3 s.
-    const timer = window.setTimeout(() => { window.print(); setPrinting(false); }, letterhead ? 150 : 3000);
+    const timer = window.setTimeout(() => { printThen(() => setPrinting(false)); }, letterhead ? 150 : 3000);
     return () => window.clearTimeout(timer);
   }, [printing, letterhead]);
 
@@ -32,6 +37,6 @@ export function PatientBillPanel({ invoice, onClose, autoPrint = false }: { invo
         <div className="billing-modal__footer billing-patient-bill__actions"><Button variant="secondary" onClick={onClose}>Close</Button><Button onClick={() => setPrinting(true)}>Print bill</Button></div>
       </div>
     </section>
-    {printing ? <PrintDocument><OpBillSheet invoice={invoice} letterhead={letterhead} /></PrintDocument> : null}
+    {printing ? <PrintDocument>{pharmacyBill ? <PharmacyBillSheet bill={pharmacyBill} letterhead={letterhead} /> : <OpBillSheet invoice={invoice} letterhead={letterhead} />}</PrintDocument> : null}
   </div>;
 }

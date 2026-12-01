@@ -1,3 +1,4 @@
+import { cancelOrderOnInpatientBill, postOrderToInpatientBill } from '../../inpatient-billing/bill-heads.js';
 import { AppDataSource } from '../../../config/data-source.js';
 import { createHash } from 'node:crypto';
 import { Brackets, type EntityManager } from 'typeorm';
@@ -38,6 +39,7 @@ export const radiologyService = {
       order.cancelledById = userId;
       order.cancellationReason = reason;
       await repo.save(order);
+      await cancelOrderOnInpatientBill(manager, `rad:${order.id}`, reason, userId);
       await auditRadiology(manager, order.patientId, userId, 'radiology_order_cancelled', `Radiology order cancelled: ${order.orderNumber}`, { orderId, status: previousStatus, scheduledAt: order.scheduledAt, resourceId: order.resourceId }, { orderId, status: 'cancelled', reason });
       if (order.doctorId) {
         const doctor = await manager.getRepository(Doctor).findOne({ where: { id: order.doctorId, isActive: true } });
@@ -198,8 +200,26 @@ export const radiologyService = {
       return { id: row.id, reason: row.reason, addendum: row.addendum, createdById: row.createdById, createdAt: row.createdAt, authorName: author?.fullName ?? null };
     });
   },
-  listModalities() {
-    return AppDataSource.getRepository(RadiologyModality).find({ where: { isActive: true }, order: { category: 'ASC', modalityName: 'ASC' } });
+  listModalities(includeInactive = false) {
+    return AppDataSource.getRepository(RadiologyModality).find({ where: includeInactive ? {} : { isActive: true }, order: { category: 'ASC', modalityName: 'ASC' } });
+  },
+  /** Imaging types (X-ray, USG, CT…) with their price; never deleted because orders refer to them. */
+  async createModality(input: { modalityCode: string; modalityName: string; category?: string | null; price: number; turnaroundHours: number; gstRate?: number | null }) {
+    const repo = AppDataSource.getRepository(RadiologyModality);
+    if (await repo.exist({ where: { modalityCode: input.modalityCode } })) throw new ConflictError('An imaging type with this code already exists');
+    return repo.save(repo.create({ modalityCode: input.modalityCode, modalityName: input.modalityName, category: input.category ?? null, price: input.price.toFixed(2), gstRate: input.gstRate ? input.gstRate.toFixed(2) : null, turnaroundHours: input.turnaroundHours, isActive: true }));
+  },
+  async updateModality(id: number, input: { modalityName?: string; category?: string | null; price?: number; turnaroundHours?: number; isActive?: boolean; gstRate?: number | null }) {
+    const repo = AppDataSource.getRepository(RadiologyModality);
+    const modality = await repo.findOne({ where: { id } });
+    if (!modality) throw new NotFoundError('Imaging type not found');
+    if (input.modalityName !== undefined) modality.modalityName = input.modalityName;
+    if (input.category !== undefined) modality.category = input.category;
+    if (input.price !== undefined) modality.price = input.price.toFixed(2);
+    if (input.turnaroundHours !== undefined) modality.turnaroundHours = input.turnaroundHours;
+    if (input.isActive !== undefined) modality.isActive = input.isActive;
+    if (input.gstRate !== undefined) modality.gstRate = input.gstRate ? input.gstRate.toFixed(2) : null;
+    return repo.save(modality);
   },
   async listOrders(filters: { patientId?: number; status?: RadiologyOrder['status'] }, canViewDraft: boolean) {
     const rows = await AppDataSource.getRepository(RadiologyOrder).find({ where: { ...(filters.patientId ? { patientId: filters.patientId } : {}), ...(filters.status ? { status: filters.status } : {}) }, relations: orderViewRelations, order: { orderedAt: 'DESC', id: 'DESC' }, take: filters.patientId ? undefined : 100 });
@@ -265,6 +285,7 @@ export const radiologyService = {
       if (input.doctorId && !doctor) throw new NotFoundError('Active doctor not found');
       const repo = manager.getRepository(RadiologyOrder);
       const order = await repo.save(repo.create({ orderNumber: await nextSequenceNumber(manager, 'RAD', 'RAD', 6), patientId: input.patientId, modalityId: input.modalityId, studyName: input.studyName, doctorId: input.doctorId ?? null, status: 'ordered', priority: input.priority, clinicalNotes: input.clinicalNotes ?? null, orderedAt: new Date(), performedAt: null, reportedAt: null, reportText: null, impression: null, createdById: userId, reportedById: null }));
+      await postOrderToInpatientBill(manager, { patientId: order.patientId, head: 'radiology', description: `${modality.modalityName}: ${order.studyName} (${order.orderNumber})`, amount: Number(modality.price), gstRate: modality.gstRate, key: `rad:${order.id}`, doctorId: input.doctorId ?? null, userId });
       await auditRadiology(manager, order.patientId, userId, 'radiology_order_created', `Radiology order created: ${order.orderNumber}`, null, { orderId: order.id, modalityId: order.modalityId, priority: order.priority, doctorId: order.doctorId });
       return repo.findOne({ where: { id: order.id }, relations: orderRelations });
     });
@@ -279,6 +300,8 @@ export const radiologyService = {
       if (input.status === 'reported' && order.status !== 'performed') throw new ConflictError('Mark the study performed before final reporting');
       const reportText = input.reportText ?? order.reportText;
       if (input.status === 'reported' && !reportText?.trim()) throw new ValidationError('A final report requires report text');
+      // The final report must give the radiologist's conclusion (typed now or kept from the saved draft).
+      if (input.status === 'reported' && !(input.impression ?? order.impression)?.trim()) throw new ValidationError('Impression is required to finalize the report');
       const previousStatus = order.status;
       const beforeData = { orderId, status: previousStatus, reportPresent: Boolean(order.reportText?.trim()), impressionPresent: Boolean(order.impression?.trim()) };
       if (input.reportText !== undefined) order.reportText = input.reportText;

@@ -1,0 +1,79 @@
+.medicines-page { display: grid; gap: 14px; }
+.medicines-page__lead { margin: -6px 0 0; color: var(--color-text-secondary); font-size: 14px; }
+.medicines-page__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+.medicines-page__search { flex: 1 1 280px; max-width: 460px; height: var(--btn-height, 38px); padding: 0 12px; border: 1px solid var(--color-border); border-radius: var(--radius-control, 8px); background: var(--color-surface); color: var(--color-text); font: inherit; }
+.medicines-page__search:focus { outline: 2px solid var(--color-primary); outline-offset: -1px; }
+.medicines-page__off { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--color-text); cursor: pointer; }
+.medicines-page__count { margin-left: auto; color: var(--color-text-secondary); font-size: 13px; }
+
+.medicines-page__table { overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg, 10px); background: var(--color-surface); }
+.medicines-page__table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.medicines-page__table th { position: sticky; top: 0; background: var(--color-surface-muted, #f4f7f5); text-align: left; padding: 10px 12px; font-size: 12px; font-weight: 700; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.medicines-page__table td { padding: 10px 12px; border-top: 1px solid var(--color-border); vertical-align: middle; }
+.medicines-page__table tbody tr:hover td { background: var(--color-hover, #f6faf7); }
+.medicines-page__table tr.is-off td { color: var(--color-text-secondary); }
+.medicines-page__table tr.is-off strong { text-decoration: line-through; font-weight: 600; }
+.medicines-page__form { text-transform: capitalize; }
+.medicines-page__code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; color: var(--color-text-secondary); white-space: nowrap; }
+.medicines-page__actions { white-space: nowrap; text-align: right; }
+.medicines-page__actions .ui-btn + .ui-btn { margin-left: 6px; }
+.medicines-page__tag { margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: #f1f3f2; color: var(--color-text-secondary); font-size: 11px; font-weight: 700; }
+.medicines-page__empty { text-align: center; color: var(--color-text-secondary); padding: 28px 12px !important; }
+.medicines-page__more { margin: 0; color: var(--color-text-secondary); font-size: 13px; }
+
+/* Tabs (Medicines & Tests page, Vaccination page) */
+.catalog-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+div.catalog-tabs { display: flex !important; flex-wrap: wrap; gap: 6px !important; border: 0 !important; margin: 0 0 4px; }
+.medicines-page__table th.num { text-align: right !important; }
+div.catalog-tabs > button[role="tab"] { flex: 0 0 auto; height: 32px; min-height: 32px; padding: 0 12px !important; margin: 0 !important; border: 1px solid #1f8a4c !important; border-radius: 3px !important; background: #fff !important; color: #1f8a4c !important; box-shadow: none !important; font-size: 14px; font-weight: 400 !important; text-transform: none; text-decoration: none !important; cursor: pointer; white-space: nowrap; transition: background .15s, color .15s; }
+div.catalog-tabs > button[role="tab"]::after { display: none !important; }
+div.catalog-tabs > button[role="tab"]:hover { background: #e6f4ec !important; }
+div.catalog-tabs > button[role="tab"].is-active { background: #1f8a4c !important; color: #fff !important; font-weight: 500 !important; }
+.catalog-tabs button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.catalog-tab__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.catalog-tab__head .medicines-page__lead { margin: 0; }
+.catalog-tab__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.catalog-tab__select { height: var(--btn-height, 38px); padding: 0 10px; border: 1px solid var(--color-border); border-radius: var(--radius-control, 8px); background: var(--color-surface); color: var(--color-text); font: inherit; }
+.catalog-tab__code { display: block; margin-top: 2px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: var(--color-text-secondary); }
+.catalog-tab__params { max-width: 320px; color: var(--color-text); font-size: 13px; }
+.catalog-tab__params em { color: var(--color-text-secondary); font-style: normal; }
+.catalog-tab__muted { color: var(--color-text-secondary); font-size: 13px; }
+.medicines-page__table .num { text-align: right; white-space: nowrap; }
+.catalog-form__fields { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.catalog-form__params { display: grid; gap: 6px; font-size: 14px; font-weight: 600; color: var(--color-heading); }
+.catalog-form__params small { font-weight: 400; color: var(--color-text-secondary); margin-left: 6px; }
+.catalog-form__params textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-control, 8px); font: 13px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace; resize: vertical; }
+.catalog-form__fields:disabled textarea, .catalog-form__fields:disabled input { background: var(--color-surface-muted, #f4f7f5); color: var(--color-text); }
+.vaccination-catalog { display: grid; gap: 14px; }
+
+.medicines-form { display: grid; gap: 12px; }
+.medicines-form__row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.medicines-form__code { font-size: 13px; color: var(--color-text-secondary) !important; }
+
+.medicines-import { display: grid; gap: 12px; }
+.medicines-import__pick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.medicines-import__file { font-size: 13px; color: var(--color-text-secondary) !important; overflow-wrap: anywhere; }
+.medicines-import__summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 13px; color: var(--color-text-secondary); }
+.medicines-import__summary strong { color: var(--color-heading); font-size: 16px; }
+.medicines-import__summary .is-bad strong { color: var(--color-error); }
+.medicines-import__summary label { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; cursor: pointer; }
+.medicines-import__table { max-height: 340px; overflow: auto; }
+.medicines-import__table table { font-size: 13px; }
+.medicines-import__table tr.is-new td:last-child { color: var(--color-success, #1f7a45); font-weight: 600; }
+.medicines-import__table tr.is-error td { background: #fdf0f0; }
+.medicines-import__table tr.is-error td:last-child { color: var(--color-error); font-weight: 600; }
+
+@media (max-width: 720px) {
+  .medicines-page__count { margin-left: 0; width: 100%; }
+  .medicines-page__table thead { display: none; }
+  .medicines-page__table:not(.medicines-import__table) table, .medicines-page__table:not(.medicines-import__table) tbody, .medicines-page__table:not(.medicines-import__table) tr, .medicines-page__table:not(.medicines-import__table) td { display: block; }
+  .medicines-page__table:not(.medicines-import__table) tr { padding: 10px 12px; border-top: 1px solid var(--color-border); }
+  .medicines-page__table:not(.medicines-import__table) tr:first-child { border-top: 0; }
+  .medicines-page__table:not(.medicines-import__table) td { border: 0 !important; padding: 2px 0 !important; background: none !important; }
+  .medicines-page__table:not(.medicines-import__table) td[data-label]:not([data-label="Medicine"])::before { content: attr(data-label) ': '; color: var(--color-text-secondary); font-size: 12px; }
+  .medicines-page__actions { text-align: left; padding-top: 8px !important; }
+  .medicines-page__table:not(.medicines-import__table) td.num { text-align: left; }
+  .medicines-form__row { grid-template-columns: 1fr; }
+}
+
+.allergy-members { max-width: 520px; font-size: 13px; color: #334155; line-height: 1.45; }

@@ -4,7 +4,8 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
-import { getErrorMessage } from '../../lib/api';
+import { api, getErrorMessage } from '../../lib/api';
+import { GST_OPTIONS } from '../../lib/gst';
 import type { OpCheckinVisit, Patient, ServiceMaster } from '../../types';
 import { billingApi, type BillingInvoice } from '../billing/billing.api';
 import { PatientBillPanel } from '../billing/PatientBillPanel';
@@ -26,6 +27,9 @@ type LineItem = {
   allowDiscount: boolean;
   allowQuantity: boolean;
 };
+
+/** A lab test or scan ordered for this visit, with its catalogue price and whether it is already on a bill. */
+type OrderedTest = { kind: 'laboratory' | 'radiology'; orderId: number; orderNumber: string; name: string; price: number; billed: boolean; billedOn: string | null };
 
 type LocationState = {
   visit?: OpCheckinVisit;
@@ -74,11 +78,11 @@ function lineMath(item: LineItem) {
   const discountPercent = item.allowDiscount
     ? Math.min(100, Math.max(0, Number(item.discountPercent) || 0))
     : 0;
+  // Prices are GST-inclusive: 100 at 18% is 84.75 + 15.25 GST, total 100.
   const gross = qty * price;
   const discountAmount = (gross * discountPercent) / 100;
-  const taxable = Math.max(0, gross - discountAmount);
-  const taxValue = (taxable * gstPercent) / 100;
-  const total = taxable + taxValue;
+  const total = Math.max(0, gross - discountAmount);
+  const taxValue = gstPercent > 0 ? total - total / (1 + gstPercent / 100) : 0;
   return { qty, price, gstPercent, discountPercent, discountAmount, taxValue, total, gross };
 }
 
@@ -128,10 +132,17 @@ export function QuickOpBillPage() {
   );
   const [search, setSearch] = useState('');
   const [items, setItems] = useState<LineItem[]>([]);
+  const [orderedTests, setOrderedTests] = useState<OrderedTest[]>([]);
   const [paymentMode, setPaymentMode] = useState<'single' | 'multiple'>('single');
   const [paymentType, setPaymentType] = useState('cash');
   const [amountReceived, setAmountReceived] = useState('0');
-  const [notes, setNotes] = useState('');
+  // Multiple: the patient pays part one way and the rest another (e.g. cash + UPI); each row is saved as its own payment.
+  const [splits, setSplits] = useState<Array<{ key: number; method: string; amount: string }>>([
+    { key: 1, method: 'cash', amount: '' },
+    { key: 2, method: 'upi', amount: '' },
+  ]);
+  const updateSplit = (key: number, patch: Partial<{ method: string; amount: string }>) =>
+    setSplits((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
   const [billDiscountPercent, setBillDiscountPercent] = useState('0');
 
   useEffect(() => {
@@ -218,7 +229,12 @@ export function QuickOpBillPage() {
   const billDiscount = Math.min(100, Math.max(0, Number(billDiscountPercent) || 0));
   const billDiscountAmount = (subtotal * billDiscount) / 100;
   const receivable = Math.max(0, subtotal - billDiscountAmount);
-  const receivedValue = Math.max(0, Number(amountReceived) || 0);
+  const splitPayments = splits
+    .map((row) => ({ method: row.method, amount: Math.round(Math.max(0, Number(row.amount) || 0) * 100) / 100 }))
+    .filter((row) => row.amount > 0);
+  const receivedValue = paymentMode === 'multiple'
+    ? splitPayments.reduce((sum, row) => sum + row.amount, 0)
+    : Math.max(0, Number(amountReceived) || 0);
 
   const goBack = () => navigate('/checkin');
 
@@ -249,6 +265,26 @@ export function QuickOpBillPage() {
     ['Follow-up consultation', consultant.followUpConsultationFee],
     ['Emergency consultation', consultant.emergencyConsultationFee],
   ] as const).filter(([, fee]) => fee !== null && fee !== undefined) : [];
+
+  useEffect(() => {
+    if (!visit?.id) return;
+    let active = true;
+    api.get<{ data: OrderedTest[] }>(`/visits/${visit.id}/ordered-tests`).then((r) => { if (active) setOrderedTests(r.data.data); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [visit?.id]);
+  const testKey = (t: OrderedTest) => `order-${t.orderNumber}`;
+  const testOnBill = (t: OrderedTest) => items.some((item) => item.key === testKey(t));
+  /** Puts an ordered test on the bill; the order number in the line marks it billed afterwards. */
+  const addOrderedTests = (tests: OrderedTest[]) => {
+    const fresh = tests.filter((t) => !t.billed && !testOnBill(t));
+    if (!fresh.length) return;
+    setItems((current) => [...current, ...fresh.map((t) => ({
+      key: testKey(t), serviceId: null, name: `${t.kind === 'laboratory' ? 'Lab' : 'Scan'}: ${t.name} (${t.orderNumber})`,
+      qty: '1', price: String(t.price), gstPercent: '0', discountPercent: '0', allowDiscount: true, allowQuantity: false,
+    }))]);
+    setError('');
+  };
+  const unbilledTests = orderedTests.filter((t) => !t.billed && !testOnBill(t));
 
   /** Adds (or replaces) the consultation charge for the selected consultant. */
   const addConsultation = (label: string, fee: number | null | undefined) => {
@@ -320,14 +356,26 @@ export function QuickOpBillPage() {
       setError('Enter a valid quantity and price for every particular');
       return;
     }
+    if (paymentMode === 'multiple' && receivedValue > receivable + 0.009) {
+      setError(`The payments add up to ${money(receivedValue)}, more than the bill (${money(receivable)}). Correct the amounts.`);
+      return;
+    }
 
     setSaving(true);
     try {
+      // Each line prints under a heading (Consultation, Laboratory Services, Radiology, the service's category…);
+      // the consultation line also names the consultant.
+      const sectionOf = (item: LineItem) => item.key.startsWith('consultation-') ? 'Consultation'
+        : item.name.startsWith('Lab: ') ? 'Laboratory Services' : item.name.startsWith('Scan: ') ? 'Radiology'
+          : (item.serviceId ? services.find((s) => s.id === item.serviceId)?.categoryName : null) || 'Services';
       const invoiceItems = itemTotals.map(({ item, qty, total }) => ({
         chargeId: null as number | null,
         description: item.name,
         quantity: qty,
         unitPrice: qty > 0 ? Number((total / qty).toFixed(2)) : 0,
+        gstRate: Number(item.gstPercent) > 0 ? Number(item.gstPercent) : null,
+        section: sectionOf(item),
+        doctorId: item.key.startsWith('consultation-') && consultantId ? Number(consultantId) : null,
       }));
 
       const consultant = doctors.find((row) => String(row.id) === consultantId);
@@ -337,7 +385,6 @@ export function QuickOpBillPage() {
         referredBy ? `Ref by: ${referredBy}` : null,
         `Purpose: ${purposeOfVisit}`,
         billDiscount > 0 ? `Bill discount: ${billDiscount}%` : null,
-        notes.trim() || null,
       ].filter(Boolean);
 
       const invoice = await billingApi.createInvoice({
@@ -348,7 +395,16 @@ export function QuickOpBillPage() {
       });
       setSavedInvoice(invoice);
 
-      if (receivedValue > 0 && invoice.id) {
+      if (paymentMode === 'multiple' && invoice.id) {
+        for (const payment of splitPayments) {
+          await billingApi.recordPayment({
+            invoiceId: invoice.id,
+            amount: payment.amount,
+            method: payment.method as 'cash' | 'card' | 'upi' | 'bank_transfer',
+            reference: `Quick bill ${invoice.invoiceNumber}`,
+          });
+        }
+      } else if (receivedValue > 0 && invoice.id) {
         await billingApi.recordPayment({
           invoiceId: invoice.id,
           amount: Math.min(receivedValue, receivable || receivedValue),
@@ -474,6 +530,14 @@ export function QuickOpBillPage() {
               : <button type="button" className="qob-consultation__btn" onClick={() => addConsultation('Consultation', null)}>Consultation (enter fee)</button>}
             {consultant && !consultationFees.length ? <small>No fee set for this doctor. Set it under Doctors → Edit → Fees.</small> : null}
           </div>
+          {orderedTests.length ? <div className="qob-ordered">
+            <div className="qob-ordered__head"><span>Tests ordered by the doctor</span>{unbilledTests.length > 1 ? <button type="button" className="qob-consultation__btn" onClick={() => addOrderedTests(unbilledTests)}>Add all ({money(unbilledTests.reduce((t, x) => t + x.price, 0))})</button> : null}</div>
+            <ul>{orderedTests.map((t) => <li key={t.orderNumber}>
+              <span><strong>{t.name}</strong><small>{t.orderNumber}</small></span>
+              <span>{money(t.price)}</span>
+              {t.billed ? <em>Billed {t.billedOn}</em> : testOnBill(t) ? <em>On this bill</em> : <button type="button" className="qob-consultation__btn" onClick={() => addOrderedTests([t])}>Add</button>}
+            </li>)}</ul>
+          </div> : null}
           <div className="qob-service-picker">
             <label>
               Search services
@@ -494,9 +558,11 @@ export function QuickOpBillPage() {
                   {suggestions.length ? 'Choose a particular' : services.length ? 'No matching services' : 'No active services configured'}
                 </option>
                 {suggestions.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.serviceName} — {money(service.defaultPrice)}{service.description?.includes('placeholder price') ? ' (placeholder)' : ''}
-                  </option>
+                  // Starter services still on a ₹1–₹3 placeholder price cannot be billed until a real price is saved in Services.
+                  service.description?.includes('placeholder price')
+                    ? <option key={service.id} value={service.id} disabled>{service.serviceName} — price not set (set it in Services)</option>
+                    : <option key={service.id} value={service.id}>{service.serviceName} — {money(service.defaultPrice)}</option>
+
                 ))}
                 {search.trim().length >= 2 && (
                   <option value="custom">Use "{search.trim()}" as a custom particular (enter price below)</option>
@@ -505,7 +571,7 @@ export function QuickOpBillPage() {
             </label>
           </div>
           {services.some((service) => service.description?.includes('placeholder price')) && (
-            <p className="qob-price-notice">Starter service prices of ₹1–₹3 are placeholders. Confirm and update each price before charging a patient.</p>
+            <p className="qob-price-notice">Some services have no price yet and are greyed out. Set their prices in Services (or switch off the ones you don't charge for). Lab tests and scans are billed from the Laboratory / Radiology screens.</p>
           )}
 
           <div className="qob-table-wrap">
@@ -560,16 +626,15 @@ export function QuickOpBillPage() {
                         />
                       </td>
                       <td>
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          step="0.01"
-                          value={row.item.gstPercent}
+                        <select
+                          aria-label="GST %"
+                          value={String(Number(row.item.gstPercent) || 0)}
                           onChange={(event) =>
                             updateItem(row.item.key, { gstPercent: event.target.value })
                           }
-                        />
+                        >
+                          {GST_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                        </select>
                       </td>
                       <td>
                         <input
@@ -628,32 +693,64 @@ export function QuickOpBillPage() {
                 Multiple
               </label>
             </div>
-            <div className="qob-meta-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
-              <Select
-                label="Payment Type *"
-                value={paymentType}
-                onChange={(event) => setPaymentType(event.target.value)}
-                options={PAYMENT_TYPES}
-              />
-              <Input
-                label="Amount Received *"
-                type="number"
-                min={0}
-                step="0.01"
-                value={amountReceived}
-                onChange={(event) => setAmountReceived(event.target.value)}
-              />
-            </div>
-            <label className="ui-field" style={{ marginTop: 12 }}>
-              <span className="ui-field__label">Additional Note</span>
-              <textarea
-                className="ui-field__input"
-                rows={3}
-                value={notes}
-                onChange={(event) => setNotes(event.target.value)}
-                placeholder="Optional notes for this bill"
-              />
-            </label>
+            {paymentMode === 'single' ? (
+              <div className="qob-meta-grid" style={{ gridTemplateColumns: '1fr 1fr' }}>
+                <Select
+                  label="Payment Type *"
+                  value={paymentType}
+                  onChange={(event) => setPaymentType(event.target.value)}
+                  options={PAYMENT_TYPES}
+                />
+                <Input
+                  label="Amount Received *"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={amountReceived}
+                  onChange={(event) => setAmountReceived(event.target.value)}
+                />
+              </div>
+            ) : (
+              <div className="qob-splits">
+                {splits.map((row, index) => (
+                  <div className="qob-splits__row" key={row.key}>
+                    <Select
+                      label={index === 0 ? 'Payment Type *' : ''}
+                      aria-label={`Payment type ${index + 1}`}
+                      value={row.method}
+                      onChange={(event) => updateSplit(row.key, { method: event.target.value })}
+                      options={PAYMENT_TYPES}
+                    />
+                    <Input
+                      label={index === 0 ? 'Amount *' : ''}
+                      aria-label={`Amount ${index + 1}`}
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={row.amount}
+                      placeholder="0.00"
+                      onChange={(event) => updateSplit(row.key, { amount: event.target.value })}
+                    />
+                    {splits.length > 1 ? (
+                      <button type="button" className="qob-splits__remove" aria-label={`Remove payment ${index + 1}`} onClick={() => setSplits((rows) => rows.filter((r) => r.key !== row.key))}>×</button>
+                    ) : <span />}
+                  </div>
+                ))}
+                <div className="qob-splits__foot">
+                  {splits.length < 4 ? (
+                    <button type="button" className="qob-splits__add" onClick={() => setSplits((rows) => [...rows, { key: Date.now(), method: PAYMENT_TYPES.find((t) => !rows.some((r) => r.method === t.value))?.value ?? 'cash', amount: '' }])}>+ Add payment</button>
+                  ) : <span />}
+                  <div className={`qob-splits__status ${receivedValue > receivable + 0.009 ? 'is-over' : receivable - receivedValue > 0.009 ? 'is-due' : 'is-paid'}`} role="status">
+                    <span>Received <strong>{money(receivedValue)}</strong></span>
+                    <span>{receivedValue > receivable + 0.009
+                      ? <>Too much <strong>{money(receivedValue - receivable)}</strong></>
+                      : receivable - receivedValue > 0.009
+                        ? <>Balance <strong>{money(receivable - receivedValue)}</strong></>
+                        : <strong>Fully paid ✓</strong>}</span>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <aside className="qob-summary">

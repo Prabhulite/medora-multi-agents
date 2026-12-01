@@ -1,6 +1,7 @@
 import { PrintLetterhead, formatPrintDate } from '../../components/print/PrintDocument';
 import type { RxDetail } from './opConsult.api';
 import { frequencyHint } from './rx-rules';
+import './PrescriptionSheet.css';
 
 const ageSex = (age: number | null, gender: string | null | undefined) => [age === null ? null : `${age} Y`, gender ? gender[0].toUpperCase() : null].filter(Boolean).join(' / ');
 
@@ -14,57 +15,83 @@ function vitalsLine(v: NonNullable<RxDetail['visit']>['vitals']) {
     v.weightKg ? `Wt ${v.weightKg} kg` : null,
     v.heightCm ? `Ht ${v.heightCm} cm` : null,
     v.bloodSugarMgDl ? `RBS ${v.bloodSugarMgDl} mg/dL` : null,
-  ].filter(Boolean).join('   ');
+  ].filter(Boolean);
 }
 
-/** Out-patient prescription as handed to the patient and the pharmacy. */
+/** Out-patient prescription as handed to the patient and the pharmacy. The letterhead stays clean at the top; the
+ * document title, number and date sit in their own band below it. */
 export function PrescriptionSheet({ rx }: { rx: RxDetail }) {
-  const vitals = rx.visit ? vitalsLine(rx.visit.vitals) : '';
-  return <article className="print-sheet rx-print">
-    <PrintLetterhead letterhead={rx.hospital} title="OP Prescription" />
-    {rx.status === 'cancelled' ? <p className="rx-print__void">CANCELLED — NOT VALID FOR DISPENSING</p> : null}
-    <section className="print-info">
-      <div><span>UHID: </span><strong>{rx.patient.uhid}</strong></div>
-      <div><span>Name: </span><strong>{rx.patient.name}</strong></div>
-      <div><span>Age / Sex: </span><strong>{ageSex(rx.patient.ageYears, rx.patient.gender)}</strong></div>
-      <div><span>Date: </span><strong>{formatPrintDate(rx.createdAt, true)}</strong></div>
-      <div><span>OP No: </span><strong>{rx.visit?.opNumber || rx.visit?.visitNumber || '—'}</strong></div>
-      <div><span>Token: </span><strong>{rx.visit?.tokenNumber ?? '—'}</strong></div>
-      <div><span>Doctor: </span><strong>{rx.doctor?.name || rx.writtenBy || '—'}</strong></div>
-      <div><span>Department: </span><strong>{rx.doctor?.department || rx.visit?.department || '—'}</strong></div>
-      <div><span>Rx No: </span><strong>{rx.rxNumber}</strong></div>
-      {rx.patient.mobile ? <div><span>Mobile: </span><strong>{rx.patient.mobile}</strong></div> : null}
-      {rx.patient.bloodGroup ? <div><span>Blood group: </span><strong>{rx.patient.bloodGroup}</strong></div> : null}
-    </section>
-    {rx.patient.allergies.length ? <p className="rx-print__allergy"><strong>ALLERGIES:</strong> {rx.patient.allergies.map((a) => a.allergen + (a.reaction ? ` (${a.reaction})` : '')).join(', ')}</p> : null}
-    {vitals ? <p className="rx-print__vitals"><strong>Vitals:</strong> {vitals}</p> : null}
-    {rx.chiefComplaint ? <p><strong>Complaints:</strong> {rx.chiefComplaint}</p> : null}
-    {rx.examinationNotes ? <p><strong>Examination:</strong> {rx.examinationNotes}</p> : null}
-    <p><strong>Diagnosis:</strong> {rx.diagnosis}</p>
+  const vitals = rx.visit ? vitalsLine(rx.visit.vitals) : [];
+  const doctorName = rx.doctor?.name || rx.writtenBy || 'Doctor';
+  const department = rx.doctor?.department || rx.visit?.department || null;
+  const outside = rx.items.filter((item) => !item.medicationId).length;
+  return <article className="print-sheet opx">
+    <PrintLetterhead letterhead={rx.hospital} />
 
-    <h2>℞ Medicines</h2>
-    <table>
-      <thead><tr><th style={{ width: 24 }}>#</th><th>Medicine</th><th>Dose</th><th>When <small>(M-A-N)</small></th><th>Days</th><th className="num">Qty</th></tr></thead>
-      <tbody>
-        {rx.items.map((item, index) => <tr key={item.id}>
-          <td>{index + 1}</td>
-          <td><strong>{item.medicineName}</strong>{item.genericName && !item.medicineName.startsWith(item.genericName) ? <><br /><small>{item.genericName}</small></> : null}{item.instructions ? <><br /><small>{item.instructions}</small></> : null}</td>
-          <td>{item.dosage}{item.route && item.route !== 'oral' ? <><br /><small>{item.route}</small></> : null}</td>
-          <td><strong>{item.frequency}</strong>{frequencyHint(item.frequency) ? <><br /><small>{frequencyHint(item.frequency)}</small></> : null}</td>
-          <td>{item.durationDays}</td>
-          <td className="num">{item.quantity}</td>
-        </tr>)}
-      </tbody>
-    </table>
-
-    {rx.investigations ? <><h2>Investigations advised</h2><p>{rx.investigations}</p></> : null}
-    {rx.advice ? <><h2>Advice</h2><p className="rx-print__advice">{rx.advice}</p></> : null}
-    {rx.followUpDate ? <p className="rx-print__followup"><strong>Review on:</strong> {formatPrintDate(rx.followUpDate)}</p> : null}
-
-    <div className="print-signature">
-      <div><small>M-A-N = Morning - Afternoon - Night. 1-0-1 means one in the morning and one at night.</small></div>
-      <div><strong>{rx.doctor?.name || rx.writtenBy || 'Doctor'}</strong>{rx.doctor?.qualification ? <><br />{rx.doctor.qualification}</> : null}{rx.doctor?.registrationNumber ? <><br />Reg. No. {rx.doctor.registrationNumber}</> : null}</div>
+    <div className="opx__band">
+      <h2 className="opx__title">Outpatient Prescription</h2>
+      <div className="opx__ref"><span>No.</span> <strong>{rx.rxNumber}</strong><span className="opx__dot">·</span>{formatPrintDate(rx.createdAt, true)}</div>
     </div>
-    <footer className="print-footer"><span>{rx.hospital.hospitalName} · {rx.rxNumber}</span><span>Printed {formatPrintDate(new Date(), true)}</span></footer>
+    {rx.status === 'cancelled' ? <p className="opx__void">CANCELLED — NOT VALID FOR DISPENSING</p> : null}
+
+    <section className="opx__patient">
+      <dl>
+        <div><dt>Patient</dt><dd><strong>{rx.patient.name}</strong>{ageSex(rx.patient.ageYears, rx.patient.gender) ? <span className="opx__muted"> · {ageSex(rx.patient.ageYears, rx.patient.gender)}</span> : null}</dd></div>
+        <div><dt>UHID</dt><dd><strong>{rx.patient.uhid}</strong></dd></div>
+        {rx.patient.mobile ? <div><dt>Mobile</dt><dd>{rx.patient.mobile}</dd></div> : null}
+        <div><dt>OP No.</dt><dd>{rx.visit?.opNumber || rx.visit?.visitNumber || '—'}{rx.visit?.tokenNumber ? <span className="opx__muted"> · Token {rx.visit.tokenNumber}</span> : null}</dd></div>
+        <div><dt>Consultant</dt><dd><strong>{doctorName}</strong>{department ? <span className="opx__muted"> · {department}</span> : null}</dd></div>
+        {rx.patient.bloodGroup ? <div><dt>Blood group</dt><dd>{rx.patient.bloodGroup}</dd></div> : null}
+      </dl>
+    </section>
+
+    {rx.patient.allergies.length ? <p className="opx__allergy"><strong>Allergies:</strong> {rx.patient.allergies.map((a) => a.allergen + (a.reaction ? ` (${a.reaction})` : '')).join(', ')}</p> : null}
+
+    <section className="opx__clinical">
+      {vitals.length ? <div className="opx__row"><span>Vitals</span><p>{vitals.join('  ·  ')}</p></div> : null}
+      {rx.chiefComplaint ? <div className="opx__row"><span>Complaints</span><p>{rx.chiefComplaint}</p></div> : null}
+      {rx.examinationNotes ? <div className="opx__row"><span>Examination</span><p>{rx.examinationNotes}</p></div> : null}
+      <div className="opx__row opx__row--dx"><span>Diagnosis</span><p><strong>{rx.diagnosis}</strong></p></div>
+    </section>
+
+    {rx.items.length ? <>
+      <h3 className="opx__section">Medicines</h3>
+      <table className="opx__meds">
+        <thead><tr><th className="opx__n">#</th><th>Medicine</th><th>Dose</th><th>When <small>(M-A-N)</small></th><th>Duration</th><th className="num">Qty</th></tr></thead>
+        <tbody>
+          {rx.items.map((item, index) => <tr key={item.id}>
+            <td className="opx__n">{index + 1}</td>
+            <td>
+              <strong>{item.medicineName}</strong>{!item.medicationId ? <span className="opx__outside">Buy outside</span> : null}
+              {item.genericName && !item.medicineName.startsWith(item.genericName) ? <small>{item.genericName}</small> : null}
+              {item.instructions ? <small className="opx__instr">{item.instructions}</small> : null}
+            </td>
+            <td>{item.dosage}{item.route && item.route !== 'oral' ? <small>{item.route}</small> : null}</td>
+            <td><strong>{item.frequency}</strong>{frequencyHint(item.frequency) ? <small>{frequencyHint(item.frequency)}</small> : null}</td>
+            <td>{item.durationDays ? `${item.durationDays} day${item.durationDays === 1 ? '' : 's'}` : '—'}</td>
+            <td className="num">{item.quantity}</td>
+          </tr>)}
+        </tbody>
+      </table>
+      {outside ? <p className="opx__note">Medicines marked “Buy outside” are not stocked by the hospital pharmacy.</p> : null}
+    </> : null}
+
+    {rx.investigations ? <><h3 className="opx__section">Investigations advised</h3><p className="opx__text">{rx.investigations}</p></> : null}
+    {rx.advice ? <><h3 className="opx__section">Advice</h3><p className="opx__text opx__advice">{rx.advice}</p></> : null}
+    {rx.followUpDate ? <p className="opx__review">Review on <strong>{formatPrintDate(rx.followUpDate)}</strong></p> : null}
+
+    <div className="opx__sign">
+      <p className="opx__legend">M-A-N = Morning · Afternoon · Night. “1-0-1” means one in the morning and one at night.</p>
+      <div className="opx__doctor">
+        <strong>{doctorName}</strong>
+        {rx.doctor?.qualification ? <span>{rx.doctor.qualification}</span> : null}
+        {rx.doctor?.registrationNumber ? <span>Reg. No. {rx.doctor.registrationNumber}</span> : null}
+      </div>
+    </div>
+
+    <footer className="opx__footer">
+      <span>{rx.hospital.hospitalName} · Prescription No. {rx.rxNumber}</span>
+      <span>Printed {formatPrintDate(new Date(), true)}</span>
+    </footer>
   </article>;
 }

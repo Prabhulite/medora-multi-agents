@@ -1,35 +1,47 @@
+import { PHARMACY_BILLING } from '../../lib/features';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Loader } from '../../components/ui/Loader';
 import { Select } from '../../components/ui/Select';
 import { getErrorMessage } from '../../lib/api';
-import { inpatientApi, type Admission, type AdmissionMedicationReview, type DischargePayload, type MedicationOrder } from './inpatient.api';
+import { inpatientApi, type Admission, type AdmissionDues, type AdmissionMedicationReview, type DischargePayload, type MedicationOrder } from './inpatient.api';
 import { homeMedicationApi, type HomeMedication } from '../clinical/homeMedication.api';
+import { AdviceSections, ClinicalSections, MedicinesTable, blankMed, emptySections, sectionsPayload, type MedRow, type SectionValues } from './DischargeSections';
+
+const inrFmt = (n: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(n);
 
 type Decision = { decision: '' | 'continue' | 'stop'; instructions: string; reason: string; changeReason: string };
 
 export function DischargeReviewForm({ admission, saving, submitError, onClose, onSubmit }: { admission: Admission; saving: boolean; submitError: string; onClose: () => void; onSubmit: (payload: DischargePayload) => void }) {
-  const [form, setForm] = useState({ dischargeSummary: '', dischargeDiagnosis: admission.diagnosis || '', dischargeMedications: '', followUpInstructions: '' });
-  // Sections of the printed discharge summary (all optional except the summary itself).
-  const [details, setDetails] = useState({ presentingComplaints: admission.diagnosis || '', historyAndExamination: '', proceduresDone: '', conditionAtDischarge: 'Stable', dietAndActivity: '', warningSigns: 'Fever, breathlessness, chest pain, bleeding, reduced urine output or any worsening - return to the hospital immediately.', reviewDate: '' });
-  const updateDetail = (key: keyof typeof details, value: string) => setDetails((current) => ({ ...current, [key]: value }));
+  // The written sections of the summary (shared with the "Edit summary" form).
+  const [values, setValues] = useState<SectionValues>(() => emptySections(admission.diagnosis));
+  // Take-home prescription: starts with one empty row; medicine names come from the hospital's list (any name can be typed).
+  const [meds, setMeds] = useState<MedRow[]>([blankMed(1)]);
   const [orders, setOrders] = useState<MedicationOrder[]>([]);
   const [homeRows, setHomeRows] = useState<HomeMedication[]>([]);
   const [admissionReview, setAdmissionReview] = useState<AdmissionMedicationReview | null>(null);
   const [decisions, setDecisions] = useState<Record<number, Decision>>({});
   const [homeDecisions, setHomeDecisions] = useState<Record<number, Decision>>({});
   const [loading, setLoading] = useState(true);
+  // Money still owed, with pharmacy shown on its own (only for staff who can see bills; otherwise hidden).
+  const [dues, setDues] = useState<AdmissionDues | null>(null);
+  useEffect(() => { inpatientApi.admissionDues([admission.id]).then((rows) => setDues(rows[0] ?? null)).catch(() => setDues(null)); }, [admission.id]);
   const [error, setError] = useState('');
-  const [reviewed, setReviewed] = useState(false);
-  const [homeReviewed, setHomeReviewed] = useState(false);
 
   useEffect(() => {
     let active = true;
     Promise.all([inpatientApi.medicationOrders(admission.id), homeMedicationApi.list(admission.patientId), inpatientApi.admissionMedicationReview(admission.id)]).then(([items, homeItems, savedAdmissionReview]) => {
       if (!active) return;
       setOrders(items);
-      setDecisions(Object.fromEntries(items.map((item) => [item.id, { decision: '', instructions: '', reason: '', changeReason: '' }])));
+      if (items.length) setValues((c) => (c.treatmentGiven ? c : { ...c, treatmentGiven: items.map((o) => [o.medicineName, o.dosage, o.frequency, o.route].filter(Boolean).join(' ')).join('\n') }));
+      // The same medicine prescribed again (e.g. OP prescription and then the discharge prescription): the older copy is
+      // pre-set to "Stop - replaced", so the doctor only decides the latest one. The doctor can still change it.
+      const newest = new Map<string, number>();
+      for (const item of items) { const key = item.medicineName.trim().toLowerCase(); newest.set(key, Math.max(newest.get(key) ?? 0, item.id)); }
+      setDecisions(Object.fromEntries(items.map((item) => [item.id, newest.get(item.medicineName.trim().toLowerCase()) !== item.id
+        ? { decision: 'stop', instructions: '', reason: `Replaced by the newer prescription of ${item.medicineName}`, changeReason: '' }
+        : { decision: '', instructions: '', reason: '', changeReason: '' }])));
       const currentHome = homeItems.filter((item) => item.isCurrent);
       setHomeRows(currentHome);
       setAdmissionReview(savedAdmissionReview);
@@ -41,9 +53,9 @@ export function DischargeReviewForm({ admission, saving, submitError, onClose, o
 
   const admissionDecisions = new Map(admissionReview?.items.map((item) => [item.homeMedicationId, item]) ?? []);
 
-  const updateForm = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const updateDecision = (id: number, change: Partial<Decision>) => setDecisions((current) => ({ ...current, [id]: { ...current[id], ...change } }));
-  const ready = reviewed && homeReviewed && !loading && !error && orders.every((order) => {
+  // Choosing Continue / Stop for every medicine is the review itself, so no separate "I reviewed" tick is asked for.
+  const ready = !loading && !error && orders.every((order) => {
     const choice = decisions[order.id];
     return choice?.decision === 'continue' ? choice.instructions.trim().length >= 2 : choice?.decision === 'stop' && choice.reason.trim().length >= 5;
   }) && homeRows.every((home) => {
@@ -66,8 +78,7 @@ export function DischargeReviewForm({ admission, saving, submitError, onClose, o
         ? { homeMedicationId: home.id, decision: 'continue', instructions: choice.instructions.trim(), ...(choice.changeReason.trim() ? { changeReason: choice.changeReason.trim() } : {}) }
         : { homeMedicationId: home.id, decision: 'stop', reason: choice.reason.trim() };
     });
-    const cleanDetails = Object.fromEntries(Object.entries(details).map(([k, v]) => [k, v.trim() || null])) as DischargePayload['details'];
-    onSubmit({ ...form, details: cleanDetails, medicationsReviewed: true, medicationReview, homeMedicationsReviewed: true, homeMedicationReview });
+    onSubmit({ ...sectionsPayload(values, meds), medicationsReviewed: true, medicationReview, homeMedicationsReviewed: true, homeMedicationReview });
   };
 
   return <div className="inpatient-modal-backdrop" role="presentation" onClick={onClose}>
@@ -75,32 +86,33 @@ export function DischargeReviewForm({ admission, saving, submitError, onClose, o
       <div className="inpatient-modal__header"><div><span className="inpatient-eyebrow">DISCHARGE REVIEW</span><h2 id="discharge-form-title">Discharge {admission.patientName}</h2><p>{admission.admissionNumber} · Bed {admission.bedNumber}</p></div><button type="button" onClick={onClose} aria-label="Close discharge form">×</button></div>
       <form onSubmit={submit}>
         {submitError && <div className="inpatient-discharge-review__error"><Alert tone="error">{submitError}</Alert></div>}
+        {dues ? <div className={`inpatient-discharge-dues ${dues.totalDue > 0 ? 'is-due' : 'is-clear'}`}>
+          {PHARMACY_BILLING ? <div><span>Pharmacy</span><strong>{dues.pharmacyDue > 0 ? `Due ${inrFmt(dues.pharmacyDue)}` : 'No pharmacy dues'}</strong>
+            {dues.pharmacyDue > 0 ? <small>{dues.pharmacyOnStayBill > 0 ? `${inrFmt(dues.pharmacyOnStayBill)} medicines on this stay's bill` : ''}{dues.pharmacyOnStayBill > 0 && dues.pharmacyUnpaidBills > 0 ? ' · ' : ''}{dues.pharmacyUnpaidBills > 0 ? `${inrFmt(dues.pharmacyUnpaidBills)} unpaid pharmacy counter bills` : ''}</small> : null}</div> : null}
+          <div><span>Total to collect</span><strong>{dues.totalDue > 0 ? inrFmt(dues.totalDue) : 'Nothing due'}</strong>{dues.totalDue > 0 ? <small>Collect in Inpatient billing before the patient leaves.</small> : null}</div>
+        </div> : null}
         <div className="inpatient-form-grid">
-          <label className="inpatient-textarea"><span>Presenting complaints / reason for admission</span><textarea maxLength={5000} rows={2} value={details.presentingComplaints} onChange={(event) => updateDetail('presentingComplaints', event.target.value)} /></label>
-          <label className="inpatient-textarea"><span>History and examination findings</span><textarea maxLength={5000} rows={3} value={details.historyAndExamination} onChange={(event) => updateDetail('historyAndExamination', event.target.value)} placeholder="Relevant history, findings on admission" /></label>
-          <label className="inpatient-textarea"><span>Course in hospital *</span><textarea required minLength={2} maxLength={10000} rows={4} value={form.dischargeSummary} onChange={(event) => updateForm('dischargeSummary', event.target.value)} placeholder="Treatment given and how the patient progressed. Lab, scan and surgery results are added to the printout automatically." /></label>
-          <label className="inpatient-textarea"><span>Final diagnosis</span><textarea maxLength={5000} rows={2} value={form.dischargeDiagnosis} onChange={(event) => updateForm('dischargeDiagnosis', event.target.value)} /></label>
-          <label className="inpatient-textarea"><span>Procedures done</span><textarea maxLength={5000} rows={2} value={details.proceduresDone} onChange={(event) => updateDetail('proceduresDone', event.target.value)} placeholder="Bedside procedures, transfusions, etc. Surgeries from the theatre list are added automatically." /></label>
-          <label className="inpatient-textarea"><span>Condition at discharge</span><textarea maxLength={5000} rows={1} value={details.conditionAtDischarge} onChange={(event) => updateDetail('conditionAtDischarge', event.target.value)} /></label>
-          <section className="inpatient-discharge-review">
-            <h3>Review active prescriptions</h3>
-            <p>Choose what happens to each current prescription. Stopped prescriptions are marked stopped in the chart. Continuing a prescription does not create a new take-home prescription.</p>
-            {loading ? <Loader size="sm" variant="block" label="Loading prescriptions…" /> : error ? <Alert tone="error">{error}</Alert> : orders.length ? orders.map((order) => {
+          <ClinicalSections v={values} set={setValues} />
+          {loading ? <Loader size="sm" variant="block" label="Loading medicines…" /> : error ? <Alert tone="error">{error}</Alert> : null}
+          {/* Shown only when there is a medicine to decide; with none, there is nothing to review. */}
+          {!loading && !error && orders.length ? <section className="inpatient-discharge-review">
+            <h3>Active prescriptions</h3>
+            <p>Continue or stop each one. Stopped medicines are marked stopped in the chart.</p>
+            {orders.map((order) => {
               const choice = decisions[order.id];
               return <div className="inpatient-discharge-review__item" key={order.id}>
-                <strong>{order.medicineName}</strong><small>{[order.dosage, order.frequency, order.route].filter(Boolean).join(' · ')}</small>
+                <strong>{order.medicineName}</strong><small>{[order.dosage, order.frequency, order.route].filter(Boolean).join(' · ')}</small>{orders.some((o) => o.id > order.id && o.medicineName.trim().toLowerCase() === order.medicineName.trim().toLowerCase()) ? <small className="inpatient-discharge-review__older">Older copy - a newer prescription of this medicine is listed above</small> : null}
                 <Select label="Discharge decision" value={choice?.decision || ''} onChange={(event) => updateDecision(order.id, { decision: event.target.value as Decision['decision'] })} options={[{ value: '', label: 'Choose a decision' }, { value: 'continue', label: 'Continue' }, { value: 'stop', label: 'Stop' }]} />
                 {choice?.decision === 'continue' && <label className="inpatient-textarea"><span>Instructions on discharge *</span><textarea required minLength={2} maxLength={1000} rows={2} value={choice.instructions} onChange={(event) => updateDecision(order.id, { instructions: event.target.value })} /></label>}
                 {choice?.decision === 'stop' && <label className="inpatient-textarea"><span>Reason for stopping *</span><textarea required minLength={5} maxLength={1000} rows={2} value={choice.reason} onChange={(event) => updateDecision(order.id, { reason: event.target.value })} /></label>}
               </div>;
-            }) : <p>No active prescriptions were found. Confirm the medication list was reviewed.</p>}
-            <label className="inpatient-discharge-review__attestation"><input type="checkbox" checked={reviewed} onChange={(event) => setReviewed(event.target.checked)} /> I reviewed the active medication list and the decisions above.</label>
-          </section>
-          <section className="inpatient-discharge-review">
-            <h3>Review reported home medicines</h3>
-            <p>These entries came from the patient, caregiver, or prior records. Compare them with the prescriptions above; they are not verified prescriptions.</p>
-            {!loading && !error && (!admissionReview?.reviewedAt ? <Alert tone="warning">No admission medication review was recorded for this stay. Confirm the reported history and all discharge decisions with the patient or another reliable source.</Alert> : <p>Admission history reviewed {new Date(admissionReview.reviewedAt).toLocaleString('en-IN')}. Compare each admission decision with the discharge plan.</p>)}
-            {loading ? <Loader size="sm" variant="block" label="Loading home medicines…" /> : homeRows.length ? homeRows.map((home) => {
+            })}
+          </section> : null}
+          {!loading && !error && homeRows.length ? <section className="inpatient-discharge-review">
+            <h3>Home medicines (reported by the patient)</h3>
+            <p>Continue or stop each one. These came from the patient or caregiver, not from a prescription here.</p>
+            {!admissionReview?.reviewedAt ? <Alert tone="warning">These were not reviewed at admission. Confirm them with the patient or caregiver.</Alert> : null}
+            {homeRows.map((home) => {
               const choice = homeDecisions[home.id];
               const prior = admissionDecisions.get(home.id);
               return <div className="inpatient-discharge-review__item" key={home.id}>
@@ -112,14 +124,10 @@ export function DischargeReviewForm({ admission, saving, submitError, onClose, o
                 {choice?.decision === 'continue' && <label className="inpatient-textarea"><span>Instructions on discharge *</span><textarea required minLength={2} maxLength={1000} rows={2} value={choice.instructions} onChange={(event) => setHomeDecisions((current) => ({ ...current, [home.id]: { ...current[home.id], instructions: event.target.value } }))} /></label>}
                 {choice?.decision === 'stop' && <label className="inpatient-textarea"><span>Reason for stopping *</span><textarea required minLength={5} maxLength={1000} rows={2} value={choice.reason} onChange={(event) => setHomeDecisions((current) => ({ ...current, [home.id]: { ...current[home.id], reason: event.target.value } }))} /></label>}
               </div>;
-            }) : <p>No current home medicines recorded. Confirm this history with the patient or caregiver.</p>}
-            <label className="inpatient-discharge-review__attestation"><input type="checkbox" checked={homeReviewed} onChange={(event) => setHomeReviewed(event.target.checked)} /> I reviewed the reported home medicine history and the decisions above.</label>
-          </section>
-          <label className="inpatient-textarea"><span>Other medication instructions</span><textarea maxLength={5000} rows={2} value={form.dischargeMedications} onChange={(event) => updateForm('dischargeMedications', event.target.value)} /></label>
-          <label className="inpatient-textarea"><span>Follow-up instructions</span><textarea maxLength={5000} rows={2} value={form.followUpInstructions} onChange={(event) => updateForm('followUpInstructions', event.target.value)} /></label>
-          <label className="inpatient-textarea"><span>Diet and activity advice</span><textarea maxLength={5000} rows={2} value={details.dietAndActivity} onChange={(event) => updateDetail('dietAndActivity', event.target.value)} placeholder="e.g. Soft diet, avoid heavy lifting for 2 weeks" /></label>
-          <label className="inpatient-textarea"><span>When to come back immediately</span><textarea maxLength={5000} rows={2} value={details.warningSigns} onChange={(event) => updateDetail('warningSigns', event.target.value)} /></label>
-          <label className="inpatient-textarea"><span>Review date</span><input type="date" value={details.reviewDate} onChange={(event) => updateDetail('reviewDate', event.target.value)} /></label>
+            })}
+          </section> : null}
+          <MedicinesTable meds={meds} setMeds={setMeds} />
+          <AdviceSections v={values} set={setValues} />
         </div>
         <div className="inpatient-modal__footer"><Button type="button" variant="secondary" onClick={onClose}>Cancel</Button><Button type="submit" loading={saving} disabled={!ready || saving}>Confirm discharge</Button></div>
       </form>

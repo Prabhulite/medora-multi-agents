@@ -36,4 +36,5 @@ export const inpatientController = {
   async admission(req: Request, res: Response) { return sendSuccess(res, await inpatientService.admission(Number(req.params.id)), 'Admission fetched'); },
   async admit(req: Request, res: Response) { return sendCreated(res, await inpatientService.admit(req.body, req.user?.id ?? null), 'Patient admitted'); },
   async discharge(req: Request, res: Response) { return sendSuccess(res, await inpatientService.discharge(Number(req.params.id), req.body, req.user?.id ?? null), 'Patient discharged'); },
+  async updateDischargeSummary(req: Request, res: Response) { return sendSuccess(res, await inpatientService.updateDischargeSummary(Number(req.params.id), req.body, req.user?.id ?? null), 'Discharge summary updated'); },
 };

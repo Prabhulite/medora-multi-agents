@@ -5,7 +5,9 @@ const canViewDraft = (req: Request) => Boolean(req.user?.isSuperAdmin || req.use
 export const radiologyController = {
   worklist: async (req: Request, res: Response) => res.json({ success: true, data: await radiologyService.worklist(req.query as unknown as RadiologyWorklistInput, canViewDraft(req)) }),
   communicationQueue: async (req: Request, res: Response) => res.json({ success: true, data: await radiologyService.communicationQueue(req.query as unknown as RadiologyCommunicationQueueInput) }),
-  listModalities: async (_req: Request, res: Response) => res.json({ success: true, data: await radiologyService.listModalities() }),
+  listModalities: async (req: Request, res: Response) => res.json({ success: true, data: await radiologyService.listModalities(req.query.all === '1' || req.query.all === 'true') }),
+  createModality: async (req: Request, res: Response) => res.status(201).json({ success: true, data: await radiologyService.createModality(req.body) }),
+  updateModality: async (req: Request, res: Response) => res.json({ success: true, data: await radiologyService.updateModality(Number(req.params.id), req.body) }),
   doctorCandidates: async (req: Request, res: Response) => res.json({ success: true, data: await radiologyService.doctorCandidates(String(req.query.search)) }),
   patientCandidates: async (req: Request, res: Response) => res.json({ success: true, data: await radiologyService.patientCandidates(String(req.query.search)) }),
   listOrders: async (req: Request, res: Response) => res.json({ success: true, data: await radiologyService.listOrders(req.query as { patientId?: number; status?: any }, canViewDraft(req)) }),

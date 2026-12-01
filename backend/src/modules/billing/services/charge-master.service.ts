@@ -14,7 +14,7 @@ export const chargeMasterService = {
     const repo = AppDataSource.getRepository(ChargeMaster);
     const code = input.code.toUpperCase();
     if (await repo.exist({ where: { code } })) throw new ConflictError('Charge code already exists');
-    try { return await repo.save(repo.create({ ...input, code, unitPrice: input.unitPrice.toFixed(2) })); }
+    try { return await repo.save(repo.create({ ...input, code, unitPrice: input.unitPrice.toFixed(2), gstRate: input.gstRate === undefined || input.gstRate === null ? null : input.gstRate.toFixed(2) })); }
     catch (error) { return duplicateCode(error); }
   },
   async update(id: number, input: UpdateChargeInput) {
@@ -31,6 +31,7 @@ export const chargeMasterService = {
       if (input.category !== undefined) charge.category = input.category;
       if (input.unitPrice !== undefined) charge.unitPrice = input.unitPrice.toFixed(2);
       if (input.isActive !== undefined) charge.isActive = input.isActive;
+      if (input.gstRate !== undefined) charge.gstRate = input.gstRate === null ? null : input.gstRate.toFixed(2);
       try { return await repo.save(charge); }
       catch (error) { return duplicateCode(error); }
     });

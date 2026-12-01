@@ -6,7 +6,10 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { Select } from '../../components/ui/Select';
-import { Table, type TableColumn } from '../../components/ui/Table';
+import { Table, dateSorts, type TableColumn } from '../../components/ui/Table';
+import type { BillingInvoice as InvoiceRow } from './billing.api';
+/** Newest bill on top by default. */
+const INVOICE_SORTS = dateSorts<InvoiceRow>((row) => row.invoiceDate);
 import { getErrorMessage } from '../../lib/api';
 import { hasPermission } from '../../lib/permissions';
 import { useAuth } from '../auth/AuthContext';
@@ -15,6 +18,7 @@ import type { Patient } from '../../types';
 import { billingApi, type BillingCharge, type BillingInvoice, type CreateInvoicePayload, type RecordPaymentPayload } from './billing.api';
 import './BillingDashboardPage.css';
 import { RefundPanel } from './RefundPanel';
+import { ReturnRefundPanel } from './ReturnRefundPanel';
 import { InsuranceClaimPanel } from './InsuranceClaimPanel';
 import { PatientLedgerPanel } from './PatientLedgerPanel';
 import { ChargeMasterPanel } from './ChargeMasterPanel';
@@ -55,6 +59,7 @@ export function BillingDashboardPage() {
   const [showInvoiceForm, setShowInvoiceForm] = useState(false);
   const [showPaymentForm, setShowPaymentForm] = useState(false);
   const [refundInvoice, setRefundInvoice] = useState<BillingInvoice | null>(null);
+  const [returnInvoiceId, setReturnInvoiceId] = useState<number | null>(null);
   const [claimInvoice, setClaimInvoice] = useState<BillingInvoice | null>(null);
   const [showLedger, setShowLedger] = useState(false);
   const [showCharges, setShowCharges] = useState(false);
@@ -92,7 +97,11 @@ export function BillingDashboardPage() {
     { key: 'balance', header: 'Balance', render: (row) => <strong className={Number(row.balanceAmount || 0) > 0 ? 'billing-amount--due' : ''}>{amount(row.balanceAmount ?? (Number(row.totalAmount || 0) - Number(row.paidAmount || 0)))}</strong> },
     { key: 'status', header: 'Status', render: (row) => <Badge tone={statusTone(row.status)}>{(row.status || 'draft').replace('_', ' ')}</Badge> },
     { key: 'print', header: 'Patient bill', render: (row) => <Button size="sm" variant="secondary" onClick={() => setBillInvoice(row)}>Print bill</Button> },
-    { key: 'refunds', header: 'Refunds', render: (row) => (row.payments?.length || 0) > 0 ? <Button size="sm" variant="secondary" onClick={() => setRefundInvoice(row)}>View / refund</Button> : <span>—</span> },
+    { key: 'refunds', header: 'Refunds', render: (row) => <div className="billing-refund-actions">
+      {row.status !== 'cancelled' ? <Button size="sm" onClick={() => setReturnInvoiceId(row.id)} title="Items returned or not used: lower the bill and pay back">Return / refund</Button> : null}
+      {(row.payments?.length || 0) > 0 ? <Button size="sm" variant="secondary" onClick={() => setRefundInvoice(row)}>Payments</Button> : null}
+      {row.status === 'cancelled' && !(row.payments?.length) ? <span>—</span> : null}
+    </div> },
     { key: 'claim', header: 'Insurance', render: (row) => <Button size="sm" variant="secondary" onClick={() => setClaimInvoice(row)}>Claim</Button> },
   ], []);
 
@@ -129,10 +138,11 @@ export function BillingDashboardPage() {
     </div>
     <section className="billing-section">
       <div className="billing-section__heading"><div><h2>Invoices</h2><p>Search the billing ledger or filter it to one patient.</p></div><form className="billing-filter" onSubmit={(event) => { event.preventDefault(); void load(); }}><Input label="" aria-label="Patient ID" type="number" min="1" value={patientId} onChange={(event) => setPatientId(event.target.value)} placeholder="Patient ID" /><Button type="submit" variant="secondary" size="sm">Apply</Button><Button type="button" variant="ghost" size="sm" onClick={() => { setPatientId(''); void load(''); }}>Clear</Button></form></div>
-      <Table columns={columns} rows={invoices} rowKey={(row) => row.id} loading={loading} onRefresh={() => void load()} searchText={(row) => `${row.invoiceNumber} ${row.patientName || ''} ${row.patientMrdNumber || ''} ${row.status || ''}`} searchPlaceholder="Search invoices or patients" emptyMessage="No invoices found for this filter." />
+      <Table columns={columns} rows={invoices} sortOptions={INVOICE_SORTS} rowKey={(row) => row.id} loading={loading} onRefresh={() => void load()} searchText={(row) => `${row.invoiceNumber} ${row.patientName || ''} ${row.patientMrdNumber || ''} ${row.status || ''}`} searchPlaceholder="Search invoices or patients" emptyMessage="No invoices found for this filter." />
     </section>
     {showInvoiceForm ? <InvoiceForm saving={saving} onClose={() => setShowInvoiceForm(false)} onSubmit={(payload) => void saveInvoice(payload)} /> : null}
     {showPaymentForm ? <PaymentForm invoices={invoices} saving={saving} onClose={() => setShowPaymentForm(false)} onSubmit={(payload) => void savePayment(payload)} /> : null}
+    {returnInvoiceId ? <ReturnRefundPanel invoiceId={returnInvoiceId} onClose={() => { setReturnInvoiceId(null); void load(); }} /> : null}
     {refundInvoice ? <RefundPanel invoice={refundInvoice} onClose={() => setRefundInvoice(null)} onUpdated={async () => { await load(); }} onReceipt={(id) => { setRefundInvoice(null); setReceiptPaymentId(id); }} /> : null}
     {claimInvoice ? <InsuranceClaimPanel invoice={claimInvoice} onClose={() => setClaimInvoice(null)} /> : null}
     {showLedger ? <PatientLedgerPanel onClose={() => setShowLedger(false)} /> : null}
@@ -176,7 +186,7 @@ function PaymentForm({ invoices, saving, onClose, onSubmit }: { invoices: Billin
   const selected = invoices.find((invoice) => String(invoice.id) === form.invoiceId);
   const update = (key: keyof typeof form, value: string) => setForm((current) => ({ ...current, [key]: value }));
   const submit = (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); onSubmit({ invoiceId: Number(form.invoiceId), amount: Number(form.amount), method: form.method, reference: form.reference || null }); };
-  return <ModalShell title="Record payment" eyebrow="COLLECTION ENTRY" onClose={onClose}><form onSubmit={submit} className="billing-form"><div className="billing-form__grid"><Select label="Invoice" required value={form.invoiceId} onChange={(event) => update('invoiceId', event.target.value)} options={[{ value: '', label: invoices.length ? 'Select an invoice' : 'No invoices loaded' }, ...invoices.map((invoice) => ({ value: String(invoice.id), label: `${invoice.invoiceNumber || `#${invoice.id}`} · ${amount(invoice.balanceAmount)}` }))]} /><Input label="Amount" type="number" min="0.01" step="0.01" required value={form.amount} onChange={(event) => update('amount', event.target.value)} placeholder={selected ? `Due ${amount(selected.balanceAmount)}` : '0.00'} /><Select label="Payment method" value={form.method} onChange={(event) => update('method', event.target.value)} options={[{ value: 'cash', label: 'Cash' }, { value: 'card', label: 'Card' }, { value: 'upi', label: 'UPI' }, { value: 'bank_transfer', label: 'Bank transfer' }, { value: 'insurance', label: 'Insurance' }]} /><Input label="Reference" value={form.reference} onChange={(event) => update('reference', event.target.value)} placeholder="Receipt or transaction reference" /></div><FormFooter saving={saving} onClose={onClose} submitLabel="Record payment" disabled={!invoices.length} /></form></ModalShell>;
+  return <ModalShell title="Record payment" eyebrow="COLLECTION ENTRY" onClose={onClose}><form onSubmit={submit} className="billing-form"><div className="billing-form__grid"><Select label="Invoice" required value={form.invoiceId} onChange={(event) => update('invoiceId', event.target.value)} options={[{ value: '', label: invoices.length ? 'Select an invoice' : 'No invoices loaded' }, ...invoices.map((invoice) => ({ value: String(invoice.id), label: `${invoice.invoiceNumber || `#${invoice.id}`} · ${amount(invoice.balanceAmount)}` }))]} /><div className="billing-amount-field"><Input label="Amount" type="number" min="0.01" step="0.01" required value={form.amount} onChange={(event) => update('amount', event.target.value)} placeholder={selected ? `Due ${amount(selected.balanceAmount)}` : '0.00'} /><label className="billing-full-amount"><input type="checkbox" disabled={!selected || Number(selected.balanceAmount) <= 0} checked={Boolean(selected) && form.amount !== '' && Number(form.amount) === Number(selected?.balanceAmount)} onChange={(event) => update('amount', event.target.checked && selected ? String(Number(selected.balanceAmount)) : '')} /> Full amount{selected ? ` (${amount(selected.balanceAmount)})` : ''}</label></div><Select label="Payment method" value={form.method} onChange={(event) => update('method', event.target.value)} options={[{ value: 'cash', label: 'Cash' }, { value: 'card', label: 'Card' }, { value: 'upi', label: 'UPI' }, { value: 'bank_transfer', label: 'Bank transfer' }, { value: 'insurance', label: 'Insurance' }]} /><Input label="Reference" value={form.reference} onChange={(event) => update('reference', event.target.value)} placeholder="Receipt or transaction reference" /></div><FormFooter saving={saving} onClose={onClose} submitLabel="Record payment" disabled={!invoices.length} /></form></ModalShell>;
 }
 
 function ModalShell({ title, eyebrow, onClose, children }: { title: string; eyebrow: string; onClose: () => void; children: React.ReactNode }) {

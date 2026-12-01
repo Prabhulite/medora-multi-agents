@@ -39,3 +39,95 @@
 .pharmacy-fefo-note { padding: 12px 14px; border: 1px solid #d7e9dc; border-radius: var(--radius-sm); background: var(--color-selected); color: var(--color-brand-deep); font-size: 13px; line-height: 1.45; }
 @media (max-width: 1000px) { .pharmacy-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) { .pharmacy-page { padding: 20px 16px 36px; } .pharmacy-actions { width: 100%; } .pharmacy-actions .ui-btn { flex: 1; } .pharmacy-kpis { grid-template-columns: 1fr 1fr; gap: 10px; } .pharmacy-kpis article { min-height: 112px; padding: 14px; } .pharmacy-kpis strong { font-size: 24px; } .pharmacy-form__grid { grid-template-columns: 1fr; } .pharmacy-modal-backdrop { padding: 12px; } }
+
+/* Excel stock import */
+.pharmacy-modal.pharmacy-import { width: min(1040px, 100%); max-height: calc(100vh - 48px); }
+.pharmacy-import__steps { margin: 0; padding-left: 20px; display: grid; gap: 8px; color: var(--color-text); }
+.pharmacy-import__steps li { line-height: 1.5; }
+.pharmacy-import__steps li > .ui-btn { margin: 0 8px; }
+.pharmacy-import__steps small { display: block; color: var(--color-text-secondary); }
+.pharmacy-import__pick { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.pharmacy-import__pick .ui-field { flex: 1; min-width: 220px; padding-bottom: 0; }
+.pharmacy-import__file { margin: 0; color: var(--color-text-secondary); font-size: 13px; overflow-wrap: anywhere; }
+.pharmacy-import__summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 13px; color: var(--color-text-secondary); }
+.pharmacy-import__summary strong { color: var(--color-heading); font-size: 16px; }
+.pharmacy-import__summary .is-bad strong { color: var(--color-error); }
+.pharmacy-import__summary .is-good strong { color: var(--color-success); }
+.pharmacy-import__summary label { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; cursor: pointer; }
+.pharmacy-import__table { max-height: 380px; overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
+.pharmacy-import__table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pharmacy-import__table th { position: sticky; top: 0; background: var(--color-surface-muted, #f4f7f5); text-align: left; padding: 8px 10px; white-space: nowrap; }
+.pharmacy-import__table td { padding: 7px 10px; border-top: 1px solid var(--color-border); vertical-align: top; }
+.pharmacy-import__table tr.is-bad td { background: #fdf0f0; }
+.pharmacy-import__table tr.is-bad td:last-child { color: var(--color-error); font-weight: 600; }
+.pharmacy-import__new { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--color-selected); color: var(--color-brand-deep); font-size: 10px; font-weight: 800; }
+.pharmacy-import__link { border: 0; background: none; padding: 0; color: var(--color-primary); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+.pharmacy-import__hint { margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--color-selected); color: var(--color-brand-deep); font-size: 13px; }
+
+/* Prescriptions to dispense: one row per patient */
+.pharmacy-rx-patient { width: 100%; display: flex; align-items: center; gap: 16px; padding: 12px 6px; border: 0; border-top: 1px solid var(--color-border); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.pharmacy-rx-patient:hover { background: var(--color-selected); }
+.pharmacy-rx-patient__who { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.pharmacy-rx-patient__who span { color: var(--color-text-secondary); font-size: 13px; }
+.pharmacy-rx-patient__meds { display: grid; justify-items: end; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.pharmacy-rx-patient__meds em { color: var(--color-warning); font-style: normal; }
+.pharmacy-rx-patient__meds small { color: var(--color-text-secondary); font-weight: 400; }
+.pharmacy-rx-patient__open { font-size: 22px; color: var(--color-primary); }
+.pharmacy-modal.pharmacy-rx-panel { width: min(980px, 100%); }
+.pharmacy-rx-panel__sub { margin: 4px 0 0; color: var(--color-text-secondary); font-size: 13px; }
+.pharmacy-rx-panel__hint { margin: 0; color: var(--color-text-secondary); font-size: 13px; }
+.pharmacy-rx-panel__footer { align-items: center; }
+.pharmacy-rx-panel__footer > span { margin-right: auto; font-size: 13px; color: var(--color-text-secondary); }
+.pharmacy-rx-table td { vertical-align: middle; }
+.pharmacy-rx-table__note { display: block; color: var(--color-text-secondary); font-size: 12px; }
+.pharmacy-rx-table__qty { width: 74px; height: 32px; padding: 0 8px; border: 1px solid var(--color-border); border-radius: 6px; font: inherit; }
+.pharmacy-rx-table input[type=checkbox] { width: 17px; height: 17px; cursor: pointer; }
+
+/* Stock summary as one slim strip at the top (mainly for reporting), so the stock list sits higher. */
+.pharmacy-kpis.pharmacy-kpis--strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 14px; }
+.pharmacy-kpis--strip article { min-height: 0 !important; display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px !important; border-radius: 999px !important; box-shadow: none !important; border-top-width: 1px !important; }
+.pharmacy-kpis--strip article span { font-size: 12px; }
+.pharmacy-kpis--strip article strong { font-size: 16px !important; line-height: 1.2; }
+.pharmacy-kpis--strip .pharmacy-kpi--green { border-color: var(--color-primary) !important; }
+.pharmacy-kpis--strip .pharmacy-kpi--amber { border-color: var(--color-warning) !important; }
+.pharmacy-kpis--strip .pharmacy-kpi--red { border-color: var(--color-error) !important; }
+.pharmacy-kpis.pharmacy-kpis--strip article { display: inline-flex !important; flex-direction: row !important; align-items: center !important; gap: 8px !important; }
+.pharmacy-kpis.pharmacy-kpis--strip article span, .pharmacy-kpis.pharmacy-kpis--strip article strong { display: inline !important; margin: 0 !important; }
+
+.pharmacy-rx-pay { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding: 10px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-muted, #f7faf8); }
+.pharmacy-rx-pay label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(--color-text-secondary); }
+.pharmacy-rx-pay select, .pharmacy-rx-pay input { height: 34px; padding: 0 10px; border: 1px solid var(--color-border); border-radius: 6px; font: inherit; color: var(--color-text); min-width: 160px; }
+
+/* Medicine HSN & GST */
+.pharmacy-tax__hint { margin: 0 0 10px; color: var(--color-text-muted, #5b6472); font-size: 0.85rem; }
+.pharmacy-tax__filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 8px; }
+.pharmacy-tax__filters input:not([type]) { margin-left: 6px; padding: 6px 8px; border: 1px solid #cfd6df; border-radius: 6px; }
+.pharmacy-tax__table { max-height: 55vh; overflow: auto; }
+.pharmacy-tax__table table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.pharmacy-tax__table th, .pharmacy-tax__table td { padding: 6px 8px; border-bottom: 1px solid #e5e9ef; text-align: left; vertical-align: middle; }
+.pharmacy-tax__table input, .pharmacy-tax__table select { width: 100%; min-width: 90px; padding: 5px 6px; border: 1px solid #cfd6df; border-radius: 6px; }
+.pharmacy-rx-shared { margin: 0 0 8px; padding: 8px 10px; background: #f4f8f6; border-left: 3px solid #0b6b4f; border-radius: 4px; font-size: 0.85rem; }
+.pharmacy-rx-shared p { margin: 2px 0; }
+/* Bulk HSN / GST: tick medicines, set once, apply to all ticked. */
+.pharmacy-tax__bulk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; margin-bottom: 8px; border: 1px dashed #b9d3c6; border-radius: 8px; background: #f7fbf8; }
+.pharmacy-tax__bulk.is-active { border-style: solid; border-color: #8ac7a2; background: #e3f3e8; }
+.pharmacy-tax__bulk strong { font-size: 0.85rem; color: #13804e; margin-right: 4px; }
+.pharmacy-tax__bulk input, .pharmacy-tax__bulk select { padding: 6px 8px; border: 1px solid #cfd6df; border-radius: 6px; font: inherit; font-size: 0.85rem; }
+.pharmacy-tax__bulk input { width: 190px; }
+:root .pharmacy-tax__bulk .pharmacy-tax__clear { background: none !important; border: 0 !important; color: #0b6b4f !important; text-decoration: underline; cursor: pointer; padding: 0 4px !important; min-height: 0 !important; box-shadow: none !important; }
+.pharmacy-tax__check { width: 34px; text-align: center; }
+.pharmacy-tax__check input { width: 16px; height: 16px; cursor: pointer; }
+.pharmacy-tax__table tr.is-selected td { background: #eef8f1; }
+
+/* Out of stock in the system but given from the shelf at a typed rate. */
+.pharmacy-import__table tr.is-shelf td { background: #fff8e6; }
+.pharmacy-rx-table__shelf { display: inline-block; padding: 2px 8px; border-radius: 10px; background: #fdecc8; color: #8a5a00; font-weight: 700; }
+
+/* Admitted patients in the pharmacy queue: their medicines can go on the inpatient bill. */
+.pharmacy-rx-admitted { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 10px; background: #e3f3e8; color: #13804e; font-size: 0.75rem; font-weight: 700; vertical-align: middle; }
+.pharmacy-to-ip { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; background: #e3f3e8; color: #13512f; font-size: 0.85rem; grid-column: 1 / -1; }
+
+/* Import: is the sheet today's full stock (replace) or new purchases (add)? */
+.pharmacy-import__mode { display: grid; gap: 6px; margin: 4px 0 10px; padding: 10px 12px; border: 1px solid #dfe8e3; border-radius: 10px; background: #f7fbf8; }
+.pharmacy-import__mode legend { padding: 0 4px; font-weight: 700; font-size: .85rem; color: #11331f; }
+.pharmacy-import__mode label { display: flex; gap: 8px; align-items: flex-start; font-size: .88rem; cursor: pointer; }

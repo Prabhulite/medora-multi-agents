@@ -15,6 +15,8 @@
 .billing-modal { width: min(640px, 100%); max-height: min(760px, 90vh); overflow: auto; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); box-shadow: 0 20px 60px rgb(15 23 42 / 24%); }
 .billing-modal--wide { width: min(1000px, 100%); }
 .billing-ledger-summary { display: flex; flex-wrap: wrap; gap: 16px; }
+.cashier-report__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cashier-report__actions .ui-btn { flex: 1 1 160px; }
 .billing-ledger-summary span { display: grid; gap: 3px; color: var(--color-text-secondary); }
 .billing-ledger-summary strong { color: var(--color-heading); }
 .billing-ledger-scroll { max-width: 100%; overflow-x: auto; }
@@ -57,3 +59,11 @@
   body:has(.payment-receipt) .billing-modal-backdrop { position: static; padding: 0; background: white; }
   body:has(.payment-receipt) .payment-receipt__actions, body:has(.payment-receipt) .billing-modal__header button { display: none; }
 }
+
+/* Return / refund and Payments buttons side by side in the bill list. */
+.billing-refund-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Record payment: tick to pay the whole balance without typing it. */
+.billing-amount-field { display: grid; gap: 6px; }
+.billing-full-amount { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: #1f7a45; cursor: pointer; }
+.billing-full-amount input { width: 18px; height: 18px; accent-color: #1f8a4c; }

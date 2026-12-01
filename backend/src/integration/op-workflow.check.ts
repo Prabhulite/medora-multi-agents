@@ -36,6 +36,17 @@ export default async function check(ctx: CheckContext) {
   const foundRows = Array.isArray(found) ? found : found.items ?? found.rows ?? [];
   assert.ok(foundRows.some((row: { id: number }) => row.id === first.id), 'Patient is searchable by UHID');
 
+  // Each part of the address is optional: the desk may know only the area and pincode, or only the street.
+  const desk = (address: Record<string, unknown>, mobile: string) => ctx.request('POST', '/api/patients', {
+    firstName: 'Addr', lastName: 'Opflow', gender: 'male', ageYears: 22, createVisit: false, contact: { mobileNumber: mobile },
+    address: { addressLine2: null, country: 'India', state: 'Tamil Nadu', ...address },
+  });
+  const areaOnly = await desk({ addressLine1: '', district: 'Chennai', city: 'Chennai', pincode: '600116' }, '9876500013');
+  assert.equal(areaOnly.status, 201, 'Area and pincode without a street are accepted');
+  assert.equal((await desk({ addressLine1: 'No 14, Devi Nagar', district: '', city: '', pincode: '' }, '9876500014')).status, 201, 'Street alone is accepted');
+  assert.equal((await desk({ addressLine1: '', district: '', city: '', pincode: '' }, '9876500015')).status, 422, 'An address with nothing in it is rejected');
+  assert.equal((await desk({ addressLine1: '', district: 'Chennai', city: 'Chennai', pincode: '60A116' }, '9876500016')).status, 422, 'A pincode must be digits');
+
   // Reception: check-in with vitals and complaint.
   const badVitals = await ctx.request('POST', '/api/visits/checkin', { patientId: first.id, doctorId: 1, natureOfVisit: 'OP consultation', purposeOfVisit: 'Fever', vitals: { bpSystolic: 70, bpDiastolic: 90 } });
   assert.equal(badVitals.status, 422, 'Systolic lower than diastolic is rejected');
@@ -153,6 +164,72 @@ export default async function check(ctx: CheckContext) {
   assert.equal(noMeds.items.length, 0);
   assert.match(noMeds.rxNumber, /^RX\//);
 
+  // A medicine the catalog doesn't have can be typed in; the patient buys it outside.
+  const typed = (medicineName: string, extra: Record<string, unknown> = {}) => ({ ...item(0), medicationId: null, medicineName, ...extra });
+  const typedBase = { patientId: second.id, visitId: null, chiefComplaint: null, diagnosis: 'Knee pain', examinationNotes: null, investigations: null, advice: null, followUpDate: null, completeConsultation: false };
+  assert.equal((await ctx.request('POST', '/api/op-prescriptions', { ...typedBase, items: [{ ...item(paracetamol!.id), medicineName: 'Paracetamol' }] })).status, 422, 'Catalog medicine and typed name together are rejected');
+  assert.equal((await ctx.request('POST', '/api/op-prescriptions', { ...typedBase, items: [typed('Kneeflex Gel'), typed('  kneeflex   gel ')] })).status, 422, 'The same typed medicine twice is rejected');
+  assert.equal((await ctx.request('POST', '/api/op-prescriptions', { ...base, visitId: null, items: [typed('Amoxicillin Forte Syrup')] })).status, 409, 'A typed name containing a recorded allergen is blocked');
+  const outside = await ctx.ok('POST', '/api/op-prescriptions', { ...typedBase, items: [item(paracetamol!.id), typed('Kneeflex Gel', { route: 'topical' })] }, 201) as { items: Array<{ id: number; medicationId: number | null; medicineName: string }> };
+  const outsideLine = outside.items.find((i) => i.medicineName === 'Kneeflex Gel');
+  assert.ok(outsideLine, 'Typed medicine is saved under the name the doctor wrote');
+  assert.equal(outsideLine!.medicationId, null, 'Typed medicine has no catalog link');
+  const pendingTyped = await ctx.ok('GET', '/api/pharmacy/prescriptions/pending-dispense') as Array<{ patientId: number; medicineName?: string }>;
+  assert.ok(!pendingTyped.some((p) => p.patientId === second.id && p.medicineName === 'Kneeflex Gel'), 'Pharmacy is not asked to dispense a medicine it does not stock');
+  const notInCatalog = await ctx.ok('GET', '/api/pharmacy/prescriptions/not-in-catalog') as Array<{ medicineName: string; timesPrescribed: number; patients: number }>;
+  const reported = notInCatalog.find((r) => r.medicineName.toLowerCase() === 'kneeflex gel');
+  assert.ok(reported, 'Pharmacy sees the typed medicine in the not-in-catalog report');
+  assert.equal(Number(reported!.timesPrescribed), 1);
+  assert.equal(Number(reported!.patients), 1);
+
+  // Imaging types (X-ray, USG…) and their prices can be managed; a switched-off type cannot be ordered.
+  const usg = await ctx.ok('POST', '/api/radiology/modalities', { modalityCode: 'it-usg', modalityName: 'Ultrasound', category: 'Imaging', price: 1200 }, 201) as { id: number; modalityCode: string };
+  assert.equal(usg.modalityCode, 'IT-USG');
+  assert.equal((await ctx.request('POST', '/api/radiology/modalities', { modalityCode: 'IT-USG', modalityName: 'Duplicate' })).status, 409);
+  assert.equal(Number((await ctx.ok('PATCH', `/api/radiology/modalities/${usg.id}`, { price: 1500 }) as { price: string }).price), 1500);
+  await ctx.ok('PATCH', `/api/radiology/modalities/${usg.id}`, { isActive: false });
+  assert.equal((await ctx.request('POST', '/api/op-prescriptions', { patientId: second.id, visitId: null, diagnosis: 'Abdominal pain', completeConsultation: false, items: [], radiologyStudies: [{ modalityId: usg.id, studyName: 'USG abdomen' }] })).status, 422, 'Switched-off imaging type rejected');
+  assert.ok((await ctx.ok('GET', '/api/radiology/modalities?all=1') as Array<{ id: number }>).some((m) => m.id === usg.id));
+
+  // Lab tests and scans ordered from the consultation become orders for the same patient, ready to bill and report.
+  const orderCatalog = await ctx.ok('GET', '/api/op-prescriptions/order-catalog') as { labTests: Array<{ id: number; code: string }>; modalities: Array<{ id: number; code: string }> };
+  const labTest = orderCatalog.labTests.find((t) => t.code === 'IT-LAB');
+  const modality = orderCatalog.modalities.find((m) => m.code === 'IT-RAD');
+  assert.ok(labTest && modality, 'Order catalog lists active lab tests and radiology types');
+  const withOrders = { patientId: second.id, visitId: null, diagnosis: 'Fever under evaluation', completeConsultation: false, items: [] };
+  assert.equal((await ctx.request('POST', '/api/op-prescriptions', { ...withOrders, labTestIds: [99999999] })).status, 422, 'Unknown lab test rejected before saving');
+  assert.equal((await ctx.request('POST', '/api/op-prescriptions', { ...withOrders, labTestIds: [labTest!.id, labTest!.id] })).status, 422, 'Duplicate lab test rejected');
+  const ordered = await ctx.ok('POST', '/api/op-prescriptions', {
+    ...withOrders, labTestIds: [labTest!.id], radiologyStudies: [{ modalityId: modality!.id, studyName: 'X-ray chest PA view' }],
+  }, 201) as { rxNumber: string; orders: { laboratory: string[]; radiology: string[]; failed: string[] } };
+  assert.equal(ordered.orders.laboratory.length, 1, 'Lab order created');
+  assert.equal(ordered.orders.radiology.length, 1, 'Radiology order created');
+  assert.equal(ordered.orders.failed.length, 0);
+  const [labRow] = await ctx.dataSource.query('SELECT patient_id AS patientId, status FROM laboratory_orders WHERE order_number = ?', [ordered.orders.laboratory[0]]);
+  assert.equal(Number(labRow.patientId), second.id, 'Lab order is linked to the patient');
+  assert.equal(labRow.status, 'ordered');
+  const [radRow] = await ctx.dataSource.query('SELECT patient_id AS patientId, study_name AS studyName FROM radiology_orders WHERE order_number = ?', [ordered.orders.radiology[0]]);
+  assert.equal(Number(radRow.patientId), second.id, 'Radiology order is linked to the patient');
+  assert.equal(radRow.studyName, 'X-ray chest PA view');
+
+  // Tests ordered during an OP visit are offered on that visit's OP bill; once billed (order number on an invoice line) they show as billed.
+  const third = await register('Billtests', '9876500019');
+  const testVisit = await ctx.ok('POST', '/api/visits/checkin', { patientId: third.id, doctorId: 1, natureOfVisit: 'OP consultation', purposeOfVisit: 'Back pain', vitals: { chiefComplaint: 'Back pain' } }, 201);
+  const visitOrders = await ctx.ok('POST', '/api/op-prescriptions', { patientId: third.id, visitId: testVisit.id, diagnosis: 'Low back pain', completeConsultation: false, items: [], labTestIds: [labTest!.id], radiologyStudies: [{ modalityId: modality!.id, studyName: 'X-ray lumbar spine' }] }, 201);
+  const offered = await ctx.ok('GET', `/api/visits/${testVisit.id}/ordered-tests`);
+  assert.equal(offered.length, 2, 'Lab test and scan offered for billing');
+  assert.ok(offered.every((t: { billed: boolean; price: number }) => !t.billed && t.price >= 0));
+  const labOffer = offered.find((t: { kind: string }) => t.kind === 'laboratory');
+  assert.equal(labOffer.orderNumber, visitOrders.orders.laboratory[0]);
+  await ctx.ok('POST', '/api/billing/invoices', { patientId: third.id, items: [{ description: `Lab: ${labOffer.name} (${labOffer.orderNumber})`, quantity: 1, unitPrice: labOffer.price }], discount: 0, tax: 0 }, 201);
+  const afterBill = await ctx.ok('GET', `/api/visits/${testVisit.id}/ordered-tests`);
+  assert.equal(afterBill.find((t: { kind: string }) => t.kind === 'laboratory').billed, true, 'Billed test is marked billed');
+  assert.equal(afterBill.find((t: { kind: string }) => t.kind === 'radiology').billed, false);
+  assert.equal((await ctx.request('GET', '/api/visits/99999999/ordered-tests')).status, 404);
+  const radOffer = afterBill.find((t: { kind: string }) => t.kind === 'radiology');
+  await ctx.ok('POST', '/api/billing/invoices', { patientId: third.id, items: [{ description: `Scan ${radOffer.name.replace(/^[^:]+: /, '')}`, quantity: 1, unitPrice: radOffer.price }], discount: 0, tax: 0 }, 201);
+  assert.equal((await ctx.ok('GET', `/api/visits/${testVisit.id}/ordered-tests`)).find((t: { kind: string }) => t.kind === 'radiology').billed, true, 'Same-day bill naming the test counts as billed');
+
   // Old-format numbers are converted (and can be reverted): documents to PREFIX/YY/NNNN, patients to numeric UHIDs.
   const { convertDocumentNumbers, revertDocumentNumbers } = await import('../database/number-format.js');
   await ctx.dataSource.query("UPDATE op_prescriptions SET rx_number = 'RX-26-000077' WHERE id = ?", [noMeds.id]);
@@ -211,4 +288,21 @@ export default async function check(ctx: CheckContext) {
   assert.equal(bill.admission.mrdNumber, first.mrdNumber, 'Admission uses the same UHID');
   assert.equal(bill.lines.length, 1, 'OP visit and prescription are not on the inpatient bill');
   assert.equal(bill.totals.gross, 300);
+
+  // While admitted: search marks the patient, OP check-in is refused. After discharge: check-in works and search shows the discharge.
+  const checkinBody = { patientId: first.id, doctorId: 1, natureOfVisit: 'OP consultation', purposeOfVisit: 'Review', vitals: { chiefComplaint: 'Review after discharge' } };
+  const blocked = await ctx.request('POST', '/api/visits/checkin', checkinBody);
+  assert.equal(blocked.status, 409, 'Admitted patient cannot be checked in to OP');
+  assert.match(String(blocked.message), /currently admitted/);
+  const searchRow = (rows: any) => (Array.isArray(rows) ? rows : rows.items ?? rows.rows ?? []).find((row: { id: number }) => row.id === first.id);
+  const whileAdmitted = searchRow(await ctx.ok('GET', `/api/patients/search?q=${first.mrdNumber}`));
+  assert.equal(whileAdmitted.currentAdmission?.admissionId, admission.insertId, 'Search shows the open admission');
+  assert.ok(whileAdmitted.lastVisit?.visitAt, 'Search shows the last OP visit');
+  await ctx.dataSource.query("UPDATE admissions SET status='discharged', discharged_at=CURRENT_TIMESTAMP(), discharge_diagnosis='Synthetic review case' WHERE id=?", [admission.insertId]);
+  const afterDischarge = searchRow(await ctx.ok('GET', `/api/patients/search?q=${first.mrdNumber}`));
+  assert.equal(afterDischarge.currentAdmission, null);
+  assert.equal(afterDischarge.lastDischarge?.diagnosis, 'Synthetic review case');
+  const review = await ctx.request('POST', '/api/visits/checkin', checkinBody);
+  assert.notEqual(review.status, 409, `After discharge OP check-in is allowed (${review.message})`);
+  assert.equal(review.status, 201);
 }

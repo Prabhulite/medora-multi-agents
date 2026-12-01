@@ -60,15 +60,17 @@ const contactSchema = z.object({
     }),
 });
 
+// Every part of the address is optional (the desk often knows only the area, or only the pincode); a part that is
+// left out is stored blank. An address needs at least one of street, city or pincode, and a pincode must be digits.
 const addressSchema = z.object({
-  addressLine1: z.string().trim().min(2).max(255),
+  addressLine1: z.string().trim().max(255).default(''),
   addressLine2: optionalText(255),
   country: z.string().trim().min(2).max(80),
   state: z.string().trim().min(2).max(80),
-  district: z.string().trim().min(2).max(80),
-  city: z.string().trim().min(1).max(80),
-  pincode: z.string().trim().regex(/^[0-9]{4,12}$/, 'Invalid pincode'),
-});
+  district: z.string().trim().max(80).default(''),
+  city: z.string().trim().max(80).default(''),
+  pincode: z.string().trim().regex(/^([0-9]{4,12})?$/, 'Invalid pincode').default(''),
+}).refine((address) => Boolean(address.addressLine1 || address.city || address.pincode), { message: 'Give the address, area / city or pincode', path: ['addressLine1'] });
 
 const identificationSchema = z
   .object({

@@ -17,6 +17,11 @@ export const scheduleRadiologyOrderSchema = z.object({ scheduledAt: z.string().d
 export const createRadiologyResourceSchema = z.object({ modalityId: positiveInt, code: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{2,40}$/), name: z.string().trim().min(2).max(160), location: z.string().trim().max(160).nullable().optional() });
 export const radiologyResourceIdParamSchema = z.object({ id: z.coerce.number().int().positive() });
 export const updateRadiologyResourceStatusSchema = z.object({ isActive: z.boolean() });
+export const modalityListSchema = z.object({ all: z.enum(['1', 'true']).optional() });
+export const createModalitySchema = z.object({ gstRate: z.number().refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST must be 0, 5, 12, 18 or 28').nullable().optional(), modalityCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9_-]{2,40}$/, 'Use 2-40 letters, numbers, - or _'), modalityName: z.string().trim().min(2).max(180), category: z.string().trim().max(80).nullable().optional(), price: z.number().min(0).max(10000000).default(0), turnaroundHours: z.number().int().min(1).max(720).default(24) });
+export const updateModalitySchema = z.object({ gstRate: z.number().refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST must be 0, 5, 12, 18 or 28').nullable().optional(), modalityName: z.string().trim().min(2).max(180).optional(), category: z.string().trim().max(80).nullable().optional(), price: z.number().min(0).max(10000000).optional(), turnaroundHours: z.number().int().min(1).max(720).optional(), isActive: z.boolean().optional() }).refine((value) => Object.keys(value).length > 0, { message: 'Nothing to update' });
+export type CreateModalityInput = z.infer<typeof createModalitySchema>;
+export type UpdateModalityInput = z.infer<typeof updateModalitySchema>;
 export type CreateRadiologyOrderInput = z.infer<typeof createRadiologyOrderSchema>;
 export type RadiologyCommunicationQueueInput = z.infer<typeof radiologyCommunicationQueueSchema>;
 export type RadiologyWorklistInput = z.infer<typeof radiologyWorklistSchema>;

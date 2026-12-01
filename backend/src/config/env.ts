@@ -15,14 +15,26 @@ export const envSchema = z.object({
   DB_NAME: z.string().min(1),
   JWT_SECRET: z.string().min(16),
   JWT_EXPIRES_IN: z.string().default('8h'),
+  /** "Remember me on this computer": how many days the sign-in lasts. */
+  REMEMBER_ME_DAYS: z.coerce.number().int().min(1).max(90).default(30),
   SUPER_ADMIN_USERNAME: z.string().min(3),
   SUPER_ADMIN_PASSWORD: z.string().min(8),
   SUPER_ADMIN_FULL_NAME: z.string().min(2),
   SUPER_ADMIN_EMAIL: z.string().email(),
+  /**
+   * Installed on a hospital computer and used over the hospital's own network (LAN), not the internet: plain
+   * http://<computer>:<port> addresses are allowed in production.
+   */
+  LAN_MODE: z.enum(['true', 'false']).optional().default('false').transform((v) => v === 'true'),
+  /** Built portals the server hands out itself (installed copies). Admin portal on PORT, doctor portal on DOCTOR_PORT. */
+  ADMIN_SITE_DIR: z.string().optional(),
+  DOCTOR_SITE_DIR: z.string().optional(),
+  DOCTOR_PORT: z.coerce.number().int().min(1).max(65535).optional(),
 }).superRefine((value, ctx) => {
   if (value.NODE_ENV !== 'production') return;
   for (const field of ['APP_URL', 'FRONTEND_URL'] as const) {
     const url = new URL(value[field]);
+    if (value.LAN_MODE) continue;
     if (url.protocol !== 'https:' || url.hostname === 'localhost' || url.hostname.endsWith('.example') || url.hostname.endsWith('.example.com')) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: [field], message: 'Production requires a public HTTPS URL' });
     }

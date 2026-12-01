@@ -1,10 +1,12 @@
 import type { EntityManager } from 'typeorm';
 import { AppDataSource } from '../../config/data-source.js';
-import { Doctor, Medication, OpPrescription, Patient, PatientAllergy, PatientAuditLog, PatientVisit, Prescription } from '../../database/entities/index.js';
+import { Doctor, LaboratoryTest, Medication, OpPrescription, RadiologyModality, Patient, PatientAllergy, PatientAuditLog, PatientVisit, Prescription } from '../../database/entities/index.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors/AppError.js';
 import { assertNoRecordedAllergy } from '../clinical/services/allergy-check.js';
 import { hospitalLetterhead } from '../hospital-profile/services/letterhead.service.js';
 import { closeOpVisit } from '../visits/services/op-checkout.js';
+import { laboratoryService } from '../laboratory/services/laboratory.service.js';
+import { radiologyService } from '../radiology/services/radiology.service.js';
 import { nextSequenceNumber } from '../patients/services/number-sequence.service.js';
 import type { CreateOpPrescriptionInput } from './op-prescriptions.validators.js';
 
@@ -66,7 +68,49 @@ async function detail(manager: EntityManager, id: number) {
 }
 
 export const opPrescriptionService = {
+  /** Active lab tests and radiology modalities the doctor can order from the consultation. */
+  async orderCatalog() {
+    const [labTests, modalities] = await Promise.all([
+      AppDataSource.getRepository(LaboratoryTest).find({ where: { isActive: true }, order: { category: 'ASC', testName: 'ASC' } }),
+      AppDataSource.getRepository(RadiologyModality).find({ where: { isActive: true }, order: { modalityName: 'ASC' } }),
+    ]);
+    return {
+      labTests: labTests.map((t) => ({ id: t.id, code: t.testCode, name: t.testName, category: t.category, price: Number(t.price) })),
+      modalities: modalities.map((m) => ({ id: m.id, code: m.modalityCode, name: m.modalityName, category: m.category, price: Number(m.price) })),
+    };
+  },
+
   async create(input: CreateOpPrescriptionInput, userId: number | null) {
+    const labTestIds = input.labTestIds ?? [];
+    const studies = input.radiologyStudies ?? [];
+    // Check the ordered tests before anything is saved, so a bad choice does not leave a half-saved consultation.
+    if (labTestIds.length) {
+      const found = await AppDataSource.getRepository(LaboratoryTest).createQueryBuilder('t').where('t.id IN (:...ids)', { ids: labTestIds }).andWhere('t.is_active = 1').getCount();
+      if (found !== labTestIds.length) throw new ValidationError('A laboratory test is no longer available. Refresh and choose again.');
+    }
+    const modalityIds = [...new Set(studies.map((s) => s.modalityId))];
+    if (modalityIds.length) {
+      const found = await AppDataSource.getRepository(RadiologyModality).createQueryBuilder('m').where('m.id IN (:...ids)', { ids: modalityIds }).andWhere('m.is_active = 1').getCount();
+      if (found !== modalityIds.length) throw new ValidationError('A radiology type is no longer available. Refresh and choose again.');
+    }
+    const rx = await this.createPrescription(input, userId);
+    if (!labTestIds.length && !studies.length) return { ...rx, orders: { laboratory: [], radiology: [], failed: [] } };
+
+    // Each test becomes an order for the same patient and doctor, so the lab / radiology can bill and report it.
+    const notes = `Ordered by ${rx.doctor?.name ?? 'the doctor'} with prescription ${rx.rxNumber}. Diagnosis: ${input.diagnosis.trim()}`.slice(0, 5000);
+    const orders = { laboratory: [] as string[], radiology: [] as string[], failed: [] as string[] };
+    for (const testId of labTestIds) {
+      try { const order = await laboratoryService.createOrder({ patientId: input.patientId, testId, doctorId: rx.doctor?.id ?? null, priority: input.orderPriority ?? 'routine', clinicalNotes: notes }, userId) as { orderNumber: string }; orders.laboratory.push(order.orderNumber); }
+      catch { orders.failed.push(`Lab test #${testId}`); }
+    }
+    for (const study of studies) {
+      try { const order = await radiologyService.createOrder({ patientId: input.patientId, modalityId: study.modalityId, studyName: study.studyName, doctorId: rx.doctor?.id ?? null, priority: input.orderPriority ?? 'routine', clinicalNotes: notes }, userId) as { orderNumber: string }; orders.radiology.push(order.orderNumber); }
+      catch { orders.failed.push(study.studyName); }
+    }
+    return { ...rx, orders };
+  },
+
+  async createPrescription(input: CreateOpPrescriptionInput, userId: number | null) {
     return AppDataSource.transaction(async (manager) => {
       const patient = await manager.getRepository(Patient).createQueryBuilder('patient').setLock('pessimistic_write')
         .where('patient.id = :id', { id: input.patientId }).getOne();
@@ -83,17 +127,29 @@ export const opPrescriptionService = {
       const linkedDoctor = userId ? await manager.getRepository(Doctor).findOne({ where: { accountUserId: userId, isActive: true } }) : null;
       const doctorId = linkedDoctor?.id ?? visit?.doctorId ?? null;
 
-      const ids = input.items.map((item) => item.medicationId);
+      const ids = input.items.map((item) => item.medicationId).filter((id): id is number => Boolean(id));
+      // Medicines typed by the doctor that the hospital does not stock (patient buys outside).
+      const outsideNames = input.items.filter((item) => !item.medicationId).map((item) => item.medicineName!.trim());
       // No medicines is allowed: the doctor may skip them and print diagnosis, tests and advice only.
       const medicines = ids.length ? await manager.getRepository(Medication).createQueryBuilder('m').where('m.id IN (:...ids)', { ids }).getMany() : [];
       const byId = new Map(medicines.map((m) => [m.id, m]));
       for (const [index, item] of input.items.entries()) {
+        if (!item.medicationId) continue;
         const medicine = byId.get(item.medicationId);
         if (!medicine || !medicine.isActive) throw new ValidationError(`Medicine ${index + 1} is not in the active catalog`);
       }
-      // Allergy check against brand, generic and each ingredient of a combination.
+      // Allergy check against brand, generic and each ingredient of a combination, plus typed (outside) medicine names.
       const names = medicines.flatMap((m) => [m.brandName, m.genericName, ...m.genericName.split('+').map((part) => part.trim())]);
-      await assertNoRecordedAllergy(manager, patient.id, names);
+      await assertNoRecordedAllergy(manager, patient.id, [...names, ...outsideNames]);
+      if (outsideNames.length) {
+        // A typed name like "Tab. Amoxicillin 500" must still trip an "Amoxicillin" allergy.
+        const norm = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        const allergies = await manager.getRepository(PatientAllergy).find({ where: { patientId: patient.id } });
+        for (const typed of outsideNames) {
+          const hit = allergies.find((a) => norm(a.allergen).length >= 3 && ` ${norm(typed)} `.includes(` ${norm(a.allergen)} `));
+          if (hit) throw new ConflictError(`Recorded allergy to ${hit.allergen} ("${typed}"). Review the patient's allergy record before proceeding.`);
+        }
+      }
 
       const rxNumber = await nextSequenceNumber(manager, 'OPRX', 'RX', 6);
       const header = await manager.getRepository(OpPrescription).save(manager.getRepository(OpPrescription).create({
@@ -105,9 +161,9 @@ export const opPrescriptionService = {
       }));
       const repo = manager.getRepository(Prescription);
       for (const item of input.items) {
-        const medicine = byId.get(item.medicationId)!;
+        const medicine = item.medicationId ? byId.get(item.medicationId)! : null;
         await repo.save(repo.create({
-          patientId: patient.id, encounterId: null, medicationId: medicine.id, medicineName: medicine.brandName,
+          patientId: patient.id, encounterId: null, medicationId: medicine?.id ?? null, medicineName: medicine?.brandName ?? item.medicineName!.trim(),
           dosage: item.dosage, frequency: item.frequency, durationDays: item.durationDays, quantityPrescribed: item.quantity,
           route: item.route, instructions: item.instructions?.trim() || null, status: 'active', createdById: userId, opPrescriptionId: header.id,
         }));
@@ -128,7 +184,7 @@ export const opPrescriptionService = {
       await manager.getRepository(PatientAuditLog).save(manager.create(PatientAuditLog, {
         patientId: patient.id, action: 'op_prescription_created', changedById: userId,
         changeSummary: `OP prescription ${rxNumber} with ${input.items.length} medicine(s)`, beforeData: null,
-        afterData: JSON.stringify({ opPrescriptionId: header.id, visitId: visit?.id ?? null, medicationIds: ids }),
+        afterData: JSON.stringify({ opPrescriptionId: header.id, visitId: visit?.id ?? null, medicationIds: ids, outsideMedicines: outsideNames }),
       }));
       return detail(manager, header.id);
     });

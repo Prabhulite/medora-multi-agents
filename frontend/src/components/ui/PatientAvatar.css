@@ -57,3 +57,7 @@
   border-color: #bbf7d0;
   color: var(--color-brand-deep);
 }
+
+.patient-avatar-btn { border: 0; padding: 0; background: none; cursor: zoom-in; line-height: 0; border-radius: 50%; }
+.patient-avatar-zoom { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .75); cursor: zoom-out; }
+.patient-avatar-zoom img { max-width: 90vw; max-height: 90vh; border-radius: 8px; box-shadow: 0 10px 40px rgba(0, 0, 0, .5); }

@@ -6,6 +6,7 @@ import { LoginPage } from '../../frontend/src/features/auth/LoginPage';
 import { DashboardPage } from '../../frontend/src/features/dashboard/DashboardPage';
 import { ProtectedRoute } from '../../frontend/src/routes/ProtectedRoute';
 import { doctorPortalUrl } from '../../frontend/src/lib/portal-urls';
+import { CATALOG_PERMISSIONS, PHARMACY_BILLING } from '../../frontend/src/lib/features';
 
 const AccountSecurityPage = lazy(() => import('../../frontend/src/features/auth/AccountSecurityPage').then((module) => ({ default: module.AccountSecurityPage })));
 const MenusPage = lazy(() => import('../../frontend/src/features/menus/MenusPage').then((module) => ({ default: module.MenusPage })));
@@ -14,7 +15,6 @@ const RolesPage = lazy(() => import('../../frontend/src/features/roles/RolesPage
 const DepartmentFormPage = lazy(() => import('../../frontend/src/features/departments/DepartmentFormPage').then((module) => ({ default: module.DepartmentFormPage })));
 const DepartmentsPage = lazy(() => import('../../frontend/src/features/departments/DepartmentsPage').then((module) => ({ default: module.DepartmentsPage })));
 const ServiceFormPage = lazy(() => import('../../frontend/src/features/services/ServiceFormPage').then((module) => ({ default: module.ServiceFormPage })));
-const ServicesPage = lazy(() => import('../../frontend/src/features/services/ServicesPage').then((module) => ({ default: module.ServicesPage })));
 const DoctorFormPage = lazy(() => import('../../frontend/src/features/doctors/DoctorFormPage').then((module) => ({ default: module.DoctorFormPage })));
 const DoctorAccountPage = lazy(() => import('../../frontend/src/features/doctors/DoctorAccountPage').then((module) => ({ default: module.DoctorAccountPage })));
 const DoctorsPage = lazy(() => import('../../frontend/src/features/doctors/DoctorsPage').then((module) => ({ default: module.DoctorsPage })));
@@ -49,6 +49,7 @@ const VaccinationPage = lazy(() => import('../../frontend/src/features/vaccinati
 const FixedAssetsPage = lazy(() => import('../../frontend/src/features/fixed-assets/FixedAssetsPage').then((module) => ({ default: module.FixedAssetsPage })));
 const BloodBankPage = lazy(() => import('../../frontend/src/features/blood-bank/BloodBankPage').then((module) => ({ default: module.BloodBankPage })));
 const NotificationsPage = lazy(() => import('../../frontend/src/features/notifications/NotificationsPage').then((module) => ({ default: module.NotificationsPage })));
+const MedicinesPage = lazy(() => import('../../frontend/src/features/medicines/MedicinesPage').then((module) => ({ default: module.MedicinesPage })));
 const PharmacyInventoryPage = lazy(() => import('../../frontend/src/features/pharmacy/PharmacyInventoryPage').then((module) => ({ default: module.PharmacyInventoryPage })));
 const PharmacyPurchasingPage = lazy(() => import('../../frontend/src/features/pharmacy/PharmacyPurchasingPage').then((module) => ({ default: module.PharmacyPurchasingPage })));
 const LaboratoryDiagnosticsPage = lazy(() => import('../../frontend/src/features/laboratory/LaboratoryDiagnosticsPage').then((module) => ({ default: module.LaboratoryDiagnosticsPage })));
@@ -72,6 +73,7 @@ const QueueConsolePage = lazy(() => import('../../frontend/src/features/queue-to
 const OpticianPage = lazy(() => import('../../frontend/src/features/optician/OpticianPage'));
 const MedicalCertificatesPage = lazy(() => import('../../frontend/src/features/medical-certificates/MedicalCertificatesPage'));
 const InpatientBillingPage = lazy(() => import('../../frontend/src/features/inpatient-billing/InpatientBillingPage'));
+const PatientBillsPage = lazy(() => import('../../frontend/src/features/inpatient-billing/PatientBillsPage'));
 const WardRequestsPage = lazy(() => import('../../frontend/src/features/inpatient-billing/WardRequestsPage'));
 const QueueDisplayPage = lazy(() => import('../../frontend/src/features/queue-tokens/QueueDisplayPage'));
 
@@ -128,6 +130,7 @@ export default function App() {
               </Route>
               <Route element={<ProtectedRoute permission="inpatient_billing.view" />}>
                 <Route path="inpatient-billing" element={<InpatientBillingPage />} />
+                <Route path="patient-bills" element={<PatientBillsPage />} />
               </Route>
               <Route element={<ProtectedRoute permission="inpatient_billing.view" />}>
                 <Route path="ward-requests" element={<WardRequestsPage />} />
@@ -156,7 +159,7 @@ export default function App() {
                 <Route path="departments/:id/edit" element={<DepartmentFormPage />} />
               </Route>
               <Route element={<ProtectedRoute permission="services.view" />}>
-                <Route path="services" element={<ServicesPage />} />
+                <Route path="services" element={<Navigate to="/medicines?tab=services" replace />} />
               </Route>
               <Route element={<ProtectedRoute permission="services.create" />}>
                 <Route path="services/new" element={<ServiceFormPage />} />
@@ -232,7 +235,7 @@ export default function App() {
               </Route>
               <Route element={<ProtectedRoute permission="inpatient.view" />}>
                 <Route path="inpatient" element={<InpatientDashboardPage />} />
-                <Route path="nursing" element={<InpatientDashboardPage />} />
+                <Route path="nursing" element={<Navigate to="/inpatient?tab=admissions" replace />} />
               </Route>
               <Route element={<ProtectedRoute permission="billing.view" />}>
                 <Route path="billing" element={<BillingDashboardPage />} />
@@ -262,7 +265,11 @@ export default function App() {
                 <Route path="expenses" element={<ExpensesPage />} />
               </Route>
               <Route element={<ProtectedRoute permission="pharmacy.inventory.view" />}>
-                <Route path="pharmacy" element={<PharmacyInventoryPage />} />
+                {/* Pharmacy billing off (lib/features): the pharmacy screen gives way to the medicine list. */}
+                <Route path="pharmacy" element={PHARMACY_BILLING ? <PharmacyInventoryPage /> : <Navigate to="/medicines" replace />} />
+              </Route>
+              <Route element={<ProtectedRoute permissions={CATALOG_PERMISSIONS} />}>
+                <Route path="medicines" element={<MedicinesPage />} />
               </Route>
               <Route element={<ProtectedRoute permission="pharmacy.procurement.view" />}>
                 <Route path="pharmacy/procurement" element={<PharmacyPurchasingPage />} />

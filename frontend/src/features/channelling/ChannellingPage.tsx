@@ -1,3 +1,4 @@
+import { printThen } from '../../components/print/PrintDocument';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Alert } from '../../components/ui/Alert';
 import { Badge } from '../../components/ui/Badge';
@@ -66,7 +67,7 @@ export function ChannellingPage() {
   useEffect(() => { if (boardId) void loadBoard(boardId).catch((e) => fail(e, 'Unable to load session')); else setBoard(null); }, [boardId, loadBoard]);
   useEffect(() => {
     if (!printMode) return;
-    const t = window.setTimeout(() => { window.print(); setPrintMode(null); }, 50);
+    const t = window.setTimeout(() => { printThen(() => setPrintMode(null)); }, 50);
     return () => window.clearTimeout(t);
   }, [printMode]);
 

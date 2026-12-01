@@ -89,9 +89,14 @@
   font-size: 0.8rem;
 }
 
+/* Same light green as the selected sidebar item. */
 .patient-search-field__result:hover,
 .patient-search-field__result.is-active {
-  background: var(--color-hover);
+  background: #e3f3e8;
+  box-shadow: inset 3px 0 #8ac7a2;
 }
+.patient-search-field__result.is-active { background: #c8e8d2; }
+.patient-search-field__result:hover strong,
+.patient-search-field__result.is-active strong { color: #13804e; }
 
 .patient-search-field__selected { display: block; margin-top: 4px; font-size: .85rem; font-weight: 600; color: #15803d; }

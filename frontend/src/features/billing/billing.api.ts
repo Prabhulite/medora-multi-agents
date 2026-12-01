@@ -7,6 +7,12 @@ export interface BillingInvoiceItem {
   quantity: number;
   unitPrice: number;
   total?: number;
+  gstRate?: number | null;
+  /** Heading it prints under, e.g. "Laboratory Services". */
+  section?: string | null;
+  doctorId?: number | null;
+  /** Name of the doctor the line is for (from the server). */
+  doctorName?: string | null;
 }
 
 export interface BillingInvoice {
@@ -15,6 +21,8 @@ export interface BillingInvoice {
   patientId: number;
   patientName?: string | null;
   patientMrdNumber?: string | null;
+  /** Patient details sent with the bill (for the printed header). */
+  patient?: { gender?: string | null; ageYears?: number | null } | null;
   status?: 'draft' | 'issued' | 'partially_paid' | 'paid' | 'cancelled' | string;
   invoiceDate?: string | null;
   dueDate?: string | null;
@@ -34,7 +42,7 @@ export interface BillingRefund { id: number; paymentId: number; amount: number; 
 export interface CashierReport { from: string; to: string; timezone: string; rows: Array<{ method: string; paymentCount: number; refundCount: number; received: string; refunded: string; net: string }>; cashiers: Array<{ cashierId: number | null; cashierName: string; paymentCount: number; refundCount: number; received: string; refunded: string; net: string }>; totals: { received: string; refunded: string; net: string; paymentCount: number; refundCount: number } }
 export type ReceivablesBucket = 'undated' | 'current' | '1_30' | '31_60' | '61_90' | '91_plus';
 export interface ReceivablesReport { asOf: string; timezone: string; totalOutstanding: string; buckets: Array<{ bucket: ReceivablesBucket; count: number; amount: string }>; total: number; page: number; pageSize: number; items: Array<{ id: number; invoiceNumber: string; patientId: number; patientName: string; patientMrdNumber: string; dueDate: string | null; status: string; balanceAmount: string; daysOverdue: number | null }> }
-export interface PaymentReceipt { paymentId: number; invoiceId: number; invoiceNumber: string; patientName: string; patientMrdNumber: string; paidAt: string; amount: string; method: string; referenceNumber: string | null; refunds: Array<{ id: number; amount: string; refundedAt: string }>; totalRefunded: string; netPaid: string }
+export interface PaymentReceipt { items?: Array<{ description: string; section: string | null; quantity: number; total: string }>; billKind?: string | null; billTotal?: string; billPaid?: string; billBalance?: string; paidEarlier?: string; paymentId: number; invoiceId: number; invoiceNumber: string; patientName: string; patientMrdNumber: string; paidAt: string; amount: string; method: string; referenceNumber: string | null; refunds: Array<{ id: number; amount: string; refundedAt: string }>; totalRefunded: string; netPaid: string }
 export interface CashierCloseout { id: number; businessDate: string; cashierId: number; cashierName: string; cashReceived: string; cashRefunded: string; expectedCash: string; countedCash: string; variance: string; reason: string | null; closedAt: string }
 export interface CashDeposit { id: number; closeoutId: number; cashierName: string; businessDate: string; depositDate: string; amount: string; bankReference: string; note: string | null; recordedByName: string; recordedAt: string; voidedAt: string | null; voidedByName: string | null; voidReason: string | null; statementDate: string | null; statementReference: string | null; matchedByName: string | null; matchedAt: string | null }
 export interface RecordRefundPayload { invoiceId: number; paymentId: number; amount: number; method: 'cash' | 'card' | 'upi' | 'bank_transfer'; referenceNumber?: string | null; reason: string }
@@ -47,10 +55,12 @@ export interface CreateInvoicePayload {
   patientId: number;
   dueDate?: string | null;
   notes?: string | null;
-  items: Array<{ chargeId?: number | null; description: string; quantity: number; unitPrice: number }>;
+  /** Rupees off the whole bill (shown as a Discount line). */
+  discount?: number;
+  items: Array<{ chargeId?: number | null; description: string; quantity: number; unitPrice: number; gstRate?: number | null; section?: string | null; doctorId?: number | null }>;
 }
-export interface BillingCharge { id: number; code: string; name: string; category: string; unitPrice: string; isActive: boolean }
-export interface ChargePayload { code: string; name: string; category: string; unitPrice: number; isActive: boolean }
+export interface BillingCharge { id: number; code: string; name: string; category: string; unitPrice: string; isActive: boolean; gstRate?: string | null }
+export interface ChargePayload { code: string; name: string; category: string; unitPrice: number; isActive: boolean; gstRate?: number | null }
 
 export interface RecordPaymentPayload {
   invoiceId: number;
@@ -70,7 +80,7 @@ function unwrap<T>(data: ApiEnvelope<T> | T): T {
 }
 
 function mapInvoice(row: any): BillingInvoice {
-  return { ...row, patientName: row.patient?.fullName || [row.patient?.firstName, row.patient?.middleName, row.patient?.lastName].filter(Boolean).join(' ') || row.patientName || null, patientMrdNumber: row.patient?.mrdNumber || row.patientMrdNumber || null, invoiceDate: row.invoiceDate || row.createdAt || null, subtotal: Number(row.subtotal || 0), taxAmount: Number(row.tax ?? row.taxAmount ?? 0), discountAmount: Number(row.discount ?? row.discountAmount ?? 0), totalAmount: Number(row.total ?? row.totalAmount ?? 0), paidAmount: Number(row.paidAmount || 0), balanceAmount: Number(row.balanceAmount || 0), items: row.items?.map((item: any) => ({ ...item, quantity: Number(item.quantity), unitPrice: Number(item.unitPrice), total: Number(item.total) })), payments: row.payments?.map((payment: any) => ({ ...payment, amount: Number(payment.amount) })) };
+  return { ...row, patientName: row.patient?.fullName || [row.patient?.firstName, row.patient?.middleName, row.patient?.lastName].filter(Boolean).join(' ') || row.patientName || null, patientMrdNumber: row.patient?.mrdNumber || row.patientMrdNumber || null, invoiceDate: row.invoiceDate || row.createdAt || null, subtotal: Number(row.subtotal || 0), taxAmount: Number(row.tax ?? row.taxAmount ?? 0), discountAmount: Number(row.discount ?? row.discountAmount ?? 0), totalAmount: Number(row.total ?? row.totalAmount ?? 0), paidAmount: Number(row.paidAmount || 0), balanceAmount: Number(row.balanceAmount || 0), items: row.items?.map((item: any) => ({ ...item, quantity: Number(item.quantity), unitPrice: Number(item.unitPrice), total: Number(item.total), gstRate: item.gstRate == null ? null : Number(item.gstRate), doctorName: item.doctor?.name ?? item.doctorName ?? null })), payments: row.payments?.map((payment: any) => ({ ...payment, amount: Number(payment.amount) })) };
 }
 
 export const billingApi = {

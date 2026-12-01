@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { ClinicalSummaryPrint } from './ClinicalSummaryPrint';
 import { PageLoader } from '../../components/ui/Loader';
 import { PatientAvatar } from '../../components/ui/PatientAvatar';
 import {
@@ -93,9 +94,13 @@ export function PatientDashboardPage() {
   const [patient, setPatient] = useState<Patient | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState<(typeof TABS)[number]>(searchParams.get('tab') === 'Rx' ? 'Rx' : 'Dashboard');
-  useEffect(() => { if (searchParams.get('tab') === 'Rx') setActiveTab('Rx'); }, [searchParams]);
+  // ?tab=Rx or ?tab=Tests opens that tab (e.g. from a "lab result ready" notification).
+  const linkedTab = (): (typeof TABS)[number] | null => { const tab = searchParams.get('tab'); return tab === 'Rx' || tab === 'Tests' ? tab : null; };
+  const [activeTab, setActiveTab] = useState<(typeof TABS)[number]>(linkedTab() ?? 'Dashboard');
+  useEffect(() => { const tab = linkedTab(); if (tab) setActiveTab(tab); }, [searchParams]);
   const [prescriptionRevision, setPrescriptionRevision] = useState(0);
+  // The prescription form opens from a button and closes after saving.
+  const [composerOpen, setComposerOpen] = useState(false);
   const [newPrescriptionIds, setNewPrescriptionIds] = useState<number[]>([]);
   const [allergyRevision, setAllergyRevision] = useState(0);
   const [exporting, setExporting] = useState(false);
@@ -114,10 +119,9 @@ export function PatientDashboardPage() {
     finally { setExporting(false); }
   };
 
-  const printClinicalSummary = () => {
-    setActiveTab('Dashboard');
-    window.setTimeout(() => window.print(), 150);
-  };
+  // Prints a proper clinical summary on the letterhead (not a copy of the screen).
+  const [printingSummary, setPrintingSummary] = useState(false);
+  const printClinicalSummary = () => setPrintingSummary(true);
 
   useEffect(() => {
     if (!patientId || Number.isNaN(patientId)) {
@@ -194,7 +198,7 @@ export function PatientDashboardPage() {
           {(hasPermission(user, 'pharmacy.view') || hasPermission(user, 'pharmacy.create')) && <Button variant="secondary" size="sm" onClick={() => setActionModal('prescriptions')}>Prescriptions</Button>}
           {hasPermission(user, 'appointments.view') && <Button variant="secondary" size="sm" onClick={() => setActionModal('slots')}>Appointments</Button>}
           {hasPermission(user, 'billing.view') && hasPermission(user, 'billing.update') && <Button variant="secondary" size="sm" onClick={() => setActionModal('payment')}>Payment</Button>}
-          {canPrintClinicalSummary ? <Button variant="secondary" size="sm" onClick={printClinicalSummary}>Print clinical summary</Button> : null}
+          {printingSummary && patient ? <ClinicalSummaryPrint patient={patient} onDone={() => setPrintingSummary(false)} /> : null}{canPrintClinicalSummary ? <Button variant="secondary" size="sm" onClick={printClinicalSummary}>Print clinical summary</Button> : null}
           {canExport ? <Button variant="secondary" size="sm" loading={exporting} onClick={() => void downloadFhir()}>Export FHIR R4</Button> : null}
           {canUpdate ? (
             <Button size="sm" onClick={() => navigate(`/patients/${patient.id}/edit`)}>
@@ -221,7 +225,7 @@ export function PatientDashboardPage() {
             className={`pd-tabs__item ${activeTab === tab ? 'is-active' : ''}`}
             onClick={() => setActiveTab(tab)}
           >
-            {tab}
+            {tab === 'Rx' ? 'Prescriptions' : tab}
           </button>
         ))}
       </nav>
@@ -250,10 +254,14 @@ export function PatientDashboardPage() {
       ) : activeTab === 'Visit' || activeTab === 'Bills' || activeTab === 'Tests' || activeTab === 'Rx' || activeTab === 'Appointment' ? (
         <>
           {activeTab === 'Rx' && hasPermission(user, 'clinical.view') && hasPermission(user, 'pharmacy.create') ? (
-            <details className="pd-card" open>
-              <summary>Create prescription</summary>
-              <PrescriptionComposer patientId={patient.id} patientName={patient.fullName} visitId={activeVisitId} onSaved={(ids) => { setPrescriptionRevision((value) => value + 1); setNewPrescriptionIds(ids); }} />
-            </details>
+            composerOpen ? (
+              <section className="pd-card pd-rx-composer">
+                <div className="pd-rx-composer__head"><h3>Create prescription</h3><Button size="sm" variant="secondary" onClick={() => setComposerOpen(false)}>Close</Button></div>
+                <PrescriptionComposer patientId={patient.id} patientName={patient.fullName} visitId={activeVisitId} onSaved={(ids) => { setPrescriptionRevision((value) => value + 1); setNewPrescriptionIds(ids); setComposerOpen(false); }} />
+              </section>
+            ) : (
+              <div className="pd-rx-actions"><Button onClick={() => setComposerOpen(true)}>+ Create prescription</Button></div>
+            )
           ) : null}
           <PatientRecordsTab key={activeTab === 'Rx' ? prescriptionRevision : activeTab} patient={patient} mode={activeTab} previewPrescriptionIds={activeTab === 'Rx' ? newPrescriptionIds : []} />
         </>

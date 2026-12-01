@@ -1,6 +1,11 @@
 import { api } from '../../lib/api';
 
+/** A measured item of a test, e.g. Haemoglobin g/dL 13-17. */
+export interface LaboratoryParameter { name: string; unit: string | null; low: number | null; high: number | null; range: string | null }
+export interface LaboratoryResultValue extends LaboratoryParameter { value: string; flag: 'H' | 'L' | null }
 export interface LaboratoryTest {
+  parameters?: LaboratoryParameter[];
+  gstRate?: number | null;
   id: number;
   code: string;
   name: string;
@@ -11,7 +16,7 @@ export interface LaboratoryTest {
   priority?: 'routine' | 'urgent' | 'stat';
   isActive?: boolean;
 }
-export interface CreateLaboratoryTestPayload { testCode: string; testName: string; category: string | null; priority: 'routine' | 'urgent' | 'stat'; turnaroundHours: number; price: number; }
+export interface CreateLaboratoryTestPayload { testCode: string; testName: string; category: string | null; priority: 'routine' | 'urgent' | 'stat'; turnaroundHours: number; price: number; parameters?: LaboratoryParameter[] | null; gstRate?: number | null; }
 export type UpdateLaboratoryTestPayload = Omit<CreateLaboratoryTestPayload, 'testCode'>;
 export interface LaboratoryTestRevision { id: number; testId: number; beforeData: Record<string, unknown>; afterData: Record<string, unknown>; changedById: number; changedByName: string; createdAt: string; }
 
@@ -48,6 +53,9 @@ export interface LaboratoryOrder {
   patientId: number;
   patientName?: string | null;
   patientMrdNumber?: string | null;
+  patientAgeYears?: number | null;
+  patientGender?: string | null;
+  testCategory?: string | null;
   testId: number;
   testName: string;
   doctorName?: string | null;
@@ -72,6 +80,11 @@ export interface LaboratoryOrder {
   referenceRange?: string | null;
   remarks?: string | null;
   orderedBy?: string | null;
+  resultValues?: LaboratoryResultValue[] | null;
+  testParameters?: LaboratoryParameter[];
+  resultedByName?: string | null;
+  verifiedByName?: string | null;
+  releasedByName?: string | null;
 }
 
 export interface CreateLaboratoryOrderPayload {
@@ -83,11 +96,16 @@ export interface CreateLaboratoryOrderPayload {
 }
 
 export interface UpdateLaboratoryResultPayload {
-  result: string;
+  result?: string;
+  resultValues?: Array<{ name: string; value: string }>;
   resultUnit?: string | null;
   referenceRange?: string | null;
   remarks?: string | null;
   status?: 'processing';
+  /** Final now: confirmed by the person entering it and sent to the doctor (no separate verify step). */
+  release?: boolean;
+  criticalResult?: boolean;
+  criticalReason?: string | null;
 }
 
 interface ApiEnvelope<T> { data: T; }
@@ -109,6 +127,8 @@ function mapTest(row: any): LaboratoryTest {
     price: row.price == null ? null : Number(row.price),
     priority: row.priority || 'routine',
     isActive: row.isActive ?? row.is_active ?? true,
+    parameters: Array.isArray(row.parameters) ? row.parameters : [],
+    gstRate: row.gstRate == null ? null : Number(row.gstRate),
   };
 }
 
@@ -121,6 +141,9 @@ function mapOrder(row: any): LaboratoryOrder {
     patientId: Number(row.patientId ?? patient.id),
     patientName: patient.fullName || patient.name || [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(' ') || row.patientName || null,
     patientMrdNumber: patient.mrdNumber || patient.mrd_number || row.patientMrdNumber || null,
+    patientAgeYears: patient.ageYears ?? null,
+    patientGender: patient.gender ?? null,
+    testCategory: row.test?.category ?? null,
     testId: Number(row.testId ?? test.id),
     testName: test.name || test.testName || row.testName || row.test_name || 'Laboratory test',
     doctorName: row.doctor?.name ?? null,
@@ -145,6 +168,11 @@ function mapOrder(row: any): LaboratoryOrder {
     referenceRange: row.referenceRange || row.reference_range || null,
     remarks: row.remarks || row.resultNotes || row.notes || null,
     orderedBy: row.orderedBy?.fullName || row.orderedByName || row.orderedBy || null,
+    resultValues: Array.isArray(row.resultValues) ? row.resultValues : null,
+    testParameters: Array.isArray(row.testParameters) ? row.testParameters : [],
+    resultedByName: row.resultedByName ?? null,
+    verifiedByName: row.verifiedByName ?? null,
+    releasedByName: row.releasedByName ?? null,
   };
 }
 
@@ -247,7 +275,7 @@ export const laboratoryApi = {
   },
 
   async updateResult(orderId: number, payload: UpdateLaboratoryResultPayload): Promise<LaboratoryOrder> {
-    const response = await api.patch<ApiEnvelope<any> | any>(`/laboratory/orders/${orderId}/result`, { status: payload.status, resultValue: payload.result, resultUnit: payload.resultUnit, referenceRange: payload.referenceRange, resultNotes: payload.remarks });
+    const response = await api.patch<ApiEnvelope<any> | any>(`/laboratory/orders/${orderId}/result`, { status: payload.status, ...(payload.resultValues ? { resultValues: payload.resultValues } : { resultValue: payload.result, resultUnit: payload.resultUnit, referenceRange: payload.referenceRange }), resultNotes: payload.remarks, ...(payload.release ? { release: true, criticalResult: Boolean(payload.criticalResult), criticalReason: payload.criticalReason ?? null } : {}) });
     return mapOrder(unwrap(response.data));
   },
   async collectSample(orderId: number, specimenLabel: string): Promise<LaboratoryOrder> {

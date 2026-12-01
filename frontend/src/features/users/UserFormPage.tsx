@@ -63,10 +63,14 @@ export function UserFormPage() {
   const departmentOptions = useMemo(
     () => [
       { label: 'Select department', value: '' },
-      ...departments.map((department) => ({
-        label: department.name,
-        value: department.id,
-      })),
+      // Two groups: hospital sections (front office, billing, lab, nursing…) first, then the doctors' specialities.
+      ...[...departments]
+        .sort((a, b) => Number(a.code?.startsWith('clin-')) - Number(b.code?.startsWith('clin-')) || a.name.localeCompare(b.name))
+        .map((department) => ({
+          label: department.name,
+          value: department.id,
+          group: department.code?.startsWith('clin-') ? 'Medical specialities (doctors)' : 'Hospital sections (staff)',
+        })),
     ],
     [departments],
   );
@@ -91,6 +95,9 @@ export function UserFormPage() {
       ]);
       setRoles(roleRows.filter((role) => role.isActive));
       setDepartments(departmentRows);
+
+      // New user: the employee ID is given automatically (shown here; can be changed if the hospital uses its own).
+      if (!isEdit) { try { const next = await usersApi.nextEmployeeId(); setEmployeeId((current) => current || next); } catch { /* left empty: the server assigns it on save */ } }
 
       if (isEdit && userId) {
         if (!hasPermission(currentUser, 'users.update')) {
@@ -125,13 +132,34 @@ export function UserFormPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
+  // New user: username comes from the name (ravi.kumar, or ravi.kumar2 if taken) and the first password is the
+  // username + last 4 digits of the mobile (ravi.kumar4821). Both fill in automatically until someone types in them.
+  const [usernameTyped, setUsernameTyped] = useState(false);
+  const [passwordTyped, setPasswordTyped] = useState(false);
+  const [created, setCreated] = useState<{ fullName: string; username: string; password: string } | null>(null);
+  useEffect(() => {
+    if (isEdit || usernameTyped) return;
+    const name = fullName.trim();
+    if (!name) { setUsername(''); return; }
+    let live = true;
+    const timer = window.setTimeout(() => { void usersApi.usernameSuggestion(name).then((u) => { if (live) setUsername(u); }).catch(() => undefined); }, 350);
+    return () => { live = false; window.clearTimeout(timer); };
+  }, [fullName, isEdit, usernameTyped]);
+  useEffect(() => {
+    if (isEdit || passwordTyped) return;
+    const digits = mobileNumber.replace(/\D/g, '');
+    if (!username || digits.length < 4) { setPassword(''); return; }
+    const count = Math.max(4, 8 - username.length);
+    setPassword(`${username}${digits.slice(-count).padStart(count, '0')}`);
+  }, [username, mobileNumber, isEdit, passwordTyped]);
+
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setFormError('');
     clearAllErrors();
 
     const nextErrors: Partial<Record<UserField, string>> = {};
-    if (!employeeId.trim()) nextErrors.employeeId = 'Employee ID is required';
+    if (isEdit && !employeeId.trim()) nextErrors.employeeId = 'Employee ID is required';
     if (!fullName.trim()) nextErrors.fullName = 'Employee name is required';
     if (!mobileNumber.trim()) nextErrors.mobileNumber = 'Mobile number is required';
     if (!departmentId) nextErrors.departmentId = 'Department is required';
@@ -165,7 +193,7 @@ export function UserFormPage() {
           roleIds: editing.isSuperAdmin ? undefined : roleIds,
         });
       } else {
-        await usersApi.create({
+        const saved = await usersApi.create({
           employeeId: employeeId.trim(),
           fullName: fullName.trim(),
           mobileNumber: mobileNumber.trim(),
@@ -178,6 +206,9 @@ export function UserFormPage() {
           isActive,
           roleIds,
         });
+        // Show the login details once so they can be handed to the person.
+        setCreated({ fullName: saved.fullName, username: saved.username, password: saved.initialPassword ?? password });
+        return;
       }
       navigate('/users');
     } catch (err) {
@@ -193,6 +224,25 @@ export function UserFormPage() {
 
   if (loading) {
     return <PageLoader label="Loading user form…" />;
+  }
+
+  if (created) {
+    return (
+      <div className="um-form-page">
+        <section className="um-form-card um-created">
+          <div className="um-form-card__head"><h2>Login created for {created.fullName}</h2><p>Give these to the person. They can change the password after signing in (Account security).</p></div>
+          <dl className="um-created__creds">
+            <div><dt>Username</dt><dd>{created.username}</dd></div>
+            <div><dt>Password</dt><dd>{created.password}</dd></div>
+          </dl>
+          <div className="um-form-footer">
+            <Button type="button" variant="secondary" size="sm" onClick={() => { void navigator.clipboard?.writeText(`Username: ${created.username}\nPassword: ${created.password}`).catch(() => undefined); }}>Copy</Button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => window.location.reload()}>Add another user</Button>
+            <Button type="button" size="sm" onClick={() => navigate('/users')}>Done</Button>
+          </div>
+        </section>
+      </div>
+    );
   }
 
   if (error) {
@@ -230,7 +280,7 @@ export function UserFormPage() {
         </div>
         <div className="um-form-grid">
           <Input
-            label="Employee ID *"
+            label={isEdit ? 'Employee ID *' : 'Employee ID (automatic)'}
             fieldKey="employeeId"
             value={employeeId}
             error={errors.employeeId}
@@ -238,7 +288,7 @@ export function UserFormPage() {
               setEmployeeId(event.target.value);
               clearError('employeeId');
             }}
-            placeholder="e.g. EMP-1024"
+            placeholder="Given automatically on save"
           />
           <Input
             label="Employee Name *"
@@ -307,26 +357,46 @@ export function UserFormPage() {
               error={errors.username}
               onChange={(event) => {
                 setUsername(event.target.value);
+                setUsernameTyped(true);
                 clearError('username');
               }}
-              placeholder="login username"
+              placeholder="Filled in from the name"
+              hint="Made from the name; you can change it."
             />
           )}
-          <Input
-            label={isEdit ? 'Password (optional)' : 'Password *'}
-            fieldKey="password"
-            type="password"
-            value={password}
-            error={errors.password}
-            onChange={(event) => {
-              setPassword(event.target.value);
-              clearError('password');
-            }}
-            placeholder={isEdit ? 'Leave blank to keep current' : 'Enter password'}
-            hint={passwordRequirements}
-            autoComplete="new-password"
-            passwordToggle
-          />
+          {isEdit ? (
+            <Input
+              label="Password (optional)"
+              fieldKey="password"
+              type="password"
+              value={password}
+              error={errors.password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                clearError('password');
+              }}
+              placeholder="Leave blank to keep current"
+              hint={passwordRequirements}
+              autoComplete="new-password"
+              passwordToggle
+            />
+          ) : (
+            <Input
+              label="First password *"
+              fieldKey="password"
+              type="text"
+              value={password}
+              error={errors.password}
+              onChange={(event) => {
+                setPassword(event.target.value);
+                setPasswordTyped(true);
+                clearError('password');
+              }}
+              placeholder="Filled in from username + mobile"
+              hint="Username + last 4 digits of the mobile. They can change it later in Account security."
+              autoComplete="off"
+            />
+          )}
           <Select
             label="Login Status *"
             value={isActive ? 'active' : 'inactive'}

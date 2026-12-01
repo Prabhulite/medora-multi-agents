@@ -1,115 +1,132 @@
-.login-page {
+/*
+ * Sign-in page, drawn to the supplied design (2000 × 1333 artboard, card 1806 × 1037).
+ * Every size is in design units: --u = card width / 1806, so the page keeps the design's exact proportions
+ * at any screen size. Poppins headings, Montserrat text (Inter if offline).
+ */
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Montserrat:wght@400;500;600&display=swap');
+
+.signin {
+  --card-w: min(90.3vw, 135.5vh, 1806px);
+  --u: calc(var(--card-w) / 1806);
+  --si-green: #035a2c;
+  --si-green-dark: #0b3d20;
+  --si-field-line: #8f9893;
+  --si-ink: #1f2a24;
+  --si-muted: #3f4a52;
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: 1.5rem;
-  background:
-    radial-gradient(circle at top left, rgba(167, 232, 121, 0.18), transparent 28%),
-    radial-gradient(circle at bottom right, rgba(22, 132, 71, 0.12), transparent 32%),
-    #eef5f1;
+  padding: 16px 0;
+  background: #f3f7f5 url('../../assets/medora/login-background.png') center / cover no-repeat;
+  font-family: 'Montserrat', 'Inter', -apple-system, 'Segoe UI', sans-serif;
+  color: var(--si-ink);
 }
 
-.login-shell {
-  width: min(920px, 100%);
-  min-height: 540px;
+.signin__card {
+  width: var(--card-w);
+  height: calc(1037 * var(--u));
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  border-radius: 28px;
+  grid-template-columns: calc(911 * var(--u)) 1fr;
+  border-radius: calc(40 * var(--u));
   overflow: hidden;
   background: #fff;
-  box-shadow: 0 24px 60px rgba(1, 91, 45, 0.16);
-  animation: fadeRise 650ms ease both;
+  box-shadow: 0 calc(24 * var(--u)) calc(70 * var(--u)) rgba(17, 72, 38, 0.13), 0 0 0 1px rgba(17, 72, 38, 0.04);
+  animation: signinRise 600ms ease both;
 }
 
-.login-shell__form,
-.login-shell__brand {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 2.5rem 2rem;
+/* ---------- Left: the designed brand panel ---------- */
+.signin__brand { position: relative; height: 100%; min-height: 0; overflow: hidden; background: #eef8ef; }
+.signin__brand-art { display: block; width: 100%; height: 100%; max-width: none; object-fit: cover; object-position: left top; }
+.signin__sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Right: form ---------- */
+.signin__panel { display: block; padding: calc(129 * var(--u)) calc(68 * var(--u)) 0 calc(112 * var(--u)); background: #fff; }
+.signin__form { width: calc(716 * var(--u)); display: flex; flex-direction: column; }
+.signin__accent { display: block; width: calc(115 * var(--u)); height: calc(10 * var(--u)); margin-left: calc(13 * var(--u)); border-radius: calc(5 * var(--u)); background: linear-gradient(90deg, #8ccf2d, #5fb32a); }
+.signin__form h1 {
+  margin: calc(16 * var(--u)) 0 0; font-family: 'Poppins', 'Inter', sans-serif; font-size: calc(75 * var(--u)); font-weight: 600;
+  letter-spacing: -0.005em; line-height: 1.2; color: var(--si-green-dark);
 }
+.signin__subtitle { margin: calc(14 * var(--u)) 0 0 calc(4 * var(--u)); font-size: calc(33 * var(--u)); font-weight: 500; line-height: 1.3; color: var(--si-muted); }
 
-.login-form {
-  width: min(320px, 100%);
-  display: grid;
-  gap: 1rem;
+.signin__field {
+  display: flex; align-items: center; height: calc(86 * var(--u)); padding: 0 calc(44 * var(--u)) 0 calc(28 * var(--u));
+  border: calc(2.4 * var(--u)) solid var(--si-field-line); border-radius: calc(26 * var(--u)); background: #fff;
+  margin-top: calc(35 * var(--u)); transition: border-color 150ms, box-shadow 150ms;
 }
-
-.login-form h1 {
-  margin: 0;
-  text-align: center;
-  font-size: 2rem;
-  font-weight: 800;
-  color: var(--color-heading);
+.signin__subtitle + .signin__field, .signin__alert + .signin__field { margin-top: calc(81 * var(--u)); }
+.signin__field:focus-within { border-color: #2f8a4c; box-shadow: 0 0 0 calc(5 * var(--u)) rgba(124, 194, 66, 0.2); }
+.signin__field.has-error { border-color: #d64545; }
+.signin__field-icon { display: inline-flex; color: #1b5e33; margin-right: calc(24 * var(--u)); }
+.signin__field-icon svg { width: calc(42 * var(--u)); height: calc(42 * var(--u)); }
+:root .signin__field input {
+  flex: 1; min-width: 0; height: 100%; border: 0 !important; outline: none; background: transparent !important; box-shadow: none !important; padding: 0 !important;
+  font: inherit; font-size: calc(28 * var(--u)); font-weight: 500; color: var(--si-ink);
 }
+.signin__field input::placeholder { color: #3f4a52; font-weight: 500; opacity: 1; }
+:root .signin__eye { display: inline-flex; border: 0 !important; background: none !important; padding: 0 !important; min-height: 0 !important; color: #23312a !important; box-shadow: none !important; }
+.signin__eye svg { width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
+.signin__error { margin: calc(8 * var(--u)) 0 0 calc(6 * var(--u)); color: #c23b3b; font-size: max(12px, calc(22 * var(--u))); }
 
-.login-form__subtitle {
-  margin: -0.35rem 0 0.25rem;
-  text-align: center;
-  color: var(--color-text-secondary);
+.signin__row { display: flex; align-items: center; justify-content: space-between; margin: calc(49 * var(--u)) 0 0 calc(6 * var(--u)); }
+.signin__remember { display: inline-flex; align-items: center; gap: calc(15 * var(--u)); font-size: calc(26.6 * var(--u)); font-weight: 500; color: var(--si-ink); cursor: pointer; }
+.signin__remember input {
+  appearance: none; width: calc(35 * var(--u)); height: calc(35 * var(--u)); margin: 0; border: calc(2.4 * var(--u)) solid #8f9893; border-radius: calc(7 * var(--u));
+  background: #fff; cursor: pointer; display: grid; place-items: center;
 }
-
-.login-form__submit {
-  width: 100%;
-  margin-top: 0.35rem;
-  border-radius: 14px;
+.signin__remember input:checked { background: var(--si-green); border-color: var(--si-green); }
+.signin__remember input:checked::after { content: ''; width: calc(9 * var(--u)); height: calc(17 * var(--u)); border: solid #fff; border-width: 0 calc(3.5 * var(--u)) calc(3.5 * var(--u)) 0; transform: translateY(-8%) rotate(45deg); }
+:root .signin__forgot {
+  border: 0 !important; background: none !important; padding: 0 !important; min-height: 0 !important; box-shadow: none !important; margin-right: calc(14 * var(--u));
+  font: inherit; font-size: calc(27.3 * var(--u)); font-weight: 600; color: #1d6b34 !important; cursor: pointer;
 }
+.signin__forgot:hover { text-decoration: underline; }
+.signin__note { margin: calc(14 * var(--u)) 0 0; padding: calc(12 * var(--u)) calc(16 * var(--u)); border-radius: calc(12 * var(--u)); background: #eef8f0; color: #1d5a32; font-size: max(12px, calc(22 * var(--u))); line-height: 1.45; }
+.signin__alert { margin: calc(24 * var(--u)) 0 0; padding: calc(12 * var(--u)) calc(18 * var(--u)); border-radius: calc(12 * var(--u)); background: #fdecec; color: #a02c2c; font-size: max(12px, calc(24 * var(--u))); border: 1px solid #f4c4c4; }
 
-.login-shell__brand {
-  flex-direction: column;
-  gap: 1rem;
-  text-align: center;
-  color: #fff;
-  background: linear-gradient(165deg, var(--color-primary-soft) 0%, var(--color-primary) 48%, var(--color-brand-deep) 100%);
+:root .signin__submit {
+  margin-top: calc(60 * var(--u)); height: calc(86 * var(--u)); border: calc(2.4 * var(--u)) solid #0a3a1d !important; border-radius: calc(22 * var(--u)) !important;
+  background: #035a2c !important; color: #fff !important; display: inline-flex; align-items: center; justify-content: center; gap: calc(28 * var(--u)); padding: 0 !important;
+  font-family: 'Poppins', 'Inter', sans-serif !important; font-size: calc(33.7 * var(--u)) !important; font-weight: 600; letter-spacing: 0.005em;
+  box-shadow: none !important; transition: background 150ms;
 }
+:root .signin__submit:hover:not(:disabled) { background: #024a24 !important; }
+.signin__submit:disabled { opacity: 0.85; cursor: progress; }
+.signin__submit svg { width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
+.signin__spinner { width: calc(28 * var(--u)); height: calc(28 * var(--u)); border-radius: 50%; border: calc(4 * var(--u)) solid rgba(255, 255, 255, 0.4); border-top-color: #fff; animation: signinSpin 0.8s linear infinite; }
 
-.login-shell__logo {
-  width: min(210px, 70%);
-  height: auto;
-  object-fit: contain;
-  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.18));
+.signin__powered { display: flex; align-items: center; justify-content: center; gap: calc(14 * var(--u)); margin-top: calc(60 * var(--u)); margin-right: calc(32 * var(--u)); font-size: calc(24.5 * var(--u)); font-weight: 500; color: #3c4650; white-space: nowrap; }
+.signin__powered img { height: calc(66 * var(--u)); width: auto; }
+.signin__rule { width: calc(58 * var(--u)); height: calc(3 * var(--u)); background: #5f6a6f; border-radius: 2px; }
+
+@keyframes signinRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes signinSpin { to { transform: rotate(360deg); } }
+
+/* ---------- Tablet / phone: one column; the brand panel becomes a banner (logo + Welcome Back!) ---------- */
+@media (max-width: 900px) {
+  .signin { --card-w: min(100vw - 32px, 560px); --u: calc(var(--card-w) / 900); padding: 16px; }
+  .signin__card { height: auto; grid-template-columns: 1fr; border-radius: 24px; }
+  .signin__brand { height: auto; aspect-ratio: 1146 / 640; }
+  .signin__brand-art { object-position: top; }
+  .signin__panel { padding: 24px 20px 28px; }
+  .signin__form { width: 100%; }
+  .signin__accent { display: none; }
+  .signin__form h1 { margin: 0; font-size: 34px; }
+  .signin__subtitle { font-size: 15px; margin: 8px 0 0; }
+  .signin__field { height: 52px; border-width: 1.5px; border-radius: 14px; padding: 0 16px; margin-top: 16px; }
+  .signin__subtitle + .signin__field, .signin__alert + .signin__field { margin-top: 24px; }
+  .signin__field-icon { margin-right: 12px; }
+  .signin__field-icon svg, .signin__eye svg { width: 22px; height: 22px; }
+  :root .signin__field input { font-size: 16px; }
+  .signin__row { margin-top: 20px; flex-wrap: wrap; gap: 10px; }
+  .signin__remember, :root .signin__forgot { font-size: 15px; }
+  .signin__remember input { width: 20px; height: 20px; border-width: 1.5px; border-radius: 5px; }
+  .signin__remember input:checked::after { width: 5px; height: 10px; border-width: 0 2px 2px 0; }
+  :root .signin__submit { height: 52px; margin-top: 24px; border-radius: 14px !important; font-size: 18px !important; gap: 12px; border-width: 1.5px !important; }
+  .signin__submit svg { width: 22px; height: 22px; }
+  .signin__powered { margin-top: 28px; font-size: 14px; gap: 8px; }
+  .signin__powered img { height: 28px; }
+  .signin__rule { width: 28px; height: 2px; }
+  .signin__error, .signin__note, .signin__alert { font-size: 13px; }
 }
-
-.login-shell__brand h2 {
-  margin: 0;
-  color: #fff;
-  font-size: clamp(1.8rem, 2.4vw, 2.3rem);
-  font-weight: 800;
-}
-
-.login-shell__brand p {
-  margin: 0;
-  max-width: 30ch;
-  color: rgba(255, 255, 255, 0.92);
-  font-size: 0.98rem;
-  line-height: 1.65;
-}
-
-@keyframes fadeRise {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (max-width: 860px) {
-  .login-shell {
-    grid-template-columns: 1fr;
-    min-height: auto;
-  }
-
-  .login-shell__brand {
-    padding: 2rem 1.5rem;
-  }
-
-  .login-shell__form {
-    padding: 2rem 1.5rem 2.25rem;
-  }
-}
-
-.login-shell__hospital { margin: 10px 0 0; font-size: 26px; letter-spacing: .02em; }
-.login-shell__hospital-logo { max-height: 80px; max-width: 220px; object-fit: contain; }
+@media (prefers-reduced-motion: reduce) { .signin__card { animation: none; } }

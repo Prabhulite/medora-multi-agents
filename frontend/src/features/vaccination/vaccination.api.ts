@@ -1,7 +1,9 @@
 import { api } from '../../lib/api';
 
 export interface Vaccine { id: number; code: string; name: string; isActive: boolean; price: number | null }
-export interface Immunization { id: number; patientId: number; mrdNumber: string; firstName: string; lastName: string | null; vaccineId: number; vaccineName: string; doseNumber: number; administeredOn: string; nextDueOn: string | null; lotNumber: string | null; remarks: string | null }
+export interface Immunization { id: number; patientId: number; mrdNumber: string; firstName: string; lastName: string | null; vaccineId: number; vaccineName: string; doseNumber: number; administeredOn: string; nextDueOn: string | null; lotNumber: string | null; remarks: string | null;
+  /** The bill made with it (null = not billed). */
+  invoiceId?: number | null; invoiceNumber?: string | null; billTotal?: number | null; billPaid?: number | null; billBalance?: number | null }
 export const vaccinationApi = {
   async catalog() { return (await api.get<{ data: Vaccine[] }>('/vaccination/vaccines')).data.data; },
   async records() { return (await api.get<{ data: Immunization[] }>('/vaccination/records')).data.data; },

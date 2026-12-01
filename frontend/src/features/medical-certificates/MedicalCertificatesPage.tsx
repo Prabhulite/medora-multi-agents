@@ -3,7 +3,6 @@ import { Alert } from '../../components/ui/Alert';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
-import { PageHeader } from '../../components/ui/PageHeader';
 import { PatientSearchField } from '../../components/ui/PatientSearchField';
 import { getErrorMessage } from '../../lib/api';
 import { hasPermission } from '../../lib/permissions';
@@ -238,13 +237,16 @@ export function MedicalCertificatesPage() {
   const paperSelect = <label className="mcert-paper">Paper<select value={paper} onChange={(e) => setPaper(e.target.value as Paper)}><option value="A4">A4</option><option value="A5">A5</option></select></label>;
 
   return <div className="mcert">
-    <PageHeader title="Medical certificates" subtitle="Issue sick leave, fitness and other clinical certificates from managed templates." actions={paperSelect} />
     {error && <Alert tone="error">{error}</Alert>}
     {notice && <Alert tone="success">{notice}</Alert>}
-    <div className="mcert-tabs" role="tablist">
-      {canIssue && <button type="button" role="tab" aria-selected={tab === 'issue'} className={tab === 'issue' ? 'is-active' : ''} onClick={() => setTab('issue')}>Issue certificate</button>}
-      <button type="button" role="tab" aria-selected={tab === 'issued'} className={tab === 'issued' ? 'is-active' : ''} onClick={() => setTab('issued')}>Issued certificates</button>
-      <button type="button" role="tab" aria-selected={tab === 'templates'} className={tab === 'templates' ? 'is-active' : ''} onClick={() => setTab('templates')}>Templates</button>
+    <h1 className="mcert-sr-only">Medical certificates</h1>
+    <div className="mcert-toolbar">
+      <div className="mcert-views" role="group" aria-label="Certificate views">
+        {canIssue && <button type="button" aria-pressed={tab === 'issue'} className={tab === 'issue' ? 'is-active' : ''} onClick={() => setTab('issue')}>Issue certificate</button>}
+        <button type="button" aria-pressed={tab === 'issued'} className={tab === 'issued' ? 'is-active' : ''} onClick={() => setTab('issued')}>Issued certificates</button>
+        <button type="button" aria-pressed={tab === 'templates'} className={tab === 'templates' ? 'is-active' : ''} onClick={() => setTab('templates')}>Templates</button>
+      </div>
+      {paperSelect}
     </div>
 
     {tab === 'issue' && canIssue && <div className="mcert-split">
@@ -311,7 +313,7 @@ export function MedicalCertificatesPage() {
 
     {tab === 'templates' && <div className="mcert-split">
       <section className="mcert-card">
-        <h2>Templates</h2>
+        <div className="mcert-templates-head"><h2>Templates</h2>{canManageTemplates ? <Button size="sm" onClick={() => { setEditingTemplate(null); setTemplateForm(blankTemplate); }}>+ Add template</Button> : null}</div>
         {loadingRefs ? <p>Loading templates…</p> : templates.length === 0 ? <p className="mcert-empty">No templates yet.</p> :
           <ul className="mcert-template-list">{templates.map((t) => <li key={t.id} className={t.isActive ? '' : 'is-inactive'}>
             <div><strong>{t.name}</strong> <small>{t.code} · {CERTIFICATE_TYPE_LABELS[t.certificateType]}</small>{t.description && <p>{t.description}</p>}</div>

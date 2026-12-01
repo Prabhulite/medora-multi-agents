@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { PrintDocument } from '../../components/print/PrintDocument';
+import { PrintDocument, printThen } from '../../components/print/PrintDocument';
 import { PatientSearchField } from '../../components/ui/PatientSearchField';
 import { getErrorMessage } from '../../lib/api';
 import { opConsultApi, type RecentRx, type RxDetail } from '../op-consult/opConsult.api';
@@ -18,7 +18,7 @@ export function PrescriptionsPage() {
   useEffect(() => { void opConsultApi.recentRx().then(setRecent).catch((e) => { setRecent([]); setError(getErrorMessage(e, 'Unable to load recent prescriptions')); }); }, []);
   useEffect(() => {
     if (!printing) return;
-    const timer = window.setTimeout(() => { window.print(); void opConsultApi.markPrinted(printing.id).catch(() => undefined); setPrinting(null); }, 150);
+    const timer = window.setTimeout(() => { printThen(() => { void opConsultApi.markPrinted(printing.id).catch(() => undefined); setPrinting(null); }); }, 150);
     return () => window.clearTimeout(timer);
   }, [printing]);
   const print = (id: number) => void opConsultApi.rx(id).then(setPrinting).catch((e) => setError(getErrorMessage(e, 'Unable to load prescription')));
@@ -29,7 +29,7 @@ export function PrescriptionsPage() {
       <h2>Recent prescriptions</h2>
       {error ? <p className="rx-page__error">{error}</p> : null}
       {recent === null ? <p className="rx-page__muted">Loading…</p> : recent.length === 0 ? <p className="rx-page__muted">No prescriptions yet.</p> : <table>
-        <thead><tr><th>Rx No</th><th>Date</th><th>Patient</th><th>Doctor</th><th>Diagnosis</th><th>Medicines</th><th /></tr></thead>
+        <thead><tr><th>Prescription No</th><th>Date</th><th>Patient</th><th>Doctor</th><th>Diagnosis</th><th>Medicines</th><th /></tr></thead>
         <tbody>{recent.map((rx) => <tr key={rx.id} className={rx.status === 'cancelled' ? 'is-cancelled' : ''}>
           <td><strong>{rx.rxNumber}</strong>{rx.status === 'cancelled' ? <small> cancelled</small> : null}</td>
           <td>{when(rx.createdAt)}</td>

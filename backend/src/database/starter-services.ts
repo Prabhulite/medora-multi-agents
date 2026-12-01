@@ -2,6 +2,10 @@ import type { DataSource } from 'typeorm';
 import { Department, ServiceCategory, ServiceMaster } from './entities/index.js';
 
 // Starter catalog only. Prices are deliberately placeholders and must be reviewed locally.
+/** Description of a starter service whose price was never set; the OP bill refuses it until a real price is saved. */
+export const STARTER_PLACEHOLDER_NOTE = 'Starter catalog: placeholder price';
+/** Lab tests and scans are billed from the Laboratory / Radiology screens at their catalog price, so these start switched off. */
+const BILLED_FROM_LAB_OR_IMAGING = new Set<string>(['Blood glucose test', 'Complete blood count (CBC)', 'Urine routine examination', 'HbA1c', 'Lipid profile', 'Liver function test', 'Kidney function test', 'Thyroid profile', 'X-ray chest', 'Ultrasound abdomen', 'CT scan', 'MRI scan']);
 const STARTER_SERVICES = [
   ['OP registration', 'consultation', 'front_office', 'OP'],
   ['General physician consultation', 'consultation', 'clinical', 'OP'],
@@ -59,8 +63,8 @@ export async function seedStarterServices(dataSource: DataSource): Promise<numbe
       billingApplicable: careType,
       defaultPrice: String((index % 3) + 1),
       taxPercent: null,
-      description: 'Starter catalog: placeholder price; review before patient billing.',
-      isActive: true,
+      description: `${STARTER_PLACEHOLDER_NOTE}; review before patient billing.`,
+      isActive: !BILLED_FROM_LAB_OR_IMAGING.has(serviceName),
       allowDiscount: true,
       defaultDiscountPercent: null,
       allowQuantity: true,

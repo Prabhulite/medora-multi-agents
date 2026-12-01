@@ -9,6 +9,10 @@ export class LaboratoryTest {
   @Column({ type: 'varchar', length: 40, default: 'routine' }) priority!: 'routine' | 'urgent' | 'stat';
   @Column({ name: 'turnaround_hours', type: 'int', unsigned: true, default: 24 }) turnaroundHours!: number;
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 }) price!: string;
+  /** GST % included in the price (null / 0 = exempt). */
+  @Column({ name: 'gst_rate', type: 'decimal', precision: 5, scale: 2, nullable: true }) gstRate!: string | null;
+  /** Parameters measured by this test (empty = single result box). */
+  @Column({ type: 'json', nullable: true }) parameters!: Array<{ name: string; unit: string | null; low: number | null; high: number | null; range: string | null }> | null;
   @Column({ name: 'is_active', type: 'boolean', default: true }) isActive!: boolean;
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' }) createdAt!: Date;
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamp' }) updatedAt!: Date;

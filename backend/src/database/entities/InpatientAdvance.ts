@@ -5,7 +5,7 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 
 export class InpatientAdvance {
   @PrimaryGeneratedColumn({ unsigned: true }) id!: number;
   @Column({ name: 'account_id', type: 'int', unsigned: true }) accountId!: number;
-  @Column({ name: 'admission_id', type: 'int', unsigned: true }) admissionId!: number;
+  @Column({ name: 'admission_id', type: 'int', unsigned: true, nullable: true }) admissionId!: number | null;
   @Column({ name: 'receipt_number', type: 'varchar', length: 40 }) receiptNumber!: string;
   @Column({ type: 'decimal', precision: 14, scale: 2 }) amount!: string;
   @Column({ type: 'varchar', length: 30 }) method!: string;

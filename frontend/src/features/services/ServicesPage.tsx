@@ -18,6 +18,8 @@ import { hasPermission } from '../../lib/permissions';
 import type { ServiceMaster } from '../../types';
 import { useAuth } from '../auth/AuthContext';
 import { servicesApi } from './services.api';
+import { ServiceCategoriesPanel } from './ServiceCategoriesPanel';
+import './ServicesPage.css';
 
 function formatPrice(value: number) {
   return new Intl.NumberFormat('en-IN', {
@@ -27,16 +29,20 @@ function formatPrice(value: number) {
   }).format(value);
 }
 
-export function ServicesPage() {
+/** embedded: shown as the Services tab of the Price List page (no page title of its own). */
+export function ServicesPage({ embedded = false }: { embedded?: boolean } = {}) {
   const navigate = useNavigate();
   const { user } = useAuth();
   const [services, setServices] = useState<ServiceMaster[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<ServiceMaster | null>(null);
+  const [showCategories, setShowCategories] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   const canCreate = hasPermission(user, 'services.create');
+  const canViewCategories = hasPermission(user, 'service_categories.view');
+  const canEditCategories = hasPermission(user, 'service_categories.create') && hasPermission(user, 'service_categories.update');
   const canUpdate = hasPermission(user, 'services.update');
   const canDelete = hasPermission(user, 'services.delete');
 
@@ -161,16 +167,20 @@ export function ServicesPage() {
   return (
     <div>
       <PageHeader
-        title="Service Master"
+        title={embedded ? '' : 'Service Master'}
         subtitle="Maintain billable hospital services, categories, and pricing."
         actions={
-          canCreate ? (
-            <Button size="sm" onClick={() => navigate('/services/new')}>
-              Add Service
-            </Button>
-          ) : undefined
+          <>
+            {canViewCategories ? <Button size="sm" variant="secondary" onClick={() => setShowCategories(true)}>Manage categories</Button> : null}
+            {canCreate ? (
+              <Button size="sm" onClick={() => navigate('/services/new')}>
+                Add Service
+              </Button>
+            ) : null}
+          </>
         }
       />
+      {showCategories ? <ServiceCategoriesPanel canEdit={canEditCategories} onClose={() => setShowCategories(false)} onChanged={() => undefined} /> : null}
 
       {error ? <Alert tone="error">{error}</Alert> : null}
       <Table

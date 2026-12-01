@@ -1,12 +1,14 @@
 import { AppDataSource } from '../../../config/data-source.js';
+import { moveEmergencyBillsToAdmission } from '../../inpatient-billing/inpatient-billing.service.js';
 import { IsNull } from 'typeorm';
-import { Admission, AdmissionHomeMedicationReview, Bed, BedTransfer, Department, DischargeHomeMedicationReview, DischargeMedicationReview, Doctor, HomeMedication, MedicationAdministration, NursingCarePlan, NursingCarePlanReview, NursingHandoff, NursingHandoffAssignment, NursingHandoffEscalation, NursingObservation, Patient, PatientAuditLog, Prescription, Ward, Medication, User, UserNotification } from '../../../database/entities/index.js';
+import { Admission, AdmissionHomeMedicationReview, Bed, BedTransfer, Department, DischargeHomeMedicationReview, DischargeMedicationReview, Doctor, HomeMedication, MedicationAdministration, NursingCarePlan, NursingCarePlanReview, NursingHandoff, NursingHandoffAssignment, NursingHandoffEscalation, NursingObservation, Patient, PatientAuditLog, PatientVisit, Prescription, Ward, Medication, User, UserNotification } from '../../../database/entities/index.js';
+import { ADMITTED_NOTE, closeOpVisit } from '../../visits/services/op-checkout.js';
 import { assertNoRecordedAllergy } from '../../clinical/services/allergy-check.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/AppError.js';
 import { nextMonthlyNumber } from '../../patients/services/number-sequence.service.js';
 import type { CreateAdmissionInput } from '../validators/inpatient.validators.js';
 import type { z } from 'zod';
-import { admissionMedicationReviewSchema, closeCarePlanSchema, continueCarePlanSchema, createCarePlanSchema, createNursingHandoffSchema, dischargeSummarySchema, escalateNursingHandoffSchema, medicationAdministrationSchema, nursingObservationSchema, reassignNursingHandoffSchema, transferBedSchema } from '../validators/inpatient.validators.js';
+import { admissionMedicationReviewSchema, closeCarePlanSchema, continueCarePlanSchema, createCarePlanSchema, createNursingHandoffSchema, dischargeSummaryEditSchema, dischargeSummarySchema, escalateNursingHandoffSchema, medicationAdministrationSchema, nursingObservationSchema, reassignNursingHandoffSchema, transferBedSchema } from '../validators/inpatient.validators.js';
 
 function carePlanResponse(plan: NursingCarePlan | null) {
   if (!plan) throw new NotFoundError('Care plan not found');
@@ -19,6 +21,40 @@ const medicationAdministrationResponse = (row: MedicationAdministration | null) 
 const transferResponse = (row: BedTransfer | null) => row ? { ...row, transferredBy: staffReference(row.transferredBy) } : null;
 const observationResponse = (row: NursingObservation) => ({ ...row, recordedBy: staffReference(row.recordedBy) });
 const handoffResponse = (row: NursingHandoff) => { const { outgoingBy, recipient, acknowledgedBy, closedOnDischargeBy, ...fields } = row; return { ...fields, outgoingBy: staffReference(outgoingBy), recipient: staffReference(recipient), acknowledgedBy: staffReference(acknowledgedBy), closedOnDischargeBy: staffReference(closedOnDischargeBy) }; };
+
+type Manager = typeof AppDataSource.manager;
+
+/**
+ * Bed numbers are unique across the whole hospital, so "bed 101" always means one bed.
+ * Switched-off beds keep their number too (they can be switched back on).
+ */
+async function assertBedNumbersFree(manager: Manager, numbers: string[], exceptBedId?: number) {
+  if (!numbers.length) return;
+  const rows: Array<{ number: string; wardName: string }> = await manager.query(
+    `SELECT b.number AS number, w.name AS wardName FROM beds b JOIN wards w ON w.id = b.ward_id
+      WHERE LOWER(b.number) IN (?) ${exceptBedId ? 'AND b.id <> ?' : ''}`,
+    exceptBedId ? [numbers.map((n) => n.toLowerCase()), exceptBedId] : [numbers.map((n) => n.toLowerCase())],
+  );
+  if (rows.length) throw new ConflictError(`Bed ${rows.map((r) => `${r.number} (${r.wardName})`).join(', ')} already exists. Bed numbers must be different in every ward.`);
+}
+
+/** Beds that any record points at: admissions, transfers, charges, rates, or any other table linked to beds. */
+async function bedsWithHistory(manager: Manager, bedIds: number[]): Promise<Set<number>> {
+  const used = new Set<number>();
+  if (!bedIds.length) return used;
+  const links: Array<{ t: string; c: string }> = await manager.query(
+    `SELECT TABLE_NAME AS t, COLUMN_NAME AS c FROM information_schema.KEY_COLUMN_USAGE
+      WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'beds' AND REFERENCED_COLUMN_NAME = 'id'`,
+  );
+  const known = [['admissions', 'bed_id'], ['bed_transfers', 'from_bed_id'], ['bed_transfers', 'to_bed_id'], ['inpatient_charges', 'bed_id'], ['inpatient_room_tariffs', 'bed_id']];
+  const pairs = new Map<string, [string, string]>();
+  for (const [t, c] of [...known, ...links.map((l) => [l.t, l.c])]) pairs.set(`${t}.${c}`, [t, c]);
+  for (const [t, c] of pairs.values()) {
+    const rows: Array<{ id: number }> = await manager.query(`SELECT DISTINCT \`${c}\` AS id FROM \`${t}\` WHERE \`${c}\` IN (?)`, [bedIds]).catch(() => []);
+    for (const r of rows) used.add(Number(r.id));
+  }
+  return used;
+}
 
 export const inpatientService = {
   async nursingHandoffContext(handoffId: number) {
@@ -327,7 +363,7 @@ export const inpatientService = {
       `SELECT study_name AS studyName, impression, reported_at AS reportedAt FROM radiology_orders
        WHERE patient_id = ? AND ordered_at BETWEEN ? AND ? AND cancelled_at IS NULL AND reported_at IS NOT NULL ORDER BY ordered_at ASC, id ASC LIMIT 100`, [patientId, from, to]);
     const surgeries = await q(
-      `SELECT s.procedure, s.completed_at AS completedAt, s.started_at AS startedAt, s.outcome_note AS outcome, d.name AS surgeonName FROM surgery_cases s
+      `SELECT s.procedure, s.completed_at AS completedAt, s.started_at AS startedAt, s.outcome_note AS outcome, s.anaesthesia_type AS anaesthesiaType, s.operative_notes AS operativeNotes, s.implants, d.name AS surgeonName FROM surgery_cases s
        LEFT JOIN doctor_master d ON d.id = s.surgeon_id WHERE s.patient_id = ? AND s.status = 'completed' AND COALESCE(s.started_at, s.planned_start) BETWEEN ? AND ?
        ORDER BY s.started_at ASC, s.id ASC`, [patientId, from, to]);
     const ms = to.getTime() - new Date(from).getTime();
@@ -411,7 +447,113 @@ export const inpatientService = {
     });
   },
   async wards() { return AppDataSource.getRepository(Ward).find({ where: { isActive: true }, relations: { beds: true }, order: { name: 'ASC' } }); },
+  /** All wards (also switched-off ones) with all their beds, for the ward setup screen. */
+  async wardsForSetup() {
+    const wards = await AppDataSource.getRepository(Ward).find({ relations: { beds: true }, order: { name: 'ASC' } });
+    const used = await bedsWithHistory(AppDataSource.manager, wards.flatMap((w) => (w.beds ?? []).map((b) => b.id)));
+    return wards.map((w) => ({ ...w, beds: [...(w.beds ?? [])].sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true })).map((b) => ({ ...b, canDelete: b.status !== 'occupied' && !used.has(b.id) })) }));
+  },
+  /** Removes a bed added by mistake. A bed that any patient, transfer, charge or rate ever used can only be switched off. */
+  async deleteBed(id: number) {
+    return AppDataSource.transaction(async (manager) => {
+      const bed = await manager.getRepository(Bed).createQueryBuilder('b').setLock('pessimistic_write').where('b.id = :id', { id }).getOne();
+      if (!bed) throw new NotFoundError('Bed not found');
+      if (bed.status === 'occupied' || (await bedsWithHistory(manager, [id])).has(id)) throw new ConflictError(`Bed ${bed.number} has patient or billing history, so it cannot be deleted; switch it off instead`);
+      await manager.getRepository(Bed).delete({ id });
+      return { id, number: bed.number };
+    });
+  },
+  async createWard(input: { code: string; name: string; wardType: string; floor: number }) {
+    const repo = AppDataSource.getRepository(Ward);
+    if (await repo.exist({ where: { code: input.code } })) throw new ConflictError('A ward with this code already exists');
+    return repo.save(repo.create({ code: input.code, name: input.name, wardType: input.wardType, floor: input.floor, isActive: true }));
+  },
+  async updateWard(id: number, input: { name?: string; wardType?: string; floor?: number; isActive?: boolean }) {
+    return AppDataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(Ward);
+      const ward = await repo.createQueryBuilder('w').setLock('pessimistic_write').where('w.id = :id', { id }).getOne();
+      if (!ward) throw new NotFoundError('Ward not found');
+      if (input.isActive === false && await manager.getRepository(Bed).exist({ where: { wardId: id, status: 'occupied' } })) throw new ConflictError('Shift the admitted patients to another ward before switching this ward off');
+      Object.assign(ward, Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)));
+      return repo.save(ward);
+    });
+  },
+  async addBeds(wardId: number, numbers: string[]) {
+    return AppDataSource.transaction(async (manager) => {
+      const ward = await manager.getRepository(Ward).findOne({ where: { id: wardId } });
+      if (!ward) throw new NotFoundError('Ward not found');
+      const repeated = numbers.filter((n, i) => numbers.findIndex((m) => m.toLowerCase() === n.toLowerCase()) !== i);
+      if (repeated.length) throw new ConflictError(`Bed ${[...new Set(repeated)].join(', ')} is listed twice`);
+      await assertBedNumbersFree(manager, numbers);
+      return manager.getRepository(Bed).save(numbers.map((number) => manager.getRepository(Bed).create({ wardId, number, status: 'available', isActive: true })));
+    });
+  },
+  async updateBed(id: number, input: { number?: string; status?: 'available' | 'maintenance'; isActive?: boolean }) {
+    return AppDataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(Bed);
+      const bed = await repo.createQueryBuilder('b').setLock('pessimistic_write').where('b.id = :id', { id }).getOne();
+      if (!bed) throw new NotFoundError('Bed not found');
+      if (bed.status === 'occupied' && (input.status !== undefined || input.isActive === false)) throw new ConflictError('This bed has a patient; discharge or transfer them first');
+      if (input.number && input.number.toLowerCase() !== bed.number.toLowerCase()) await assertBedNumbersFree(manager, [input.number], bed.id);
+      if (input.number !== undefined) bed.number = input.number;
+      if (input.status !== undefined) bed.status = input.status;
+      if (input.isActive !== undefined) bed.isActive = input.isActive;
+      return repo.save(bed);
+    });
+  },
   async beds() { return AppDataSource.getRepository(Bed).find({ where: { isActive: true }, relations: { ward: true }, order: { status: 'ASC', number: 'ASC' } }); },
+  /**
+   * What each admitted patient still owes, for the "Dues" button on the admissions list:
+   * - runningBill: this stay's charges − discount + tax − advances, while the inpatient bill is not yet final
+   *   (once final, it is an invoice and counted below);
+   * - invoiceBalance / unpaidInvoices: every open or part-paid bill of the patient (OP, pharmacy, final inpatient bill);
+   * - advanceCredit: advance paid beyond the running charges (money the hospital holds for the patient).
+   */
+  async admissionDues(admissionIds: number[]) {
+    const ids = [...new Set(admissionIds.filter((id) => Number.isInteger(id) && id > 0))].slice(0, 500);
+    if (!ids.length) return [];
+    const toCents = (v: unknown) => Math.round(Number(v ?? 0) * 100);
+    const admissions: Array<{ id: number; patientId: number }> = await AppDataSource.query('SELECT id, patient_id AS patientId FROM admissions WHERE id IN (?)', [ids]);
+    if (!admissions.length) return [];
+    const accounts: Array<{ id: number; admissionId: number; status: string; discount: string; tax: string }> = await AppDataSource.query('SELECT id, admission_id AS admissionId, status, discount, tax FROM inpatient_billing_accounts WHERE admission_id IN (?)', [ids]);
+    const accountIds = accounts.map((a) => a.id);
+    const sumBy = async (table: string) => new Map<number, number>(accountIds.length
+      ? (await AppDataSource.query(`SELECT account_id AS accountId, SUM(amount) AS total FROM \`${table}\` WHERE status = 'active' AND account_id IN (?) GROUP BY account_id`, [accountIds]) as Array<{ accountId: number; total: string }>).map((r) => [Number(r.accountId), toCents(r.total)])
+      : []);
+    const charges = await sumBy('inpatient_charges');
+    const advances = await sumBy('inpatient_advances');
+    // Pharmacy part: medicines on this stay's bill (ward issues + counter / emergency issues).
+    const pharmacyOnBill = new Map<number, number>(accountIds.length
+      ? (await AppDataSource.query("SELECT account_id AS accountId, SUM(amount) AS total, COUNT(*) AS n FROM inpatient_charges WHERE status = 'active' AND category = 'pharmacy' AND account_id IN (?) GROUP BY account_id", [accountIds]) as Array<{ accountId: number; total: string }>).map((r) => [Number(r.accountId), toCents(r.total)])
+      : []);
+    const patientIds = [...new Set(admissions.map((a) => Number(a.patientId)))];
+    const invoices = new Map<number, { count: number; cents: number }>((await AppDataSource.query(
+      "SELECT patient_id AS patientId, COUNT(*) AS n, SUM(balance_amount) AS balance FROM invoices WHERE status IN ('open', 'partially_paid') AND balance_amount > 0 AND patient_id IN (?) GROUP BY patient_id", [patientIds],
+    ) as Array<{ patientId: number; n: string; balance: string }>).map((r) => [Number(r.patientId), { count: Number(r.n), cents: toCents(r.balance) }]));
+    // Unpaid pharmacy counter bills (part of the unpaid bills above, shown on their own too).
+    const pharmacyInvoices = new Map<number, number>((await AppDataSource.query(
+      "SELECT patient_id AS patientId, SUM(balance_amount) AS balance FROM invoices WHERE status IN ('open', 'partially_paid') AND balance_amount > 0 AND notes LIKE 'Pharmacy bill%' AND patient_id IN (?) GROUP BY patient_id", [patientIds],
+    ) as Array<{ patientId: number; balance: string }>).map((r) => [Number(r.patientId), toCents(r.balance)]));
+    return admissions.map(({ id, patientId }) => {
+      const account = accounts.find((a) => Number(a.admissionId) === Number(id));
+      let runningCents = 0, creditCents = 0;
+      if (account && account.status !== 'finalized') {
+        const net = Math.max(0, (charges.get(Number(account.id)) ?? 0) - toCents(account.discount) + toCents(account.tax));
+        const diff = net - (advances.get(Number(account.id)) ?? 0);
+        runningCents = Math.max(0, diff); creditCents = Math.max(0, -diff);
+      }
+      const inv = invoices.get(Number(patientId)) ?? { count: 0, cents: 0 };
+      const pharmacyStayCents = account && account.status !== 'finalized' ? pharmacyOnBill.get(Number(account.id)) ?? 0 : 0;
+      const pharmacyBillsCents = pharmacyInvoices.get(Number(patientId)) ?? 0;
+      return {
+        admissionId: Number(id), patientId: Number(patientId),
+        runningBill: runningCents / 100, invoiceBalance: inv.cents / 100, unpaidInvoices: inv.count,
+        advanceCredit: creditCents / 100, totalDue: (runningCents + inv.cents) / 100,
+        // Pharmacy: medicines on this stay's running bill (paid at discharge) + unpaid pharmacy counter bills.
+        pharmacyOnStayBill: pharmacyStayCents / 100, pharmacyUnpaidBills: pharmacyBillsCents / 100, pharmacyDue: (pharmacyStayCents + pharmacyBillsCents) / 100,
+      };
+    });
+  },
   async admissions(filters: { status?: string; patientId?: number }) {
     return AppDataSource.getRepository(Admission).find({ where: { ...(filters.status ? { status: filters.status as Admission['status'] } : {}), ...(filters.patientId ? { patientId: filters.patientId } : {}) }, relations: { patient: true, bed: { ward: true }, doctor: true, department: true }, order: { admittedAt: 'DESC' } });
   },
@@ -429,12 +571,24 @@ export const inpatientService = {
       const bed = await manager.getRepository(Bed).createQueryBuilder('bed').setLock('pessimistic_write').leftJoinAndSelect('bed.ward', 'ward').where('bed.id = :id', { id: input.bedId }).andWhere('bed.is_active = 1').getOne();
       if (!bed) throw new NotFoundError('Bed not found');
       if (bed.status !== 'available') throw new ConflictError('Bed is not available');
+      // A switched-off ward takes no new patients (its beds stay listed in Ward setup only).
+      if (bed.ward && !bed.ward.isActive) throw new ConflictError(`${bed.ward.name} is switched off; choose a bed in another ward`);
       if (input.doctorId && !(await manager.getRepository(Doctor).findOne({ where: { id: input.doctorId, isActive: true } }))) throw new ValidationError('Doctor is invalid or inactive');
       if (input.departmentId && !(await manager.getRepository(Department).findOne({ where: { id: input.departmentId, isActive: true } }))) throw new ValidationError('Department is invalid or inactive');
       const admission = manager.getRepository(Admission).create({ admissionNumber: await nextMonthlyNumber(manager, 'IP'), patientId: input.patientId, bedId: input.bedId, doctorId: input.doctorId ?? null, departmentId: input.departmentId ?? null, admittedAt: new Date(), status: 'admitted', reason: input.reason ?? null, createdById: userId });
       bed.status = 'occupied'; await manager.getRepository(Bed).save(bed);
       const saved = await manager.getRepository(Admission).save(admission);
+      // Came from the ER (still there): the ER running bill moves onto this inpatient bill.
+      await moveEmergencyBillsToAdmission(manager, saved.id, userId);
       await manager.getRepository(PatientAuditLog).save({ patientId: patient.id, action: 'inpatient_admitted', changedById: userId, changeSummary: `Patient admitted: ${saved.admissionNumber}`, beforeData: null, afterData: JSON.stringify({ admissionId: saved.id, bedId: saved.bedId }) });
+      // Admitted from OPD: the patient's open OP visit closes, so they leave the OPD and doctor queues.
+      const openVisits = await manager.getRepository(PatientVisit).createQueryBuilder('visit').setLock('pessimistic_write')
+        .where('visit.patient_id = :patientId AND visit.visit_type = :op AND visit.checked_out_at IS NULL', { patientId: patient.id, op: 'OP' })
+        .andWhere('visit.status NOT IN (:...closed)', { closed: ['cancelled', 'completed'] }).getMany();
+      for (const visit of openVisits) {
+        visit.notes = [visit.notes, `${ADMITTED_NOTE} ${saved.admissionNumber}`].filter(Boolean).join('\n').slice(0, 2000);
+        await closeOpVisit(manager, visit, userId, `OP visit ${visit.opNumber || visit.visitNumber} closed: patient admitted (${saved.admissionNumber})`);
+      }
       return saved;
     });
   },
@@ -477,6 +631,9 @@ export const inpatientService = {
         await homeReviewRepo.save(homeReviewRepo.create({ admissionId: id, homeMedicationId: home.id, medicineName: home.medicineName, dosage: home.dosage, frequency: home.frequency, route: home.route, source: home.source, sourceDetail: home.sourceDetail, decision: decision.decision, instructions: decision.decision === 'continue' ? decision.instructions : null, reason: decision.decision === 'stop' ? decision.reason : null, changeReason: decision.decision === 'continue' && changedFromHoldOrStop ? decision.changeReason ?? null : null, reviewedById: userId, reviewedAt }));
         if (decision.decision === 'stop') { home.isCurrent = false; home.ceasedAt = reviewedAt; home.ceasedById = userId; home.cessationReason = decision.reason; await homeRepo.save(home); }
       }
+      // Take-home medicines are checked against the patient's recorded allergies, like any prescription.
+      const takeHome = summary.details?.medications ?? [];
+      if (takeHome.length) await assertNoRecordedAllergy(manager, admission.patientId, takeHome.map((m) => m.medicineName));
       admission.status = 'discharged'; admission.dischargedAt = reviewedAt; admission.medicationsReviewedAt = reviewedAt; admission.medicationsReviewedById = userId; bed.status = 'available'; admission.dischargeSummary = summary.dischargeSummary; admission.dischargeDiagnosis = summary.dischargeDiagnosis ?? null; admission.dischargeMedications = summary.dischargeMedications ?? null; admission.followUpInstructions = summary.followUpInstructions ?? null; admission.dischargeDetails = summary.details ?? null; admission.dischargedById = userId;
       const pendingHandoffs = await manager.getRepository(NursingHandoff).createQueryBuilder('handoff').setLock('pessimistic_write').where('handoff.admission_id = :admissionId AND handoff.acknowledged_at IS NULL AND handoff.closed_on_discharge_at IS NULL', { admissionId: id }).getMany();
       for (const handoff of pendingHandoffs) {
@@ -487,6 +644,27 @@ export const inpatientService = {
       await manager.getRepository(Admission).save(admission); await manager.getRepository(Bed).save(bed);
       await manager.getRepository(PatientAuditLog).save({ patientId: admission.patientId, action: 'inpatient_discharged', changedById: userId, changeSummary: `Admission discharged with medication review: ${admission.admissionNumber}`, beforeData: JSON.stringify({ admissionId: id, status: previousStatus }), afterData: JSON.stringify({ admissionId: id, medicationReview: activePrescriptions.map((prescription) => ({ prescriptionId: prescription.id, decision: decisions.get(prescription.id)!.decision })), homeMedicationReview: activeHomeMedications.map((home) => ({ homeMedicationId: home.id, decision: homeDecisions.get(home.id)!.decision })) }) });
       return manager.getRepository(Admission).findOne({ where: { id }, relations: { patient: true, bed: { ward: true }, doctor: true, department: true } });
+    });
+  },
+
+  /** Correct the printed discharge summary after discharge. The text before the change is kept in the patient's audit log. */
+  async updateDischargeSummary(id: number, input: z.infer<typeof dischargeSummaryEditSchema>, userId: number | null) {
+    return AppDataSource.transaction(async (manager) => {
+      const admission = await manager.getRepository(Admission).createQueryBuilder('admission').setLock('pessimistic_write').where('admission.id = :id', { id }).getOne();
+      if (!admission) throw new NotFoundError('Admission not found');
+      if (admission.status !== 'discharged') throw new ConflictError('The patient is not discharged yet; fill the summary in the discharge form');
+      const takeHome = input.details?.medications ?? [];
+      if (takeHome.length) await assertNoRecordedAllergy(manager, admission.patientId, takeHome.map((m) => m.medicineName));
+      const snapshot = () => ({ dischargeSummary: admission.dischargeSummary, dischargeDiagnosis: admission.dischargeDiagnosis, dischargeMedications: admission.dischargeMedications, followUpInstructions: admission.followUpInstructions, details: admission.dischargeDetails });
+      const before = snapshot();
+      admission.dischargeSummary = input.dischargeSummary;
+      admission.dischargeDiagnosis = input.dischargeDiagnosis ?? null;
+      admission.dischargeMedications = input.dischargeMedications ?? null;
+      admission.followUpInstructions = input.followUpInstructions ?? null;
+      admission.dischargeDetails = input.details ?? null;
+      await manager.getRepository(Admission).save(admission);
+      await manager.getRepository(PatientAuditLog).save({ patientId: admission.patientId, action: 'discharge_summary_edited', changedById: userId, changeSummary: `Discharge summary corrected for ${admission.admissionNumber}: ${input.reason}`, beforeData: JSON.stringify(before), afterData: JSON.stringify(snapshot()) });
+      return { id: admission.id, admissionNumber: admission.admissionNumber };
     });
   },
 };

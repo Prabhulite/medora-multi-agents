@@ -1,23 +1,30 @@
 import { useState, type FormEvent, useEffect } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
-import medoraLogo from '../../assets/medora/medora-stacked.png';
-import { Alert } from '../../components/ui/Alert';
-import { Button } from '../../components/ui/Button';
-import { Input } from '../../components/ui/Input';
+import brandPanel from '../../assets/medora/login-brand-panel.png';
+import softserveHub from '../../assets/medora/softserve-hub.png';
 import { useFieldErrors } from '../../hooks/useFieldErrors';
+import { LicenseBanner } from '../../components/layout/LicenseBanner';
 import { useAuth } from './AuthContext';
 import './LoginPage.css';
 
 type LoginField = 'username' | 'password';
+
+const icon = (d: string) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 
 export function LoginPage() {
   const { user, loading, login } = useAuth();
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  // Remembered per computer: once ticked here, it stays ticked next time.
+  const [rememberMe, setRememberMe] = useState(() => { try { return localStorage.getItem('medora.rememberMe') === '1'; } catch { return false; } });
   const { errors, setFieldErrors, clearError, clearAllErrors } = useFieldErrors<LoginField>();
   const [formError, setFormError] = useState('');
+  const [forgotOpen, setForgotOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => { document.title = 'Sign in - Medora'; }, []);
 
   if (!loading && user) {
     return <Navigate to={import.meta.env.MODE === 'doctor' ? '/doctor' : '/'} replace />;
@@ -27,18 +34,14 @@ export function LoginPage() {
     event.preventDefault();
     setFormError('');
     clearAllErrors();
-
     const nextErrors: Partial<Record<LoginField, string>> = {};
     if (!username.trim()) nextErrors.username = 'Username is required';
     if (!password) nextErrors.password = 'Password is required';
-    if (Object.keys(nextErrors).length) {
-      setFieldErrors(nextErrors);
-      return;
-    }
-
+    if (Object.keys(nextErrors).length) { setFieldErrors(nextErrors); return; }
     setSubmitting(true);
     try {
-      await login({ username: username.trim(), password });
+      try { localStorage.setItem('medora.rememberMe', rememberMe ? '1' : '0'); } catch { /* private mode */ }
+      await login({ username: username.trim(), password, rememberMe });
       navigate('/', { replace: true });
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Login failed');
@@ -47,60 +50,68 @@ export function LoginPage() {
     }
   };
 
-  useEffect(() => { document.title = 'Sign in - Medora'; }, []);
-
   return (
-    <div className="login-page">
-      <div className="login-shell">
-        <section className="login-shell__brand">
-          <img src={medoraLogo} alt="Medora" className="login-shell__logo" />
-          <h2>Welcome back!</h2>
-          <p>
-            Healing begins with connection. Sign in to continue seamless care,
-            trusted collaboration, and stronger outcomes across every patient journey.
-          </p>
+    <div className="signin">
+      <div className="signin__card">
+        {/* The brand panel is one designed image; its words are repeated for screen readers. */}
+        <section className="signin__brand">
+          <img className="signin__brand-art" src={brandPanel} alt="" />
+          <div className="signin__sr">
+            <h2>Welcome Back!</h2>
+            <p>Sign in to Medora HMS to manage hospital operations, patient care, and services seamlessly.</p>
+            <ul><li>Manage Operations</li><li>Enhance Patient Care</li><li>Improve Efficiency</li></ul>
+          </div>
         </section>
 
-        <section className="login-shell__form">
-          <form className="login-form" onSubmit={onSubmit} noValidate>
-            <h1>Sign in</h1>
-            <p className="login-form__subtitle">Enter your credentials to continue</p>
+        <section className="signin__panel">
+          <form className="signin__form" onSubmit={onSubmit} noValidate>
+            <span className="signin__accent" aria-hidden="true" />
+            <h1>Sign In</h1>
+            <p className="signin__subtitle">Access your Medora HMS account</p>
 
-            {formError ? <Alert tone="error">{formError}</Alert> : null}
+            <LicenseBanner compact />
+            {formError ? <div className="signin__alert" role="alert">{formError}</div> : null}
 
-            <Input
-              label="Username"
-              name="username"
-              fieldKey="username"
-              autoComplete="username"
-              value={username}
-              onChange={(event) => {
-                setUsername(event.target.value);
-                clearError('username');
-              }}
-              error={errors.username}
-              placeholder="Enter username"
-            />
+            <label className={`signin__field${errors.username ? ' has-error' : ''}`}>
+              <span className="signin__field-icon">{icon('M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm-8 9c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5')}</span>
+              <input name="username" autoComplete="username" placeholder="Username" aria-label="Username" value={username}
+                onChange={(event) => { setUsername(event.target.value); clearError('username'); }} aria-invalid={Boolean(errors.username)} />
+            </label>
+            {errors.username ? <small className="signin__error">{errors.username}</small> : null}
 
-            <Input
-              label="Password"
-              name="password"
-              fieldKey="password"
-              type="password"
-              passwordToggle
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                clearError('password');
-              }}
-              error={errors.password}
-              placeholder="Enter password"
-            />
+            <label className={`signin__field${errors.password ? ' has-error' : ''}`}>
+              <span className="signin__field-icon">{icon('M6 11h12a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 18 21H6a1.5 1.5 0 0 1-1.5-1.5v-7A1.5 1.5 0 0 1 6 11Zm2 0V8a4 4 0 0 1 8 0v3M12 14.5v3M10.5 16h3')}</span>
+              <input name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Password" aria-label="Password" value={password}
+                onChange={(event) => { setPassword(event.target.value); clearError('password'); }} aria-invalid={Boolean(errors.password)} />
+              <button type="button" className="signin__eye" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'} title={showPassword ? 'Hide password' : 'Show password'}>
+                {showPassword
+                  ? icon('M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z')
+                  : icon('M3 3l18 18M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2M6.6 6.6A17.3 17.3 0 0 0 2 12s3.6 7 10 7a9.9 9.9 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2')}
+              </button>
+            </label>
+            {errors.password ? <small className="signin__error">{errors.password}</small> : null}
 
-            <Button type="submit" size="lg" loading={submitting} className="login-form__submit">
-              Sign in
-            </Button>
+            <div className="signin__row">
+              <label className="signin__remember" title="Stay signed in for 30 days. Leave unticked on shared computers.">
+                <input type="checkbox" checked={rememberMe} onChange={(event) => setRememberMe(event.target.checked)} />
+                <span>Remember me</span>
+              </label>
+              <button type="button" className="signin__forgot" onClick={() => setForgotOpen((v) => !v)} aria-expanded={forgotOpen}>Forgot Password?</button>
+            </div>
+            {forgotOpen ? <p className="signin__note">Ask your hospital administrator to reset your password (Users → Reset password). For your safety, passwords are not sent by email.</p> : null}
+
+            <button type="submit" className="signin__submit" disabled={submitting}>
+              {submitting ? <span className="signin__spinner" aria-hidden="true" /> : null}
+              <span>{submitting ? 'Signing in…' : 'Sign In'}</span>
+              {!submitting ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12h15M14 6l6 6-6 6" /></svg> : null}
+            </button>
+
+            <div className="signin__powered">
+              <span className="signin__rule" aria-hidden="true" />
+              <span>Powered by</span>
+              <img src={softserveHub} alt="SoftServe Hub" />
+              <span className="signin__rule" aria-hidden="true" />
+            </div>
           </form>
         </section>
       </div>

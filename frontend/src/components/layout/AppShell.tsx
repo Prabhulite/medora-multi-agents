@@ -1,13 +1,15 @@
 import { useHospitalName } from '../../lib/hospital';
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { LicenseBanner } from './LicenseBanner';
 import medoraHorizontalLogo from '../../assets/medora/medora-horizontal.png';
 import { useAuth } from '../../features/auth/AuthContext';
 import { ChatSidebar } from '../../features/chat/ChatSidebar';
 import { getMenuIcon } from '../../features/menus/menuIcons';
 import { menusApi } from '../../features/menus/menus.api';
 import { notificationsApi } from '../../features/notifications/notifications.api';
-import { hasPermission } from '../../lib/permissions';
+import { CATALOG_PERMISSIONS, PHARMACY_BILLING } from '../../lib/features';
+import { hasAnyPermission, hasPermission } from '../../lib/permissions';
 import type { MenuItem } from '../../types';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { PageLoader } from '../ui/Loader';
@@ -25,11 +27,11 @@ const clinicalNavigation = [
   { route: '/inpatient', label: 'Inpatient & Beds' },
   { route: '/checkin', label: 'OPD Queue' },
   { route: '/emergency', label: 'Emergency (ER)' },
-  { route: '/nursing', label: 'Nursing Station' },
   { route: '/surgery', label: 'Operation Theatre' },
   { route: '/laboratory', label: 'Laboratory (LIS)' },
   { route: '/radiology', label: 'Radiology (RIS)' },
-  { route: '/pharmacy', label: 'Pharmacy POS' },
+  // With pharmacy billing off (see lib/features), Pharmacy POS gives way to the Medicines list doctors prescribe from.
+  PHARMACY_BILLING ? { route: '/pharmacy', label: 'Pharmacy POS' } : { route: '/medicines', label: 'Price List' },
   { route: '/my-practice', label: 'Clinic' },
   { route: '/appointments', label: 'Appointments' },
   { route: '/prescriptions', label: 'Prescriptions' },
@@ -37,6 +39,39 @@ const clinicalNavigation = [
 ] as const;
 
 const clinicalRoutes = new Set<string>(clinicalNavigation.map((item) => item.route));
+
+/**
+ * Sidebar sections that fold related screens under one main entry, so the everyday menu stays short.
+ * `main` opens a page and unfolds its section; a section without `main` only unfolds. Screens not listed here stay
+ * single rows. Grouping changes only the layout: every screen and permission rule stays as it was.
+ */
+type NavSection = { key: string; label: string; main?: string; routes: string[] };
+// Clinical stays a flat list: these are the screens staff open all day, one click each.
+const clinicalSections: NavSection[] = [];
+const managementSections: NavSection[] = [
+  { key: 'billing', label: 'Billing & Refunds', main: '/billing', routes: ['/patient-bills', '/inpatient-billing', '/ward-requests'] },
+];
+const NAV_SECTIONS_KEY = 'medora.sidebar.openSections';
+type NavEntry = { route: string; label: string; icon: ReactNode };
+type NavRow = { kind: 'link'; item: NavEntry } | { kind: 'section'; section: NavSection; main: NavEntry | null; children: NavEntry[] };
+
+/** Arranges the visible screens into rows: a section appears where its first screen would have been. */
+function arrangeNav(items: NavEntry[], sections: NavSection[]): NavRow[] {
+  const rows: NavRow[] = [];
+  const placed = new Set<string>();
+  for (const item of items) {
+    const section = sections.find((s) => s.main === item.route || s.routes.includes(item.route));
+    if (!section) { rows.push({ kind: 'link', item }); continue; }
+    if (placed.has(section.key)) continue;
+    placed.add(section.key);
+    const main = section.main ? items.find((i) => i.route === section.main) ?? null : null;
+    const children = section.routes.map((route) => items.find((i) => i.route === route)).filter((i): i is NavEntry => Boolean(i));
+    if (!main && children.length === 1) rows.push({ kind: 'link', item: children[0] });
+    else if (main && !children.length) rows.push({ kind: 'link', item: main });
+    else if (main || children.length) rows.push({ kind: 'section', section, main, children });
+  }
+  return rows;
+}
 
 const managementNavigation = [
   { route: '/hr', label: 'HR', permission: 'hr.view' },
@@ -52,10 +87,11 @@ const managementNavigation = [
   { route: '/queue-tokens', label: 'Queue Console', permission: 'queue.view' },
   { route: '/optician', label: 'Optician', permission: 'optician.view' },
   { route: '/medical-certificates', label: 'Medical Certificates', permission: 'certificates.view' },
+  { route: '/patient-bills', label: 'Patient Bills (ER & IP)', permission: 'inpatient_billing.view|billing.view' },
   { route: '/inpatient-billing', label: 'Inpatient Billing', permission: 'inpatient_billing.view' },
   { route: '/ward-requests', label: 'Ward Medicine Requests', permission: 'inpatient_billing.view' },
 
-  { route: '/billing', label: 'Hospital Cashier', permission: 'billing.view' },
+  { route: '/billing', label: 'Billing & Refunds',permission: 'billing.view' },
   { route: '/pharmacy', label: 'Inventory Mgmt', permission: 'pharmacy.inventory.view' },
   { route: '/suppliers', label: 'Suppliers', permission: 'pharmacy.procurement.view' },
   { route: '/expenses', label: 'Activities & Expenses', permission: 'expenses.view' },
@@ -64,18 +100,34 @@ const managementNavigation = [
   { route: '/reports', label: 'Reports', permission: 'operations.view' },
 ] as const;
 const managementRoutes = new Set<string>(managementNavigation.map((item) => item.route));
+/**
+ * Modules outside the VRSI scope. Their code, pages and data are kept but they are left out of the menu.
+ * To enable one, remove its route from this list (and give the role its permission under Roles).
+ * '/pharmacy' here is the duplicate "Inventory Mgmt" entry; the same page is "Pharmacy POS" under Clinical.
+ */
+const HIDDEN_MANAGEMENT_ROUTES = new Set<string>([
+  '/hr', '/payroll', '/stores', '/credit-companies', '/referral-partners', '/memberships', '/supplier-payments',
+  '/cash-management', '/channelling', '/doctor-payments', '/optician', '/expenses', '/fixed-assets', '/automation', '/pharmacy',
+  // Pharmacy billing off: ward medicine requests and purchasing are done in the hospital's pharmacy software.
+  ...(PHARMACY_BILLING ? [] : ['/ward-requests', '/suppliers']),
+]);
+/** Menus from the server for Medora's own pharmacy (e.g. Pharmacy Procurement) are hidden while pharmacy billing is off. */
+// Services now lives in Price List (Services tab); its old menu entry is hidden.
+const hiddenServerMenu = (route: string) => route === '/services' || (!PHARMACY_BILLING && (route === '/pharmacy' || route.startsWith('/pharmacy/')));
+/** Doctors and admins keep the medicine list; it has no menu row on the server, so it is shown by permission. */
+const MEDICINES_PERMISSIONS = CATALOG_PERMISSIONS;
 
 const clinicalIconPaths: Record<string, string> = {
   '/vaccination': 'M12 2v20M2 12h20',
   '/patients': 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m14-17a4 4 0 0 1 0 8m6 9v-2a4 4 0 0 0-3-3.87M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
   '/inpatient': 'M3 3v18m0-6h18v6m0-6V9a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v6m0-3h14',
-  '/nursing': 'M20 8a4 4 0 0 0-8-1 4 4 0 0 0-8 1c0 5 8 11 8 11s8-6 8-11ZM4 12h4l2-3 3 6 2-3h5',
   '/checkin': 'M3 11h4l9-5v12l-9-5H3v-2Zm13-3a5 5 0 0 1 0 8M7 13l2 7h3',
   '/emergency': 'M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4M9 16v-4a3 3 0 0 1 6 0v4m-8 0h10M8 20h8',
   '/surgery': 'M4 20 20 4M7 4l13 13M4 4l4 4m8 8 4 4M3 17l4 4m10-18 4 4',
   '/laboratory': 'M9 3h6m-5 0v7l-6 10h16l-6-10V3M7 16h10',
   '/radiology': 'M7 3H5a2 2 0 0 0-2 2v2m14-4h2a2 2 0 0 1 2 2v2M3 17v2a2 2 0 0 0 2 2h2m14-4v2a2 2 0 0 1-2 2h-2',
   '/pharmacy': 'M4 7h16l-1 13H5L4 7Zm-1-4h18M9 11h6m-3-3v6',
+  '/medicines': 'M10.5 20.5a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 7l-6 6ZM8.5 8.5l7 7',
   '/my-practice': 'M3 20V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v15M3 20h18M12 7v8m-4-4h8',
   '/doctors': 'M3 20V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v15M3 20h18M12 7v8m-4-4h8',
   '/appointments': 'M7 2v4m10-4v4M3 10h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm4 9h2m3 0h2m-7 3h2',
@@ -89,27 +141,13 @@ function ClinicalIcon({ route }: { route: string }) {
 
 /** One icon per Management page so items are easy to tell apart. */
 const managementIconPaths: Record<string, string> = {
-  '/hr': 'M3 5h18v14H3zM8 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm-3 5a3 3 0 0 1 6 0M14 9h5m-5 4h4',
-  '/payroll': 'M2 7h20v10H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 7v10m12-10v10',
-  '/stores': 'M21 8 12 3 3 8v8l9 5 9-5V8ZM3 8l9 5 9-5M12 13v8',
-  '/credit-companies': 'M3 7h18v13H3zM8 7V4h8v3M3 13h18',
-  '/referral-partners': 'M18 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm12 7a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
-  '/memberships': 'M3 5h18v14H3zM3 10h18M7 15h4',
-  '/supplier-payments': 'M1 4h14v12H1zM15 9h4l3 3v4h-7M5.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Zm12 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z',
-  '/cash-management': 'M6 3h12M6 8h12M6 13l8.5 8M6 13h3a5 5 0 0 0 0-10',
-  '/channelling': 'M8 2v4m8-4v4M3 10h11M21 15a5 5 0 1 1-10 0 5 5 0 0 1 10 0Zm-5-2v2l1.5 1.5M10 21H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3',
-  '/doctor-payments': 'M5 3v6a5 5 0 0 0 10 0V3M10 14v3a4 4 0 0 0 8 0v-1M18 16a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z',
   '/queue-tokens': 'M3 7a2 2 0 0 0 0 4v6h18v-6a2 2 0 0 0 0-4V3H3v4ZM13 3v2m0 4v2m0 4v2',
-  '/optician': 'M6 18a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm12 0a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM10 14h4M2 14l2-8m18 8-2-8',
   '/medical-certificates': 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6ZM14 3v6h6M12 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
   '/inpatient-billing': 'M5 2v20l2.5-1.5L10 22l2-1.5 2 1.5 2.5-1.5L19 22V2l-2.5 1.5L14 2l-2 1.5L10 2 7.5 3.5 5 2ZM8 8h8M8 12h8M8 16h5',
   '/ward-requests': 'M9 3h6v3H9zM8 5H5v16h14V5h-3M9 11h6M9 15h6',
   '/billing': 'M2 6h20v12H2zM2 10h20M6 15h4',
   '/pharmacy': 'M10.5 20.5a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 7l-6 6ZM8.5 8.5l7 7',
   '/suppliers': 'M2 20V10l6 4V10l6 4V6l8-3v17H2Zm4-4h2m4 0h2m4 0h2',
-  '/expenses': 'M8 14a6 6 0 1 0 0-12 6 6 0 0 0 0 12Zm10 8a6 6 0 1 0 0-12 6 6 0 0 0 0 12Z',
-  '/fixed-assets': 'M2 4h20v12H2zM8 20h8M12 16v4',
-  '/automation': 'M13 2 3 14h9l-1 8 10-12h-9l1-8Z',
   '/reports': 'M3 3v18h18M7 16v-5m5 5V7m5 9v-4',
 };
 
@@ -119,12 +157,35 @@ function ManagementIcon({ route }: { route: string }) {
   return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>;
 }
 
+/**
+ * The screens this user can open from the sidebar (same rules as the sidebar itself), for pickers such as the
+ * dashboard's "Add shortcut". `navMenus` is the list from menusApi.listNav().
+ */
+export type SidebarScreen = { route: string; label: string; section: string };
+export function listSidebarScreens(navMenus: MenuItem[], user: Parameters<typeof hasPermission>[0]): SidebarScreen[] {
+  const clinical = clinicalNavigation.flatMap(({ route, label }): SidebarScreen[] => {
+    const destination = route === '/my-practice' && user?.isSuperAdmin ? '/doctors' : route;
+    if (route === '/chat') return user ? [{ route, label, section: 'Clinical' }] : [];
+    if (route === '/medicines') return hasAnyPermission(user, MEDICINES_PERMISSIONS) ? [{ route, label, section: 'Clinical' }] : [];
+    const menu = navMenus.find((item) => item.route === destination || (route === '/prescriptions' && item.route === '/patients'));
+    return menu ? [{ route: destination, label, section: 'Clinical' }] : [];
+  });
+  const management = managementNavigation
+    .filter(({ route, permission }) => !HIDDEN_MANAGEMENT_ROUTES.has(route) && (permission === '' || permission.split('|').some((p) => hasPermission(user, p))))
+    .map(({ route, label }): SidebarScreen => ({ route, label, section: 'Management' }));
+  const seen = new Set<string>();
+  return [...clinical, ...management].filter((item) => { if (seen.has(item.route)) return false; seen.add(item.route); return true; });
+}
+
 export function AppShell() {
   const { user, logout, refreshProfile } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const canSearchPatients = hasPermission(user, 'patients.view');
-  const [sidebarExpanded, setSidebarExpanded] = useState(true);
+  // On a phone the menu is a drawer: closed by default and closed again after choosing a screen.
+  const isPhone = () => typeof window !== 'undefined' && window.matchMedia('(max-width: 760px)').matches;
+  const [sidebarExpanded, setSidebarExpanded] = useState(() => !isPhone());
+  useEffect(() => { if (isPhone()) setSidebarExpanded(false); }, [location.pathname]);
   const [chatOpen, setChatOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [navMenus, setNavMenus] = useState<MenuItem[]>([]);
@@ -173,7 +234,7 @@ export function AppShell() {
   const childrenByParent = useMemo(() => {
     const map = new Map<number, MenuItem[]>();
     for (const menu of navMenus) {
-      if (clinicalRoutes.has(menu.route) || managementRoutes.has(menu.route)) continue;
+      if (clinicalRoutes.has(menu.route) || managementRoutes.has(menu.route) || hiddenServerMenu(menu.route)) continue;
       if (!menu.parentId) continue;
       const list = map.get(menu.parentId) || [];
       list.push(menu);
@@ -183,7 +244,7 @@ export function AppShell() {
   }, [navMenus]);
 
   const rootMenus = useMemo(() => {
-    const roots = navMenus.filter((menu) => !menu.parentId && !clinicalRoutes.has(menu.route) && !managementRoutes.has(menu.route));
+    const roots = navMenus.filter((menu) => !menu.parentId && !clinicalRoutes.has(menu.route) && !managementRoutes.has(menu.route) && !hiddenServerMenu(menu.route));
     if (!searchQuery) return roots;
 
     return roots.filter((parent) => {
@@ -195,14 +256,15 @@ export function AppShell() {
 
   const clinicalMenus = useMemo(() => clinicalNavigation.flatMap(({ route, label }) => {
     const destination = route === '/my-practice' && user?.isSuperAdmin ? '/doctors' : route;
-    const menu = navMenus.find((item) => item.route === destination || (route === '/nursing' && item.route === '/inpatient') || (route === '/prescriptions' && item.route === '/patients'));
+    const menu = navMenus.find((item) => item.route === destination || (route === '/prescriptions' && item.route === '/patients'));
     if (route === '/chat' && user && (!searchQuery || label.toLowerCase().includes(searchQuery))) return [{ id: -1, route, label, icon: 'menus' } as MenuItem];
+    if (route === '/medicines') return hasAnyPermission(user, MEDICINES_PERMISSIONS) && (!searchQuery || label.toLowerCase().includes(searchQuery)) ? [{ id: -2, route, label, icon: 'menus' } as MenuItem] : [];
     return menu && (!searchQuery || label.toLowerCase().includes(searchQuery) || menu.label.toLowerCase().includes(searchQuery))
       ? [{ ...menu, route: destination, label }]
       : [];
   }), [navMenus, searchQuery, user]);
 
-  const managementMenus = managementNavigation.filter(({ label, permission }) => (permission === '' || hasPermission(user, permission)) && (!searchQuery || label.toLowerCase().includes(searchQuery)));
+  const managementMenus = managementNavigation.filter(({ route, label, permission }) => !HIDDEN_MANAGEMENT_ROUTES.has(route) && (permission === '' || permission.split('|').some((p) => hasPermission(user, p))) && (!searchQuery || label.toLowerCase().includes(searchQuery)));
 
   const visibleChildrenByParent = useMemo(() => {
     if (!searchQuery) return childrenByParent;
@@ -242,10 +304,55 @@ export function AppShell() {
     setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  // Which sidebar sections are unfolded; remembered on this computer so the menu looks the same tomorrow.
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(window.localStorage.getItem(NAV_SECTIONS_KEY) || '{}') as Record<string, boolean>; } catch { return {}; }
+  });
+  const setSectionOpen = (key: string, open: boolean) => setOpenSections((prev) => {
+    if (prev[key] === open) return prev;
+    const next = { ...prev, [key]: open };
+    try { window.localStorage.setItem(NAV_SECTIONS_KEY, JSON.stringify(next)); } catch { /* menu still works without saving */ }
+    return next;
+  });
+  // The section holding the current page always unfolds, so the highlighted screen is visible.
+  useEffect(() => {
+    for (const section of [...clinicalSections, ...managementSections]) {
+      if (section.routes.some((route) => isRouteActive(location.pathname, route))) setSectionOpen(section.key, true);
+    }
+  }, [location.pathname]);
+
+  const navLinkClass = (child = false) => ({ isActive }: { isActive: boolean }) => `app-shell__nav-link ${child ? 'app-shell__nav-link--child' : ''} ${isActive ? 'is-active' : ''}`;
+  const renderNavRow = (row: NavRow) => {
+    if (row.kind === 'link') {
+      const { item } = row;
+      return <NavLink key={item.route} to={item.route} title={item.label} className={navLinkClass()}><span className="app-shell__nav-icon">{item.icon}</span><span className="app-shell__nav-label">{item.label}</span></NavLink>;
+    }
+    const { section, main, children } = row;
+    // With the sidebar folded to icons, or while searching, show every screen so nothing is hidden behind a click.
+    const open = !sidebarExpanded || Boolean(searchQuery) || Boolean(openSections[section.key]);
+    const childActive = children.some((child) => isRouteActive(location.pathname, child.route));
+    const icon = main?.icon ?? children[0]?.icon;
+    const caret = <button type="button" className="app-shell__nav-caret-btn" aria-label={`${open ? 'Hide' : 'Show'} ${section.label} screens`} aria-expanded={open} title={open ? 'Hide' : `Show ${children.map((c) => c.label).join(', ')}`} onClick={() => setSectionOpen(section.key, !open)}><span className="app-shell__nav-caret" aria-hidden="true">▾</span></button>;
+    return <div key={section.key} className={`app-shell__nav-group ${open ? 'is-open' : ''}`}>
+      {main
+        ? <div className={`app-shell__nav-section-head ${childActive && !open ? 'has-active-child' : ''}`}>
+            <NavLink to={main.route} title={main.label} className={navLinkClass()} onClick={() => setSectionOpen(section.key, true)}><span className="app-shell__nav-icon">{icon}</span><span className="app-shell__nav-label">{main.label}</span></NavLink>
+            {sidebarExpanded ? caret : null}
+          </div>
+        : <button type="button" className={`app-shell__nav-link app-shell__nav-group-toggle ${childActive && !open ? 'is-active' : ''}`} title={section.label} aria-expanded={open} onClick={() => setSectionOpen(section.key, !open)}>
+            <span className="app-shell__nav-icon">{icon}</span><span className="app-shell__nav-label">{section.label}</span><span className="app-shell__nav-caret" aria-hidden="true">▾</span>
+          </button>}
+      {open ? <div className="app-shell__nav-children">{children.map((child) => <NavLink key={child.route} to={child.route} title={child.label} className={navLinkClass(true)}><span className="app-shell__nav-icon">{child.icon}</span><span className="app-shell__nav-label">{child.label}</span></NavLink>)}</div> : null}
+    </div>;
+  };
+  const clinicalRows = arrangeNav(clinicalMenus.map((item) => ({ route: item.route, label: item.label, icon: <ClinicalIcon route={item.route} /> })), clinicalSections);
+  const managementRows = arrangeNav(managementMenus.map((item) => ({ route: item.route, label: item.label, icon: <ManagementIcon route={item.route} /> })), managementSections);
+
   return (
     <div
       className={`app-shell ${sidebarExpanded ? 'is-sidebar-expanded' : 'is-sidebar-collapsed'} ${location.pathname.startsWith('/patients') ? 'is-patients-page' : ''}`}
     >
+      {sidebarExpanded ? <button type="button" className="app-shell__backdrop" aria-label="Close menu" onClick={() => setSidebarExpanded(false)} /> : null}
       <aside className="app-shell__sidebar">
         <div className="app-shell__sidebar-top">
           <div className="app-shell__sidebar-mark" title="Medora">
@@ -290,9 +397,9 @@ export function AppShell() {
         <nav className="app-shell__nav" aria-label="Main">
           {(!searchQuery || 'main'.includes(searchQuery)) && <span className="app-shell__nav-heading">Main</span>}
           {rootMenus.filter((item) => item.route === '/').map((item) => <NavLink key={item.id} to={item.route} end title={item.label} className={({ isActive }) => `app-shell__nav-link ${isActive ? 'is-active' : ''}`}><span className="app-shell__nav-icon">{getMenuIcon(item.icon)}</span><span className="app-shell__nav-label">{item.label}</span></NavLink>)}
-          {clinicalMenus.length > 0 && <><span className="app-shell__nav-heading">Clinical</span>{clinicalMenus.map((item) => <NavLink key={item.route} to={item.route} title={item.label} className={({ isActive }) => `app-shell__nav-link ${isActive ? 'is-active' : ''}`}><span className="app-shell__nav-icon"><ClinicalIcon route={item.route} /></span><span className="app-shell__nav-label">{item.label}</span></NavLink>)}</>}
+          {clinicalMenus.length > 0 && <><span className="app-shell__nav-heading">Clinical</span>{clinicalRows.map(renderNavRow)}</>}
           {(rootMenus.some((item) => item.route !== '/') || managementMenus.length > 0) && <span className="app-shell__nav-heading">Management</span>}
-          {managementMenus.map((item) => <NavLink key={item.route} to={item.route} title={item.label} className={({ isActive }) => `app-shell__nav-link ${isActive ? 'is-active' : ''}`}><span className="app-shell__nav-icon"><ManagementIcon route={item.route} /></span><span className="app-shell__nav-label">{item.label}</span></NavLink>)}
+          {managementRows.map(renderNavRow)}
           {rootMenus.filter((item) => item.route !== '/').map((item) => {
             const children = visibleChildrenByParent.get(item.id) || [];
             if (!children.length) {
@@ -329,7 +436,7 @@ export function AppShell() {
                   <span className="app-shell__nav-icon">{getMenuIcon(item.icon)}</span>
                   <span className="app-shell__nav-label">{item.label}</span>
                   <span className="app-shell__nav-caret" aria-hidden="true">
-                    â–¾
+                    ▾
                   </span>
                 </button>
 
@@ -442,10 +549,11 @@ export function AppShell() {
         </header>
 
         <main className="app-shell__content">
+          <LicenseBanner />
           <Suspense
             fallback={
               <div className="app-shell__loading">
-                <PageLoader label="Loading pageâ€¦" />
+                <PageLoader label="Loading page…" />
               </div>
             }
           >

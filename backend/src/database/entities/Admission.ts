@@ -31,7 +31,7 @@ export class Admission {
   @Column({ name: 'admission_medications_reviewed_by_id', type: 'int', unsigned: true, nullable: true }) admissionMedicationsReviewedById!: number | null;
   @Column({ name: 'follow_up_instructions', type: 'text', nullable: true }) followUpInstructions!: string | null;
   /** Structured discharge sections; see DischargeDetails in the inpatient validators. */
-  @Column({ name: 'discharge_details', type: 'json', nullable: true }) dischargeDetails!: Record<string, string | null> | null;
+  @Column({ name: 'discharge_details', type: 'json', nullable: true }) dischargeDetails!: Record<string, unknown> | null;
   @Column({ name: 'discharged_by_id', type: 'int', unsigned: true, nullable: true }) dischargedById!: number | null;
   @ManyToOne(() => User, { onDelete: 'SET NULL', nullable: true }) @JoinColumn({ name: 'discharged_by_id' }) dischargedBy!: User | null;
   @Column({ name: 'created_by_id', type: 'int', unsigned: true, nullable: true }) createdById!: number | null;

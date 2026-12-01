@@ -6,6 +6,12 @@ export class InpatientRoomTariff {
   @Column({ name: 'ward_id', type: 'int', unsigned: true }) wardId!: number;
   @Column({ name: 'bed_id', type: 'int', unsigned: true, nullable: true }) bedId!: number | null;
   @Column({ name: 'daily_rate', type: 'decimal', precision: 14, scale: 2 }) dailyRate!: string;
+  /** GST % included in the price (null / 0 = exempt). */
+  @Column({ name: 'gst_rate', type: 'decimal', precision: 5, scale: 2, nullable: true }) gstRate!: string | null;
+  /** Optional daily nursing and housekeeping and a one-time admission charge, added with room rent. */
+  @Column({ name: 'nursing_rate', type: 'decimal', precision: 14, scale: 2, nullable: true }) nursingRate!: string | null;
+  @Column({ name: 'housekeeping_rate', type: 'decimal', precision: 14, scale: 2, nullable: true }) housekeepingRate!: string | null;
+  @Column({ name: 'admission_fee', type: 'decimal', precision: 14, scale: 2, nullable: true }) admissionFee!: string | null;
   @Column({ name: 'effective_from', type: 'date' }) effectiveFrom!: string;
   @Column({ type: 'varchar', length: 500, nullable: true }) notes!: string | null;
   @Column({ name: 'is_active', type: 'boolean', default: true }) isActive!: boolean;

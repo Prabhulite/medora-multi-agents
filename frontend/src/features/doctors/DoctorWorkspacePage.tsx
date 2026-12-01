@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
@@ -15,9 +16,11 @@ function patientMeta(patient: { mrdNumber: string; ageYears: number | null; gend
 
 export function DoctorWorkspacePage({ doctorPortal = false }: { doctorPortal?: boolean }) {
   const { user } = useAuth(); const navigate = useNavigate();
-  const [workspace, setWorkspace] = useState<DoctorWorkspace | null>(null); const [error, setError] = useState('');
+  const [workspace, setWorkspace] = useState<DoctorWorkspace | null>(null); const [error, setError] = useState(''); const [unlinked, setUnlinked] = useState(false);
   const canOpenChart = hasPermission(user, 'patients.view');
-  useEffect(() => { doctorWorkspaceApi.getMine().then(setWorkspace).catch((err) => setError(getErrorMessage(err, 'Unable to load your practice workspace'))); }, []);
+  useEffect(() => { doctorWorkspaceApi.getMine().then(setWorkspace).catch((err) => { if (axios.isAxiosError(err) && err.response?.status === 404) setUnlinked(true); else setError(getErrorMessage(err, 'Unable to load your practice workspace')); }); }, []);
+  // A login not linked to a doctor profile: on the doctor portal the queue above already explains how to link it.
+  if (unlinked) return doctorPortal ? null : <Alert tone="warning">This login is not linked to a doctor profile. Link it in Clinic → Doctor Master → open the doctor → Edit → Staff account link.</Alert>;
   if (error) return <Alert tone="error">{error}</Alert>;
   if (!workspace) return <PageLoader label="Loading your practice…" />;
   const patientBase = doctorPortal ? '/doctor/patients' : '/patients';

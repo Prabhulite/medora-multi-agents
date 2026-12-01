@@ -6,6 +6,9 @@ import { Appointment, AppointmentStatusHistory, PatientAuditLog, type PatientVis
  * checked in for it and writes the audit entry. Used by reception's check-out and, automatically, when the doctor
  * finishes the consultation. The caller must have locked the visit and checked it is still open.
  */
+/** Written on an OP visit that was closed because the patient was admitted; the OPD list hides these except under "Done". */
+export const ADMITTED_NOTE = 'Admitted as inpatient';
+
 export async function closeOpVisit(manager: EntityManager, visit: PatientVisit, userId: number | null, summary: string) {
   visit.checkedOutAt = new Date();
   visit.checkedOutById = userId;

@@ -8,6 +8,8 @@ export class RadiologyModality {
   @Column({ type: 'varchar', length: 80, nullable: true }) category!: string | null;
   @Column({ name: 'turnaround_hours', type: 'int', unsigned: true, default: 24 }) turnaroundHours!: number;
   @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 }) price!: string;
+  /** GST % included in the price (null / 0 = exempt). */
+  @Column({ name: 'gst_rate', type: 'decimal', precision: 5, scale: 2, nullable: true }) gstRate!: string | null;
   @Column({ name: 'is_active', type: 'boolean', default: true }) isActive!: boolean;
   @CreateDateColumn({ name: 'created_at', type: 'timestamp' }) createdAt!: Date;
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamp' }) updatedAt!: Date;

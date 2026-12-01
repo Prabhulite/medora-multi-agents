@@ -1,0 +1,25 @@
+.obh { display: grid; gap: 14px; }
+.obh__filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.obh__filters label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: #334155; }
+.obh__filters input, .obh__filters select { height: 38px; padding: 0 10px; border: 1px solid #cfd8d3; border-radius: 8px; background: #fff; font: inherit; font-weight: 500; }
+.obh__quick { display: flex; gap: 6px; }
+.obh__quick button { height: 38px; padding: 0 12px; border: 1px solid #cfe5d8; border-radius: 8px; background: #f2faf5; color: #13643a; font: inherit; font-weight: 600; cursor: pointer; }
+.obh__quick button:hover { background: #e3f3e8; }
+.obh__summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.obh__summary > div { display: grid; gap: 2px; padding: 12px 14px; border: 1px solid #e3ebe6; border-radius: 10px; background: #fff; }
+.obh__summary span { font-size: 12px; color: #5b6b63; font-weight: 600; }
+.obh__summary strong { font-size: 20px; color: #11331f; }
+.obh__summary .is-paid strong { color: #13804e; }
+.obh__summary .is-due strong { color: #b42318; }
+.obh-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.obh-items { display: inline-block; max-width: 260px; color: #334155; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+.obh-kind { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #eef2f6; color: #334155; white-space: nowrap; }
+.obh-kind.is-op { background: #e3f3e8; color: #13643a; }
+.obh-kind.is-lab { background: #eef4ff; color: #1d4ed8; }
+.obh-kind.is-imaging { background: #f3e8ff; color: #7e22ce; }
+.obh-kind.is-surgery, .obh-kind.is-surgery-advance { background: #fff1e6; color: #b45309; }
+.obh-kind.is-emergency { background: #fdecea; color: #b42318; }
+.obh-status { display: inline-block; padding: 3px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.obh-status.is-paid { background: #e3f3e8; color: #13804e; }
+.obh-status.is-due { background: #fdecea; color: #b42318; }
+.obh-actions { display: flex; gap: 6px; justify-content: flex-end; }

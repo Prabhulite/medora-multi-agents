@@ -1,5 +1,4 @@
-import { Image } from 'antd';
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import './PatientAvatar.css';
 
 function UserIcon({ size }: { size: number }) {
@@ -25,7 +24,7 @@ interface PatientAvatarProps {
 }
 
 /**
- * Patient photo thumbnail with Ant Design Image preview (same pattern as HIS).
+ * Patient photo thumbnail; click to see it full size.
  */
 export function PatientAvatar({
   photo,
@@ -53,30 +52,17 @@ export function PatientAvatar({
     );
   }
 
+  return <ZoomablePhoto src={src} name={name} size={size} className={className} style={style} title={previewMask} />;
+}
+
+function ZoomablePhoto({ src, name, size, className, style, title }: { src: string; name: string; size: number; className: string; style?: CSSProperties; title: string }) {
+  const [open, setOpen] = useState(false);
   return (
-    <span
-      className="patient-avatar-wrap"
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
-      role="presentation"
-    >
-      <Image
-        src={src}
-        alt={name || 'Patient'}
-        width={size}
-        height={size}
-        className={`patients-avatar patient-avatar-img ${className}`.trim()}
-        rootClassName="patient-avatar-root"
-        style={{
-          objectFit: 'cover',
-          borderRadius: '50%',
-          ...style,
-        }}
-        preview={{
-          mask: previewMask,
-          maskClassName: 'patient-avatar-mask',
-        }}
-      />
+    <span className="patient-avatar-wrap" role="presentation" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+      <button type="button" className="patient-avatar-btn" title={title} onClick={() => setOpen(true)}>
+        <img src={src} alt={name || 'Patient'} width={size} height={size} className={`patients-avatar patient-avatar-img ${className}`.trim()} style={{ objectFit: 'cover', borderRadius: '50%', ...style }} />
+      </button>
+      {open ? <span className="patient-avatar-zoom" role="dialog" aria-label={name || 'Patient photo'} onClick={() => setOpen(false)}><img src={src} alt={name || 'Patient'} /></span> : null}
     </span>
   );
 }

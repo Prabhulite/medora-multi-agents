@@ -34,9 +34,11 @@ export interface DispenseStockPayload {
   prescriptionId?: number | null;
   reference?: string | null;
   fefoOverrideReason?: string | null;
+  /** Emergency / counter issue to an admitted patient: added to the running inpatient bill. */
+  chargeToAdmission?: boolean;
 }
 export interface DispenseRecord { id: number; quantity: number; createdAt: string; reference: string | null; batch: { batchNumber: string; medication: { brandName: string } }; prescription: { id: number; medicineName: string } | null; createdBy: { fullName: string } | null }
-export interface PharmacyPatientCandidate { id: number; mrdNumber: string; fullName: string }
+export interface PharmacyPatientCandidate { id: number; mrdNumber: string; fullName: string; admissionNumber?: string | null }
 export interface InventoryMedicationCandidate { id: number; medicineCode: string; brandName: string; genericName: string }
 export interface StockMovement { id: number; type: 'receipt' | 'dispense' | 'adjustment' | 'quarantine' | 'release' | 'disposal'; quantity: number; reference: string | null; notes: string | null; fefoOverrideReason: string | null; createdAt: string; createdByName: string | null }
 export interface StockMovementPage { items: StockMovement[]; total: number; page: number; pageSize: number }
@@ -70,7 +72,54 @@ function mapBatch(row: any): InventoryBatch {
   };
 }
 
+export interface StockImportPreviewRow { row: number; status: 'ok' | 'error'; message: string; isNewMedicine: boolean; medicineName: string; batchNumber: string; expiryDate: string; quantity: number; purchasePrice: number; sellingPrice: number }
+export interface StockImportResult { committed: boolean; summary: { rows: number; errors: number; newMedicines: number; units: number; value: number; zeroedBatches?: number }; rows: StockImportPreviewRow[] }
+
+export interface DispensedLine { prescriptionId: number; medicineName: string; batchNumber: string; expiryDate: string; quantity: number; unitPrice: number; amount: number; withoutStock?: boolean }
+export interface DispensePrescriptionsResult { patientId: number; lines: DispensedLine[]; total: number; invoice: { id: number; invoiceNumber: string; total: number; paidAmount: number; balanceAmount: number; status: string } | null; inpatient?: { admissionId: number; admissionNumber: string; amount: number } }
+/** 'inpatient' = add to the admitted patient's running inpatient bill (paid at discharge). */
+export type PharmacyPaymentMethod = 'cash' | 'card' | 'upi' | 'bank_transfer' | 'credit' | 'inpatient';
+export interface PharmacyBillLine { medicineName: string; genericName: string | null; hsnCode: string | null; gstRate: number | null; batchNumber: string; expiryDate: string | null; quantity: number; unitPrice: number; amount: number }
+export interface PharmacyBill { invoiceId: number; invoiceNumber: string; billedAt: string; status: string; patientName: string; patientMrdNumber: string; doctorName: string | null; rxNumber: string | null; lines: PharmacyBillLine[]; total: number; paidAmount: number; balanceAmount: number; payments: Array<{ amount: number; method: string; paidAt: string }> }
+
+export interface MedicineTaxRow { id: number; medicineCode: string; brandName: string; genericName: string; form: string | null; strength: string | null; hsnCode: string | null; gstRate: number | null }
+
+/** A medicine doctors prescribed by typing a name the catalog doesn't have (patients bought it outside). */
+export interface NotInCatalogRow { nameKey: string; medicineName: string; timesPrescribed: number; patients: number; doctors: string | null; firstPrescribedAt: string; lastPrescribedAt: string }
+
 export const pharmacyApi = {
+  async notInCatalog(): Promise<NotInCatalogRow[]> {
+    const response = await api.get<ApiEnvelope<NotInCatalogRow[]>>('/pharmacy/prescriptions/not-in-catalog');
+    return unwrap(response.data);
+  },
+  async medicationTax(search: string): Promise<MedicineTaxRow[]> {
+    const response = await api.get<ApiEnvelope<MedicineTaxRow[]>>('/pharmacy/medications-tax', { params: search.trim() ? { search: search.trim() } : {} });
+    return unwrap(response.data);
+  },
+  /** Same HSN and/or GST % for many medicines in one save; leave a field out to keep each medicine's own value. */
+  async bulkUpdateMedicationTax(ids: number[], change: { hsnCode?: string | null; gstRate?: number | null }): Promise<Array<{ id: number; hsnCode: string | null; gstRate: number | null }>> {
+    const response = await api.post<ApiEnvelope<Array<{ id: number; hsnCode: string | null; gstRate: number | null }>>>('/pharmacy/medications-tax/bulk', { ids, ...change });
+    return unwrap(response.data);
+  },
+  async updateMedicationTax(id: number, payload: { hsnCode: string | null; gstRate: number | null }): Promise<{ id: number; hsnCode: string | null; gstRate: number | null }> {
+    const response = await api.patch<ApiEnvelope<{ id: number; hsnCode: string | null; gstRate: number | null }>>(`/pharmacy/medications-tax/${id}`, payload);
+    return unwrap(response.data);
+  },
+  /** Pharmacy bill for printing or reprinting (lines with HSN, GST, batch and expiry). */
+  async pharmacyBill(invoiceId: number): Promise<PharmacyBill> {
+    const response = await api.get<ApiEnvelope<PharmacyBill>>(`/pharmacy/bills/${invoiceId}`);
+    return unwrap(response.data);
+  },
+  /** Dispenses several prescribed medicines for one patient at once (earliest-expiry stock first). */
+  async dispensePrescriptions(patientId: number, items: Array<{ prescriptionId: number; quantity: number; withoutStock?: boolean; unitPrice?: number }>, bill?: { method: PharmacyPaymentMethod; amountReceived: number; reference?: string | null }): Promise<DispensePrescriptionsResult> {
+    const response = await api.post<ApiEnvelope<DispensePrescriptionsResult>>('/pharmacy/inventory/dispense-prescriptions', { patientId, items, ...(bill ? { bill } : {}) });
+    return unwrap(response.data);
+  },
+  /** Sends sheet rows for checking (commit=false) or saving (commit=true). */
+  async importStock(rows: Array<Record<string, string | number>>, commit: boolean, reference: string | null, skipErrors = false, mode: 'add' | 'replace' = 'add'): Promise<StockImportResult> {
+    const response = await api.post<ApiEnvelope<StockImportResult>>('/pharmacy/inventory/import', { rows, commit, reference, skipErrors, mode });
+    return unwrap(response.data);
+  },
   async medicationCandidates(search: string): Promise<InventoryMedicationCandidate[]> {
     const response = await api.get<ApiEnvelope<InventoryMedicationCandidate[]>>('/pharmacy/inventory/medications', { params: { search } });
     return response.data.data;

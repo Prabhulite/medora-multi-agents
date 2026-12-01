@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import { authenticate } from '../../../middleware/authenticate.js';
-import { authorize } from '../../../middleware/authorize.js';
+import { authorize, authorizeAny } from '../../../middleware/authorize.js';
+import { returnsService } from '../services/returns.service.js';
 import { validate } from '../../../middleware/validate.js';
 import { asyncHandler } from '../../../shared/utils/asyncHandler.js';
 import { billingController } from '../controllers/billing.controller.js';
-import { cashierReportQuerySchema, closeoutQuerySchema, closeoutSchema, chargeIdParamSchema, chargeSchema, claimActionSchema, claimIdParamSchema, createClaimSchema, createInvoiceSchema, depositSchema, invoiceIdParamSchema, invoiceListQuerySchema, paymentSchema, reconcileDepositSchema, receivablesReportQuerySchema, refundSchema, updateChargeSchema, voidDepositSchema } from '../validators/billing.validators.js';
+import { returnSchema, cashierReportQuerySchema, closeoutQuerySchema, closeoutSchema, chargeIdParamSchema, chargeSchema, claimActionSchema, claimIdParamSchema, createClaimSchema, createInvoiceSchema, depositSchema, invoiceIdParamSchema, invoiceListQuerySchema, paymentSchema, reconcileDepositSchema, receivablesReportQuerySchema, refundSchema, updateChargeSchema, voidDepositSchema } from '../validators/billing.validators.js';
 import { z } from 'zod';
 
 const router = Router(); router.use(authenticate);
@@ -30,4 +31,8 @@ router.post('/invoices', authorize('billing.create'), validate(createInvoiceSche
 router.post('/invoices/:id/payments', authorize('billing.update'), validate(invoiceIdParamSchema, 'params'), validate(paymentSchema), asyncHandler(billingController.payment));
 router.get('/invoices/:id/refunds', authorize('billing.view'), validate(invoiceIdParamSchema, 'params'), asyncHandler(billingController.refunds));
 router.post('/invoices/:id/refunds', authorize('billing.update'), validate(invoiceIdParamSchema, 'params'), validate(refundSchema), asyncHandler(billingController.refund));
+// Return items on a bill and refund what was overpaid (billing desk, or pharmacy for its own bills).
+router.get('/returns/find-bill', authorizeAny('billing.view', 'pharmacy.inventory.view'), validate(z.object({ number: z.string().trim().min(3).max(40) }), 'query'), asyncHandler(async (req, res) => { res.json({ success: true, data: await returnsService.findByNumber(String(req.query.number)) }); }));
+router.get('/invoices/:id/returns', authorizeAny('billing.view', 'pharmacy.inventory.view'), validate(invoiceIdParamSchema, 'params'), asyncHandler(async (req, res) => { res.json({ success: true, data: await returnsService.returnable(Number(req.params.id)) }); }));
+router.post('/invoices/:id/returns', authorizeAny('billing.update', 'pharmacy.inventory.create'), validate(invoiceIdParamSchema, 'params'), validate(returnSchema), asyncHandler(async (req, res) => { res.status(201).json({ success: true, data: await returnsService.returnItems(Number(req.params.id), req.body, req.user?.id ?? null) }); }));
 export default router;

@@ -1,3 +1,4 @@
+import { BILL_HEAD_KEYS } from './bill-heads.js';
 import { z } from 'zod';
 
 const twoDecimals = (v: number) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-7;
@@ -25,6 +26,10 @@ export const tariffSchema = z.object({
   wardId: z.number().int().positive(),
   bedId: z.number().int().positive().nullable().optional(),
   dailyRate: positiveMoney,
+  nursingRate: money.nullable().optional(),
+  housekeepingRate: money.nullable().optional(),
+  admissionFee: money.nullable().optional(),
+  gstRate: z.number().refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST must be 0, 5, 12, 18 or 28').nullable().optional(),
   effectiveFrom: z.iso.date(),
   notes: optionalText(500),
 }).strict();
@@ -32,7 +37,11 @@ export const tariffUpdateSchema = z.object({ isActive: z.boolean().optional(), n
   .refine((v) => Object.keys(v).length > 0, 'Supply at least one field');
 
 export const chargeSchema = z.object({
-  category: z.enum(['service', 'professional', 'other']),
+  // 'pharmacy' with medicationId: a medicine given to the patient, billed at the typed (or last imported) rate; stock is kept in the hospital's own pharmacy software.
+  category: z.enum(['service', 'professional', 'other', 'pharmacy']),
+  medicationId: z.number().int().positive().nullable().optional(),
+  billHead: z.enum(BILL_HEAD_KEYS).nullable().optional(),
+  gstRate: z.number().refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST must be 0, 5, 12, 18 or 28').nullable().optional(),
   chargeMasterId: z.number().int().positive().nullable().optional(),
   doctorId: z.number().int().positive().nullable().optional(),
   description: optionalText(200),
@@ -41,10 +50,21 @@ export const chargeSchema = z.object({
   chargeDate: z.iso.date().optional(),
 }).strict().superRefine((v, ctx) => {
   if (v.category === 'professional' && !v.doctorId) ctx.addIssue({ code: 'custom', path: ['doctorId'], message: 'Doctor is required for a professional fee' });
+  if (v.category === 'pharmacy' && !v.medicationId) ctx.addIssue({ code: 'custom', path: ['medicationId'], message: 'Choose the medicine' });
   if (!v.chargeMasterId && v.unitPrice == null) ctx.addIssue({ code: 'custom', path: ['unitPrice'], message: 'Unit price is required unless a charge master item is selected' });
-  if (!v.chargeMasterId && !v.description && v.category !== 'professional') ctx.addIssue({ code: 'custom', path: ['description'], message: 'Description is required unless a charge master item is selected' });
+  if (!v.chargeMasterId && !v.description && v.category !== 'professional' && v.category !== 'pharmacy') ctx.addIssue({ code: 'custom', path: ['description'], message: 'Description is required unless a charge master item is selected' });
 });
 export const cancelSchema = z.object({ reason }).strict();
+/** Edit a bill line in place (heading, wording, quantity, rate, GST, doctor). */
+export const updateChargeSchema = z.object({
+  billHead: z.enum(BILL_HEAD_KEYS).optional(),
+  description: z.string().trim().min(1).max(200).optional(),
+  quantity: quantity.optional(),
+  unitPrice: money.optional(),
+  gstRate: z.number().refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST must be 0, 5, 12, 18 or 28').nullable().optional(),
+  doctorId: z.number().int().positive().nullable().optional(),
+}).strict().refine((v) => Object.keys(v).length > 0, 'Nothing to change');
+export type UpdateChargeInput = z.infer<typeof updateChargeSchema>;
 
 export const advanceSchema = z.object({
   amount: positiveMoney,
@@ -58,6 +78,23 @@ export const finalizeSchema = z.object({
   notes: optionalText(500),
   applyAdvances: z.boolean().default(true),
 }).strict();
+
+/** ER case id in the path (emergency running bill). */
+export const caseParamSchema = z.object({ caseId: id });
+export const caseChildParamSchema = z.object({ caseId: id, childId: id });
+/** Final bill for a patient who went home from the ER: discount, then payments taken now (one or split). */
+export const emergencyFinalizeSchema = z.object({
+  discount: money.default(0),
+  notes: optionalText(500),
+  payments: z.array(z.object({ method: z.enum(['cash', 'card', 'upi', 'bank_transfer', 'cheque']), amount: positiveMoney, reference: optionalText(120) }).strict()).max(6).default([]),
+}).strict();
+/** One list of everyone with a running bill: in the ER, admitted, or discharged with the final bill still to make. */
+export const patientBillsSchema = z.object({
+  search: z.string().trim().max(80).optional(),
+  show: z.enum(['open', 'all']).default('open'),
+}).strict();
+export type EmergencyFinalizeInput = z.infer<typeof emergencyFinalizeSchema>;
+export type PatientBillsInput = z.infer<typeof patientBillsSchema>;
 
 export const wardRequestListSchema = z.object({
   search: z.string().trim().max(80).optional(),

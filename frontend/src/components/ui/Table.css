@@ -393,3 +393,12 @@
     max-width: none;
   }
 }
+
+/* Page size sits beside the page buttons; the footer already shows the count. */
+.ui-table-footer__page-size .ui-table-toolbar__count { display: none; }
+
+.ui-table-search-field { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
+.ui-table-search-field__label { font-size: 13px; font-weight: 600; color: #334155; white-space: nowrap; }
+
+.ui-table-sort { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: #334155; white-space: nowrap; }
+.ui-table-sort select { height: 36px; padding: 0 10px; border: 1px solid #cfd8d3; border-radius: 8px; background: #fff; font: inherit; font-weight: 500; }

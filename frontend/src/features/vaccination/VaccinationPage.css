@@ -1,10 +1,14 @@
-.vaccination-page { padding: 24px; max-width: 1400px; margin: auto; }
+.vaccination-page { padding: 0 24px 24px; max-width: 1400px; margin: 0 auto; }
 .vaccination-page section { background: #fff; border: 1px solid #dce5e8; border-radius: 12px; padding: 20px; margin: 20px 0; }
+/* The form starts right under the top bar (the page title is already in the bar). */
+.vaccination-page > section:first-child, .vaccination-page > [role] + section { margin-top: 0; }
 .vaccination-page h1, .vaccination-page h2 { margin-top: 0; }
 .vaccination-form { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; }
-.vaccination-form label { display: flex; flex-direction: column; gap: 5px; min-width: 160px; flex: 1; }
-.vaccination-form input, .vaccination-form select { padding: 9px; border: 1px solid #bccbd0; border-radius: 6px; }
-.vaccination-form button { padding: 10px 16px; border: 0; border-radius: 6px; background: #116b72; color: white; cursor: pointer; }
+.vaccination-form > label { display: flex; flex-direction: column; gap: 5px; min-width: 160px; flex: 1; }
+.vaccination-form__patient { min-width: 160px; flex: 1; }
+/* Only this page's own fields; the patient search box keeps the app's standard look. */
+.vaccination-form > label > input, .vaccination-form > label > select { padding: 9px; border: 1px solid #bccbd0; border-radius: 6px; }
+.vaccination-form > button { padding: 10px 16px; border: 0; border-radius: 6px; background: #116b72; color: white; cursor: pointer; }
 .vaccination-form button:disabled { opacity: .55; cursor: default; }
 .vaccination-error { color: #a52323; }
 .vaccination-table-wrap { overflow-x: auto; margin-top: 16px; }
@@ -27,3 +31,27 @@
 .vaccination-actions button:disabled { opacity: .55; cursor: default; }
 .vaccination-price { display: inline-flex; gap: 8px; align-items: center; }
 .vaccination-price input { width: 110px; padding: 6px; border: 1px solid #bccbd0; border-radius: 6px; }
+
+.vaccination-fold { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; }
+.vaccination-fold__btn { width: 30px; height: 30px; flex: none; display: inline-grid; place-items: center; padding: 0; border: 1px solid #bccbd0; border-radius: 50%; background: #fff; color: #116b72; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; transform: rotate(180deg); transition: transform .15s ease; }
+.vaccination-fold__btn.is-open { transform: none; }
+.vaccination-fold__btn:hover { background: #eef6f6; }
+.vaccination-fold + * { margin-top: 12px; }
+
+/* Catalog and report: side by side while closed, full width when opened. */
+.vaccination-folds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 20px 0; align-items: start; }
+.vaccination-page .vaccination-folds > section { margin: 0; }
+.vaccination-foldbox:not(.is-open) { cursor: pointer; padding: 14px 20px; }
+.vaccination-foldbox:not(.is-open):hover { border-color: #116b72; background: #f7fbfb; }
+.vaccination-foldbox.is-open { grid-column: 1 / -1; }
+.vaccination-foldbox .vaccination-fold { cursor: pointer; user-select: none; }
+@media (max-width: 760px) { .vaccination-folds { grid-template-columns: 1fr; } }
+
+/* Vaccinations given: bill status. */
+.vaccination-given { display: grid; gap: 10px; }
+.vacc-bill { display: inline-grid; padding: 3px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; line-height: 1.3; }
+.vacc-bill small { font-weight: 500; font-size: 11px; opacity: .8; }
+.vacc-bill.is-paid { background: #e3f3e8; color: #13804e; }
+.vacc-bill.is-due { background: #fdecea; color: #b42318; }
+.vacc-bill.is-none { background: #fff7e6; color: #8a5300; }
+.vaccination-given__note { margin: 0; font-size: 13px; color: #5b6b63; }

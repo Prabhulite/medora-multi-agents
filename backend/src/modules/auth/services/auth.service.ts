@@ -50,13 +50,16 @@ export const authService = {
       sessionVersion: authContext.sessionVersion,
     };
 
+    const remember = input.rememberMe === true;
     const token = jwt.sign(payload, env.JWT_SECRET, {
-      expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'],
+      expiresIn: (remember ? `${env.REMEMBER_ME_DAYS}d` : env.JWT_EXPIRES_IN) as jwt.SignOptions['expiresIn'],
     });
 
     return {
       token,
       user: toPublicUser(authContext),
+      /** Cookie lifetime in seconds: 8 hours, or the remember-me period. */
+      sessionSeconds: remember ? env.REMEMBER_ME_DAYS * 86400 : 28800,
     };
   },
 

@@ -1,6 +1,6 @@
 import { VitalsFields, draftToVitals, emptyVitals, type VitalsDraft } from '../op-consult/VitalsFields';
 import '../op-consult/OpConsult.css';
-import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -41,6 +41,10 @@ export function CheckinPage() {
   const [registrationOpen, setShowRegistration] = useState(searchParams.get('mode') === 'register');
   const showRegistration = canRegister && registrationOpen;
   const [registering, setRegistering] = useState(false);
+  // Patients that already use the typed mobile / name; the form stays open so nothing typed is lost.
+  const [duplicates, setDuplicates] = useState<Patient[]>([]);
+  const allowDuplicateRef = useRef(false);
+  const registrationFormRef = useRef<HTMLFormElement>(null);
   const [doctors, setDoctors] = useState<{ id: number; name: string; departmentId: number; isActive: boolean }[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [registrationDepartmentId, setRegistrationDepartmentId] = useState('');
@@ -175,6 +179,9 @@ export function CheckinPage() {
     };
   }, [patient]);
 
+  const canOpenIpBill = hasPermission(user, 'inpatient_billing.view') || hasPermission(user, 'inpatient_billing.manage');
+  const visitDate = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+
   const selectPatient = (row: Patient) => {
     setPatient(row);
     setShowRegistration(false); // an existing patient was chosen: the new-patient form is no longer needed
@@ -200,16 +207,23 @@ export function CheckinPage() {
       setError('Enter a first name and a valid mobile number.');
       return;
     }
+    // Address, area / city and pincode are each optional at the desk; fill whichever the patient knows.
+    const addressLine = String(fields.get('addressLine') ?? '').trim();
+    const city = String(fields.get('city') ?? '').trim();
+    const pincode = String(fields.get('pincode') ?? '').trim();
+    if (pincode && !/^[0-9]{6}$/.test(pincode)) {
+      setError('Pincode must be 6 digits, or leave it empty.');
+      return;
+    }
     setRegistering(true);
     try {
-      const matches = await patientsApi.checkDuplicates({ firstName, lastName: lastName || null, mobileNumber });
+      const matches = allowDuplicateRef.current ? [] : await patientsApi.checkDuplicates({ firstName, lastName: lastName || null, mobileNumber });
+      allowDuplicateRef.current = false;
       if (matches.length) {
-        setError('A matching patient already exists. Search by mobile number and select their chart.');
-        setMrdQuery(mobileNumber);
-        setPatient(null);
-        setShowRegistration(false);
+        setDuplicates(matches);
         return;
       }
+      setDuplicates([]);
       const created = await patientsApi.create({
         firstName,
         lastName: lastName || null,
@@ -217,6 +231,7 @@ export function CheckinPage() {
         ageYears: Number(fields.get('age')),
         ageIsApproximate: true,
         contact: { mobileNumber },
+        ...(addressLine || city || pincode ? { address: { addressLine1: addressLine, addressLine2: null, country: 'India', state: 'Tamil Nadu', district: city, city, pincode } } : {}),
         createVisit: false,
       });
       selectPatient(created);
@@ -320,7 +335,7 @@ export function CheckinPage() {
 
       {showRegistration ? (
         <section className="checkin-card checkin-card--registration">
-            <form className="checkin-registration-form" onSubmit={(event) => void registerPatient(event)}>
+            <form ref={registrationFormRef} className="checkin-registration-form" onSubmit={(event) => void registerPatient(event)} onChange={() => { if (duplicates.length) setDuplicates([]); }}>
               <Input label="First name" name="firstName" required maxLength={80} />
               <Input label="Last name" name="lastName" maxLength={80} />
               <Input label="Mobile number" name="mobile" type="tel" required maxLength={20} />
@@ -334,8 +349,22 @@ export function CheckinPage() {
               <Input label="Approximate age (years)" name="age" type="number" min={0} max={150} step={1} required />
               <Select label="Department" name="departmentId" value={registrationDepartmentId} onChange={(event) => { setRegistrationDepartmentId(event.target.value); setDoctorId(''); }} options={[{ value: '', label: 'Select department' }, ...departments.map((row) => ({ value: row.id, label: row.name }))]} />
               <Input label="Reason for visit" name="reasonForVisit" maxLength={255} placeholder="Briefly describe the concern" />
+              <Input label="Address (optional)" name="addressLine" maxLength={255} placeholder="Door no, street" />
+              <Input label="Area / city (optional)" name="city" maxLength={80} placeholder="e.g. Velachery, Chennai" />
+              <Input label="Pincode (optional)" name="pincode" inputMode="numeric" maxLength={6} placeholder="600042" />
               <div className="checkin-registration-form__actions"><Button type="submit" size="sm" disabled={registering}>{registering ? 'Registering…' : 'Register and select'}</Button></div>
             </form>
+            {duplicates.length ? <div className="checkin-duplicates" role="alert">
+              <strong>{duplicates.length === 1 ? 'This mobile number / name already belongs to a registered patient:' : `${duplicates.length} registered patients already match this mobile number / name:`}</strong>
+              <ul>{duplicates.map((row) => <li key={row.id}>
+                <span>{row.fullName} · UHID {row.mrdNumber}{row.mobileNumber ? ` · ${row.mobileNumber}` : ''}{row.ageYears != null ? ` · ${row.ageYears} yrs` : ''}{row.gender ? ` · ${row.gender}` : ''}</span>
+                <Button type="button" size="sm" onClick={() => { selectPatient(row); setDuplicates([]); setShowRegistration(false); }}>Use this patient</Button>
+              </li>)}</ul>
+              <div className="checkin-duplicates__new">
+                <span>Different person on the same phone (for example a family member)?</span>
+                <Button type="button" size="sm" variant="secondary" disabled={registering} onClick={() => { allowDuplicateRef.current = true; setDuplicates([]); registrationFormRef.current?.requestSubmit(); }}>Register as a new patient anyway</Button>
+              </div>
+            </div> : null}
         </section>
       ) : null}
 
@@ -373,10 +402,11 @@ export function CheckinPage() {
                           onClick={() => selectPatient(row)}
                         >
                           <span>
-                            <strong>{row.fullName}</strong>
+                            <strong>{row.fullName}{row.currentAdmission ? <em className="checkin-admitted-tag">Admitted</em> : null}</strong>
                             <span>
                               {row.mrdNumber}
                               {row.mobileNumber ? ` · ${row.mobileNumber}` : ''}
+                              {row.currentAdmission ? ` · ${row.currentAdmission.admissionNumber}${row.currentAdmission.wardName ? ` · ${row.currentAdmission.wardName}` : ''}${row.currentAdmission.bedNumber ? ` / ${row.currentAdmission.bedNumber}` : ''}` : ''}
                             </span>
                           </span>
                         </button>
@@ -387,6 +417,19 @@ export function CheckinPage() {
               </label>
               {fieldErrors.patient ? (
                 <p className="appointment-patient-search__error">{fieldErrors.patient}</p>
+              ) : null}
+              {patient?.currentAdmission ? (
+                <div className="checkin-patient-note checkin-patient-note--admitted" role="alert">
+                  <strong>{patient.fullName} is admitted now</strong> ({patient.currentAdmission.admissionNumber}{patient.currentAdmission.wardName ? `, ${patient.currentAdmission.wardName}` : ''}{patient.currentAdmission.bedNumber ? ` / bed ${patient.currentAdmission.bedNumber}` : ''}, since {visitDate(patient.currentAdmission.admittedAt)}).
+                  {' '}OP check-in opens after discharge. Add consultations, tests and medicines to the IP bill.
+                  {canOpenIpBill ? <> <button type="button" className="checkin-patient-note__link" onClick={() => navigate('/inpatient-billing')}>Open IP billing</button></> : null}
+                </div>
+              ) : patient && (patient.lastVisit || patient.lastDischarge) ? (
+                <div className="checkin-patient-note">
+                  <strong>Returning patient.</strong>
+                  {patient.lastVisit ? <> Last OP visit {visitDate(patient.lastVisit.visitAt)}{patient.lastVisit.doctorName ? ` with ${patient.lastVisit.doctorName}` : ''}.</> : null}
+                  {patient.lastDischarge ? <> Discharged {visitDate(patient.lastDischarge.dischargedAt)} ({patient.lastDischarge.admissionNumber}){patient.lastDischarge.diagnosis ? `: ${patient.lastDischarge.diagnosis}` : ''}.</> : null}
+                </div>
               ) : null}
             </div>
 
@@ -482,11 +525,11 @@ export function CheckinPage() {
           </div>
 
           <div className="checkin-actions">
-            <Button onClick={() => void submit()} disabled={saving || registering}>
+            <Button onClick={() => void submit()} disabled={saving || registering || !!patient?.currentAdmission}>
               {saving ? 'Checking in…' : 'Check in'}
             </Button>
             {hasPermission(user, 'billing.create') ? (
-              <Button variant="secondary" onClick={() => void submit(true)} disabled={saving || registering}>
+              <Button variant="secondary" onClick={() => void submit(true)} disabled={saving || registering || !!patient?.currentAdmission}>
                 Check in and open bill
               </Button>
             ) : null}

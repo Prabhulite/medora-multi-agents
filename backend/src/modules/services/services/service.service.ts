@@ -8,6 +8,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../../shared/e
 import { nextSequenceNumber } from '../../patients/services/number-sequence.service.js';
 import { serviceRepository } from '../repositories/service.repository.js';
 import type { CreateServiceInput, UpdateServiceInput } from '../validators/service.validators.js';
+import { STARTER_PLACEHOLDER_NOTE } from '../../../database/starter-services.js';
 
 async function assertCategory(id: number) {
   const category = await AppDataSource.getRepository(ServiceCategory).findOne({
@@ -88,7 +89,8 @@ export const serviceService = {
   },
 
   async update(id: number, input: UpdateServiceInput) {
-    return AppDataSource.transaction(async (manager) => {
+    // Read the service back after the transaction commits (reading inside it, on another connection, returned the old values).
+    await AppDataSource.transaction(async (manager) => {
       const repo = manager.getRepository(ServiceMaster);
       const row = await repo.findOne({ where: { id } });
       if (!row) throw new NotFoundError('Service not found');
@@ -110,6 +112,8 @@ export const serviceService = {
       if (input.description !== undefined) {
         row.description = input.description?.trim() || null;
       }
+      // A starter service gets its real price: drop the "placeholder price" note so it can be billed.
+      if (input.defaultPrice != null && row.description?.startsWith(STARTER_PLACEHOLDER_NOTE)) row.description = null;
       if (input.isActive != null) row.isActive = input.isActive;
       if (input.billingApplicable != null) row.billingApplicable = input.billingApplicable;
       if (input.allowDiscount != null) row.allowDiscount = input.allowDiscount;
@@ -127,8 +131,8 @@ export const serviceService = {
       if (input.branchName !== undefined) row.branchName = input.branchName?.trim() || null;
 
       await repo.save(row);
-      return serviceRepository.findById(id);
     });
+    return serviceRepository.findById(id);
   },
 
   async remove(id: number) {

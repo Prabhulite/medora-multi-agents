@@ -13,5 +13,6 @@ interface Envelope<T> { data: T }
 export const emergencyApi = {
   list: async () => (await api.get<Envelope<EmergencyCase[]>>('/emergency/cases')).data.data,
   create: async (payload: CreateEmergencyCasePayload) => (await api.post<Envelope<EmergencyCase>>('/emergency/cases', payload)).data.data,
-  updateStatus: async (id: number, status: 'in_care' | 'admitted' | 'discharged', dispositionNote?: string) => (await api.patch<Envelope<EmergencyCase>>(`/emergency/cases/${id}/status`, { status, dispositionNote })).data.data,
+  /** Admitted with `admit.bedId`: the inpatient admission is made in the same step. */
+  updateStatus: async (id: number, status: 'in_care' | 'admitted' | 'discharged', dispositionNote?: string, admit?: { bedId: number; doctorId: number | null }) => (await api.patch<Envelope<EmergencyCase>>(`/emergency/cases/${id}/status`, { status, dispositionNote, ...(admit ?? {}) })).data.data,
 };

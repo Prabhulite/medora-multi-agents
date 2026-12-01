@@ -42,6 +42,8 @@ export class LaboratoryOrder {
   @Column({ name: 'result_unit', type: 'varchar', length: 60, nullable: true }) resultUnit!: string | null;
   @Column({ name: 'reference_range', type: 'varchar', length: 120, nullable: true }) referenceRange!: string | null;
   @Column({ name: 'result_notes', type: 'text', nullable: true }) resultNotes!: string | null;
+  /** One entry per parameter for multi-parameter tests (value, unit, range, H/L flag). */
+  @Column({ name: 'result_values', type: 'json', nullable: true }) resultValues!: Array<{ name: string; unit: string | null; low: number | null; high: number | null; range: string | null; value: string; flag: 'H' | 'L' | null }> | null;
   @Column({ name: 'created_by_id', type: 'int', unsigned: true, nullable: true }) createdById!: number | null;
   @ManyToOne(() => User, { onDelete: 'SET NULL', nullable: true }) @JoinColumn({ name: 'created_by_id' }) createdBy!: User | null;
   @Column({ name: 'resulted_by_id', type: 'int', unsigned: true, nullable: true }) resultedById!: number | null;

@@ -1,3 +1,4 @@
+import { admittedMessage, findCurrentAdmission } from '../../patients/services/patient-status.js';
 import { AppDataSource } from '../../../config/data-source.js';
 import {
   Appointment,
@@ -9,7 +10,7 @@ import {
   PatientAuditLog,
 } from '../../../database/entities/index.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../../shared/errors/AppError.js';
-import { closeOpVisit } from './op-checkout.js';
+import { ADMITTED_NOTE, closeOpVisit } from './op-checkout.js';
 import { nextMonthlyNumber, nextSequenceNumber } from '../../patients/services/number-sequence.service.js';
 import type { CreateOpCheckinInput, DoctorQueueQuery, VisitListFilters, VitalsInput } from '../validators/visit.validators.js';
 
@@ -189,6 +190,10 @@ export const visitService = {
         completed: 'completed',
       });
     }
+    // A patient admitted from OPD leaves the OPD list; the visit is still listed under "Done".
+    if (filters.status !== 'done') {
+      qb.andWhere('(visit.notes IS NULL OR visit.notes NOT LIKE :admitted)', { admitted: `%${ADMITTED_NOTE}%` });
+    }
 
     const rows = await qb.getMany();
     const patientIds = [...new Set(rows.map((row) => row.patientId))];
@@ -301,6 +306,9 @@ export const visitService = {
         .where('patient.id = :id', { id: input.patientId })
         .getOne();
       if (!patient || !patient.isActive) throw new NotFoundError('Active patient not found');
+      // An admitted patient is billed on the IP bill; an OP visit would split the stay across two bills.
+      const admission = await findCurrentAdmission(manager, patient.id);
+      if (admission) throw new ConflictError(admittedMessage([patient.firstName, patient.lastName].filter(Boolean).join(' '), admission));
 
       const doctor = await manager.getRepository(Doctor).findOne({
         where: { id: input.doctorId, isActive: true },
@@ -486,6 +494,8 @@ export const visitService = {
       .andWhere('visit.visitType = :type', { type: 'OP' })
       .andWhere('visit.status <> :cancelled', { cancelled: 'cancelled' })
       .andWhere('visit.visitAt >= :dayStart AND visit.visitAt < :dayEnd', { dayStart, dayEnd })
+      // A patient admitted from OPD is no longer in the doctor's OP queue.
+      .andWhere('(visit.notes IS NULL OR visit.notes NOT LIKE :admitted)', { admitted: `%${ADMITTED_NOTE}%` })
       .orderBy('visit.tokenNumber', 'ASC').addOrderBy('visit.id', 'ASC')
       .getMany();
     const ids = visits.map((visit) => visit.id);

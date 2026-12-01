@@ -1,10 +1,11 @@
 import cors from 'cors';
-import express, { type Request } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import { env } from './config/env.js';
 import { AppDataSource } from './config/data-source.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { licenseGuard, licenseStatusHandler, releaseVersion } from './licensing/license.guard.js';
 import appointmentRoutes from './modules/appointments/routes/appointment.routes.js';
 import visitRoutes from './modules/visits/routes/visit.routes.js';
 import clinicalRoutes from './modules/clinical/routes/clinical.routes.js';
@@ -36,7 +37,7 @@ import roleRoutes from './modules/roles/routes/role.routes.js';
 import specializationRoutes from './modules/specializations/routes/specialization.routes.js';
 import userRoutes from './modules/users/routes/user.routes.js';
 import { auditRequest } from './middleware/auditRequest.js';
-import { rateLimit } from './middleware/rateLimit.js';
+import { loginName, rateLimit, sessionOrIp } from './middleware/rateLimit.js';
 import { notifyQueueOnWrite } from './modules/visits/queue-events.js';
 import fhirRoutes from './modules/interoperability/routes/fhir.routes.js';
 import bloodBankRoutes from './modules/blood-bank/routes/blood-bank.routes.js';
@@ -78,7 +79,10 @@ export function createApp() {
   morgan.token('request-path', (req) => (req as Request).path);
   app.use(morgan(':method :request-path :status :res[content-length] - :response-time ms request=:res[x-request-id]'));
   app.use(auditRequest);
-  app.use('/api', rateLimit({ windowMs: 60_000, max: env.NODE_ENV === 'test' ? 10000 : 180, keyPrefix: 'api' }));
+  // Per signed-in person (not per network: a whole hospital can share one router or proxy), with a high per-address
+  // ceiling against floods.
+  app.use('/api', rateLimit({ windowMs: 60_000, max: env.NODE_ENV === 'test' ? 10000 : 600, keyPrefix: 'api', key: sessionOrIp }));
+  app.use('/api', rateLimit({ windowMs: 60_000, max: env.NODE_ENV === 'test' ? 100000 : 6000, keyPrefix: 'net' }));
 
   app.get('/health', (_req, res) => {
     res.json({
@@ -87,6 +91,7 @@ export function createApp() {
       data: {
         service: 'medora-backend',
         env: env.NODE_ENV,
+        version: releaseVersion(),
       },
     });
   });
@@ -99,9 +104,15 @@ export function createApp() {
     }
   });
 
+  app.get('/api/license/status', licenseStatusHandler);
+  app.use('/api', licenseGuard);
+
   // Strict limit only for password attempts. Session checks (/api/auth/me) run on every page load and
   // fall under the general API limit; limiting them here logged busy staff out.
-  const credentialLimiter = rateLimit({ windowMs: 60_000, max: 20, keyPrefix: 'auth' });
+  // 10 tries a minute per username (stops password guessing) and 120 per address (a whole shift signing in at once).
+  const perName = rateLimit({ windowMs: 60_000, max: 10, keyPrefix: 'auth-user', key: loginName });
+  const perAddress = rateLimit({ windowMs: 60_000, max: 120, keyPrefix: 'auth' });
+  const credentialLimiter = (req: Request, res: Response, next: NextFunction) => perAddress(req, res, (err?: unknown) => (err ? next(err) : perName(req, res, next)));
   app.use(
     '/api/auth',
     (req, res, next) => (req.method === 'POST' && (req.path === '/login' || req.path === '/change-password') ? credentialLimiter(req, res, next) : next()),

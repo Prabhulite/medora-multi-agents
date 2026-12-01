@@ -198,6 +198,21 @@
   margin: 4px 0 12px;
 }
 
+/* Multiple payments: one row per way of paying. */
+.qob-splits { display: grid; gap: 8px; }
+.qob-splits__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px; gap: 12px; align-items: end; }
+.qob-splits__row .ui-field { padding-bottom: 0; margin: 0; }
+.qob-splits__remove { width: 32px; height: 38px; border: 1px solid #e3ebe6; border-radius: 8px; background: #fff; color: #6b7280; font-size: 18px; line-height: 1; cursor: pointer; }
+.qob-splits__remove:hover { color: #b42318; border-color: #f0c5c0; }
+.qob-splits__foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: #334155; font-weight: 600; }
+.qob-splits__status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 9px 14px; border-radius: 10px; border: 1px solid; font-size: 14px; font-weight: 600; }
+.qob-splits__status strong { font-size: 16px; font-weight: 800; }
+.qob-splits__status.is-paid { background: #e6f4ec; border-color: #9fd3b4; color: #13643a; }
+.qob-splits__status.is-due { background: #fff7e6; border-color: #f3cf86; color: #8a5300; }
+.qob-splits__status.is-over { background: #fdeceb; border-color: #f0b4ad; color: #b42318; }
+.qob-splits__add { border: 1px dashed #1f8a4c; border-radius: 8px; background: #fff; color: #1f8a4c; padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer; }
+.qob-splits__add:hover { background: #e6f4ec; }
+
 .qob-pay-mode label {
   display: inline-flex;
   align-items: center;
@@ -270,3 +285,11 @@
 .qob-consultation small { font-weight: 400; color: #b45309; }
 .qob-consultation__btn { border: 1px solid #0b6b4f; background: #e6f4ee; color: #0b6b4f; border-radius: 6px; padding: 8px 14px; font-weight: 600; cursor: pointer; min-height: 40px; }
 .qob-consultation__btn:hover { background: #0b6b4f; color: #fff; }
+
+/* Tests ordered by the doctor for this visit */
+.qob-ordered { margin: 10px 0; padding: 10px 12px; border: 1px solid #cfe6da; border-radius: 8px; background: #f3faf6; }
+.qob-ordered__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; color: #0b6b4f; margin-bottom: 6px; }
+.qob-ordered ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.qob-ordered li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid #dceee4; }
+.qob-ordered li small { display: block; color: #5b7164; font-size: 12px; }
+.qob-ordered li em { font-style: normal; font-size: 12px; color: #5b7164; }

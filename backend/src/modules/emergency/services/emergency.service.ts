@@ -2,6 +2,8 @@ import { AppDataSource } from '../../../config/data-source.js';
 import { Admission, EmergencyCase, Patient } from '../../../database/entities/index.js';
 import { ConflictError, NotFoundError } from '../../../shared/errors/AppError.js';
 import { nextSequenceNumber } from '../../patients/services/number-sequence.service.js';
+import { inpatientService } from '../../inpatient/services/inpatient.service.js';
+import { moveEmergencyBillsToAdmission } from '../../inpatient-billing/inpatient-billing.service.js';
 import type { CreateEmergencyCaseInput, UpdateEmergencyStatusInput } from '../validators/emergency.validators.js';
 
 const relations = { patient: true, triagedBy: true, updatedBy: true } as const;
@@ -21,6 +23,14 @@ export const emergencyService = {
     });
   },
   async updateStatus(id: number, input: UpdateEmergencyStatusInput, userId: number | null) {
+    // Admitted with a bed chosen: make the inpatient admission first (same checks as New admission), then close the case.
+    if (input.status === 'admitted' && input.bedId) {
+      const current = await AppDataSource.getRepository(EmergencyCase).findOne({ where: { id } });
+      if (!current) throw new NotFoundError('Emergency case not found');
+      if (current.status !== 'in_care') throw new ConflictError(current.status === 'waiting' ? 'Start care before recording disposition' : 'Emergency case is already closed');
+      const open = await AppDataSource.getRepository(Admission).createQueryBuilder('admission').where('admission.patient_id = :patientId', { patientId: current.patientId }).andWhere('admission.status <> :discharged', { discharged: 'discharged' }).getOne();
+      if (!open) await inpatientService.admit({ patientId: current.patientId, bedId: input.bedId, doctorId: input.doctorId ?? null, reason: `From emergency ${current.caseNumber}`, notes: input.dispositionNote ?? null }, userId);
+    }
     return AppDataSource.transaction(async (manager) => {
       const repo = manager.getRepository(EmergencyCase);
       const caseRecord = await repo.createQueryBuilder('emergency').setLock('pessimistic_write').where('emergency.id = :id', { id }).getOne();
@@ -30,7 +40,9 @@ export const emergencyService = {
       if (input.status !== 'in_care' && caseRecord.status !== 'in_care') throw new ConflictError('Start care before recording disposition');
       if (input.status === 'admitted') {
         const admission = await manager.getRepository(Admission).createQueryBuilder('admission').where('admission.patient_id = :patientId', { patientId: caseRecord.patientId }).andWhere('admission.status <> :discharged', { discharged: 'discharged' }).getOne();
-        if (!admission) throw new ConflictError('Create an active inpatient admission before marking emergency case admitted');
+        if (!admission) throw new ConflictError('Choose a bed to admit the patient');
+        // This ER visit's running bill (charges, advances) moves onto the inpatient bill.
+        await moveEmergencyBillsToAdmission(manager, admission.id, userId, [caseRecord.id]);
       }
       caseRecord.status = input.status;
       caseRecord.updatedById = userId;

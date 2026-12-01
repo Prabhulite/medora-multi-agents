@@ -4,13 +4,15 @@ import { PrintDocument } from '../../components/print/PrintDocument';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { PageLoader } from '../../components/ui/Loader';
-import { getErrorMessage } from '../../lib/api';
+import { getErrorMessage, PORTAL } from '../../lib/api';
+import { useAuth } from '../auth/AuthContext';
 import { doctorsApi, type ConsultantOption } from '../doctors/doctors.api';
 import { opConsultApi, type DoctorQueue, type QueueState, type RxDetail } from './opConsult.api';
 import { PrescriptionSheet } from './PrescriptionSheet';
 import { useQueueLive } from './useQueueLive';
 import { vitalsSummary } from './VitalsFields';
 import './OpConsult.css';
+import { useNewDay } from '../../hooks/useNewDay';
 
 const STATE_LABEL: Record<QueueState, string> = { waiting: 'Waiting', with_doctor: 'With doctor', seen: 'Seen', checked_out: 'Checked out', cancelled: 'Cancelled' };
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -19,8 +21,13 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 export function DoctorQueuePage({ basePath = '' }: { basePath?: string }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const doctorId = params.get('doctorId') ? Number(params.get('doctorId')) : undefined;
+  const { user } = useAuth();
+  // Reception and admins choose whose queue to see. On the doctor portal a doctor only ever sees their own patients.
+  const canPickDoctor = PORTAL !== 'doctor' || Boolean(user?.isSuperAdmin);
+  const doctorId = canPickDoctor && params.get('doctorId') ? Number(params.get('doctorId')) : undefined;
   const [date, setDate] = useState(today());
+  // At midnight a queue showing "today" moves to the new day by itself (an older day picked on purpose stays).
+  useNewDay((newDay, previousDay) => { setDate((current) => (current === previousDay ? newDay : current)); });
   const [queue, setQueue] = useState<DoctorQueue | null>(null);
   const [needsDoctor, setNeedsDoctor] = useState(false);
   const [doctors, setDoctors] = useState<ConsultantOption[]>([]);
@@ -46,7 +53,7 @@ export function DoctorQueuePage({ basePath = '' }: { basePath?: string }) {
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load(true); }, 15_000);
     return () => window.clearInterval(timer);
   }, [load]);
-  useEffect(() => { if (needsDoctor || doctorId) void doctorsApi.consultants().then((rows) => setDoctors(rows.filter((d) => d.isActive))).catch(() => undefined); }, [needsDoctor, doctorId]);
+  useEffect(() => { if (canPickDoctor && (needsDoctor || doctorId)) void doctorsApi.consultants().then((rows) => setDoctors(rows.filter((d) => d.isActive))).catch(() => undefined); }, [canPickDoctor, needsDoctor, doctorId]);
   useEffect(() => {
     if (!printing) return;
     const timer = window.setTimeout(() => { window.print(); void opConsultApi.markPrinted(printing.id).catch(() => undefined); }, 150);
@@ -63,6 +70,7 @@ export function DoctorQueuePage({ basePath = '' }: { basePath?: string }) {
   const pickDoctor = (id: string) => { const next = new URLSearchParams(params); if (id) next.set('doctorId', id); else next.delete('doctorId'); setParams(next); };
   const doctorPicker = <label className="op-queue__doctor">Doctor <select value={doctorId ?? ''} onChange={(e) => pickDoctor(e.target.value)}><option value="">Select doctor</option>{doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>;
 
+  if (needsDoctor && !canPickDoctor) return <div className="op-queue"><div className="op-panel"><h2>Your login is not linked to your doctor profile yet</h2><p className="op-muted">Until it is linked, no patients can be shown here. Ask the administrator to link it once:</p><ol className="op-muted"><li>Admin portal → <strong>Clinic → Doctor Master</strong> → open your name → <strong>Edit</strong></li><li>Click <strong>Staff account link</strong></li><li>Search and choose the login <strong>{user?.username}</strong>, type the doctor code and a reason → <strong>Link account</strong></li></ol><p className="op-muted">Then sign out and sign in again here.</p></div></div>;
   if (needsDoctor) return <div className="op-queue"><div className="op-panel"><h2>Patient queue</h2><p className="op-muted">Your account is not linked to a doctor. Choose a doctor to see their OP queue.</p>{doctorPicker}</div></div>;
   if (!queue && !error) return <PageLoader label="Loading patient queue…" />;
 
@@ -83,7 +91,7 @@ export function DoctorQueuePage({ basePath = '' }: { basePath?: string }) {
         <span><strong>{queue?.summary.total ?? 0}</strong> total</span>
       </div>
       <div className="op-queue__tools">
-        {doctorId ? doctorPicker : null}
+        {canPickDoctor && doctorId ? doctorPicker : null}
         <input type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value || today())} aria-label="Queue date" />
         <div className="op-toggle" role="group" aria-label="Show">
           <button type="button" className={filter === 'open' ? 'is-on' : ''} onClick={() => setFilter('open')}>To see</button>
@@ -109,7 +117,7 @@ export function DoctorQueuePage({ basePath = '' }: { basePath?: string }) {
           {row.queueState === 'waiting' || row.queueState === 'with_doctor'
             ? <Button size="lg" onClick={() => (row.queueState === 'waiting' ? void start(row.id) : open(row.id))}>{row.queueState === 'waiting' ? 'Start consultation' : 'Continue'}</Button>
             : <Button size="lg" variant="secondary" onClick={() => open(row.id)}>View</Button>}
-          {row.prescriptions?.length ? <Button size="lg" variant="ghost" onClick={() => void opConsultApi.rx(row.prescriptions![row.prescriptions!.length - 1].id).then(setPrinting).catch((err) => setError(getErrorMessage(err, 'Unable to load prescription')))}>Print Rx</Button> : null}
+          {row.prescriptions?.length ? <Button size="lg" variant="ghost" onClick={() => void opConsultApi.rx(row.prescriptions![row.prescriptions!.length - 1].id).then(setPrinting).catch((err) => setError(getErrorMessage(err, 'Unable to load prescription')))}>Print Prescription</Button> : null}
         </div>
       </li>)}
     </ul>

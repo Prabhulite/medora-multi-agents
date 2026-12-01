@@ -20,7 +20,7 @@
 .ui-alert--info {
   color: #1e40af;
   background: var(--color-info-bg);
-  border: 1px solid #bfdbfe;
+  border: 1px solid #b9dcc5;
 }
 
 .ui-alert--warning {

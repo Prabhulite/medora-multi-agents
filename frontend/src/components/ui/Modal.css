@@ -130,3 +130,9 @@
     transform: translateY(0) scale(1);
   }
 }
+
+/* Large: a whole bill or table to work in. */
+.ui-modal--lg {
+  width: min(1100px, 100%);
+  max-height: 92vh;
+}
