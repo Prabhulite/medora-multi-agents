@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+html, body, #root { height: 100%; }
+body {
+  color: #0f172a; font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  background: radial-gradient(1200px 600px at 10% -10%, #e0e7ff 0%, transparent 60%), radial-gradient(900px 500px at 110% 10%, #dcfce7 0%, transparent 55%), #f1f5f9;
+}
+
+.card { @apply bg-white/90 backdrop-blur border border-slate-200/80 rounded-xl shadow-sm; }
+.btn { @apply inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium border border-slate-300 bg-white shadow-sm transition hover:bg-slate-50 hover:shadow active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100; }
+.btn-primary { @apply bg-gradient-to-b from-blue-500 to-blue-600 text-white border-blue-600 hover:from-blue-500 hover:to-blue-700; }
+.btn-danger { @apply text-red-700 border-red-300 hover:bg-red-50; }
+.input { @apply w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500; }
+.label { @apply block text-xs font-semibold text-slate-600 mb-1; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+@keyframes slide-in { from { transform: translateX(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+.slide-in { animation: slide-in .22s ease-out; }
