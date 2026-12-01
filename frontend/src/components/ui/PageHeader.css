@@ -38,3 +38,7 @@
     align-items: flex-start;
   }
 }
+
+/* Buttons only (no title): start them at the left edge. */
+.page-header.page-header--actions-only { justify-content: flex-start; }
+.page-header--actions-only .page-header__actions { justify-content: flex-start; margin-left: 0; }

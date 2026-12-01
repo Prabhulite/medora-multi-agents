@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import './PageHeader.css';
 
 interface PageHeaderProps {
-  title: string;
+  /** Leave out to show only the buttons (the page name is already in the top bar). */
+  title?: string;
   subtitle?: string;
   actions?: ReactNode;
 }
@@ -13,10 +14,10 @@ interface PageHeaderProps {
  */
 export function PageHeader({ title, actions }: PageHeaderProps) {
   return (
-    <div className="page-header">
-      <div>
+    <div className={`page-header${title ? '' : ' page-header--actions-only'}`}>
+      {title ? <div>
         <h1>{title}</h1>
-      </div>
+      </div> : null}
       {actions ? <div className="page-header__actions">{actions}</div> : null}
     </div>
   );
