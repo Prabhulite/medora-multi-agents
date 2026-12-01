@@ -16,3 +16,7 @@ backups/
 releases/
 *.pem
 *.key
+
+# Demo instance settings (generated passwords/secrets)
+deploy/demo/demo.env
+deploy/demo/logins.txt
