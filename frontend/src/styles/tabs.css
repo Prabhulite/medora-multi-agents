@@ -1,0 +1,55 @@
+/*
+ * One look for every tab bar in Medora, matching the OPD Queue / Bill history tabs:
+ * small square buttons, thin green border, white when off, solid green when on.
+ * Loaded in both portals; the html:not(#...) prefix gives id-level weight so it wins over older per-page tab styles.
+ * The OP consult step bar (op-steps__tabs) is a numbered wizard and keeps its own look.
+ */
+html:not(#medora-tab-style) :is(.catalog-tabs, .reports-tabs, .hr-tabs, .spay-tabs, .rp-tabs, .qtk-tabs, .purchasing-tabs, .pd-tabs, .opt-tabs, .mcert-views, .mb-tabs, .inpatient-views, .gs-tabs, .fa-tabs, .cm-tabs, .chn-tabs, .cc-tabs) {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 6px !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+
+html:not(#medora-tab-style) :is(.catalog-tabs, .reports-tabs, .hr-tabs, .spay-tabs, .rp-tabs, .qtk-tabs, .purchasing-tabs, .pd-tabs, .opt-tabs, .mcert-views, .mb-tabs, .inpatient-views, .gs-tabs, .fa-tabs, .cm-tabs, .chn-tabs, .cc-tabs) > :is(button, a) {
+  flex: 0 0 auto;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 0 12px !important;
+  margin: 0 !important;
+  border: 1px solid #1f8a4c !important;
+  border-radius: 3px !important;
+  background: #fff !important;
+  color: #1f8a4c !important;
+  box-shadow: none !important;
+  font-family: inherit;
+  font-size: 14px !important;
+  font-weight: 400 !important;
+  line-height: 1;
+  text-transform: none !important;
+  text-decoration: none !important;
+  letter-spacing: normal !important;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+
+html:not(#medora-tab-style) :is(.catalog-tabs, .reports-tabs, .hr-tabs, .spay-tabs, .rp-tabs, .qtk-tabs, .purchasing-tabs, .pd-tabs, .opt-tabs, .mcert-views, .mb-tabs, .inpatient-views, .gs-tabs, .fa-tabs, .cm-tabs, .chn-tabs, .cc-tabs) > :is(button, a)::after { display: none !important; }
+
+html:not(#medora-tab-style) :is(.catalog-tabs, .reports-tabs, .hr-tabs, .spay-tabs, .rp-tabs, .qtk-tabs, .purchasing-tabs, .pd-tabs, .opt-tabs, .mcert-views, .mb-tabs, .inpatient-views, .gs-tabs, .fa-tabs, .cm-tabs, .chn-tabs, .cc-tabs) > :is(button, a):hover { background: #e6f4ec !important; }
+
+html:not(#medora-tab-style) :is(.catalog-tabs, .reports-tabs, .hr-tabs, .spay-tabs, .rp-tabs, .qtk-tabs, .purchasing-tabs, .pd-tabs, .opt-tabs, .mcert-views, .mb-tabs, .inpatient-views, .gs-tabs, .fa-tabs, .cm-tabs, .chn-tabs, .cc-tabs) > :is(button, a):is(.is-active, .active, [aria-selected="true"], [aria-current="page"], [aria-pressed="true"]) {
+  background: #1f8a4c !important;
+  color: #fff !important;
+  font-weight: 500 !important;
+}
+
+html:not(#medora-tab-style) :is(.catalog-tabs, .reports-tabs, .hr-tabs, .spay-tabs, .rp-tabs, .qtk-tabs, .purchasing-tabs, .pd-tabs, .opt-tabs, .mcert-views, .mb-tabs, .inpatient-views, .gs-tabs, .fa-tabs, .cm-tabs, .chn-tabs, .cc-tabs) > :is(button, a):focus-visible { outline: 2px solid #1f8a4c; outline-offset: 2px; }
+
+html:not(#medora-tab-style) :is(.catalog-tabs, .reports-tabs, .hr-tabs, .spay-tabs, .rp-tabs, .qtk-tabs, .purchasing-tabs, .pd-tabs, .opt-tabs, .mcert-views, .mb-tabs, .inpatient-views, .gs-tabs, .fa-tabs, .cm-tabs, .chn-tabs, .cc-tabs) > :is(button, a):disabled { opacity: .5; cursor: not-allowed; }
