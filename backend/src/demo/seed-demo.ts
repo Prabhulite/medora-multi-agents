@@ -192,6 +192,10 @@ const vaccines = await admin('GET', '/api/vaccination/vaccines') as any[];
 const mr = vaccines.find((v) => v.code === 'MR');
 if (mr) await admin('POST', '/api/vaccination/records', { patientId: byName('Aadhya').id, vaccineId: mr.id, doseNumber: 2, administeredOn: inDays(0), nextDueOn: null, lotNumber: 'MR2611A', remarks: 'No reaction' });
 
+// Demo admin password chosen for the client demo (the server settings need a long one; this sets the login itself).
+if (process.env.DEMO_ADMIN_PASSWORD) {
+  await db.query('UPDATE users SET password_hash = ?, session_version = session_version + 1 WHERE is_super_admin = 1 AND username = ?', [await bcrypt.hash(process.env.DEMO_ADMIN_PASSWORD, 12), process.env.SUPER_ADMIN_USERNAME ?? 'admin']);
+}
 // Optional per-user demo passwords: DEMO_USER_PASSWORDS="dr.anil=Anil@123,reception=..." (others keep the staff password).
 for (const pair of (process.env.DEMO_USER_PASSWORDS ?? '').split(',').map((p) => p.trim()).filter(Boolean)) {
   const at = pair.indexOf('=');
