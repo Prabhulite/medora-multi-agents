@@ -38,7 +38,7 @@ export const inventoryService = {
   async catalogWithoutStock(search: string) {
     const escaped = search.replace(/[%_\\]/g, '\\$&');
     return AppDataSource.getRepository(Medication).createQueryBuilder('medication')
-      .select(['medication.id', 'medication.medicineCode', 'medication.brandName', 'medication.genericName', 'medication.barcode'])
+      .select(['medication.id', 'medication.medicineCode', 'medication.brandName', 'medication.genericName', 'medication.barcode', 'medication.gstRate'])
       .where('medication.is_active = 1')
       .andWhere('(medication.brand_name LIKE :search OR medication.generic_name LIKE :search OR medication.medicine_code LIKE :search OR medication.barcode LIKE :search)', { search: `%${escaped}%` })
       .andWhere('NOT EXISTS (SELECT 1 FROM inventory_batches batch WHERE batch.medication_id = medication.id AND batch.is_active = 1 AND batch.is_quarantined = 0 AND batch.quantity > 0 AND batch.expiry_date >= CURRENT_DATE())')
@@ -276,20 +276,39 @@ export const inventoryService = {
   },
   async createDirectBill(input: DirectPharmacyBillInput, userId: number | null) {
     return AppDataSource.transaction(async (manager) => {
+      const patient = await manager.getRepository(Patient).createQueryBuilder('patient').setLock('pessimistic_write').where('patient.id = :id', { id: input.patientId }).getOne();
+      if (!patient || !patient.isActive || patient.mergedIntoPatientId) throw new NotFoundError('Active patient not found');
       const invoiceNumber = await nextSequenceNumber(manager, 'INV', 'INV', 6);
-      const lines: Array<{ medicineName: string; batchNumber: string; quantity: number; unitPrice: number; amount: number; gstRate: string | null }> = [];
-      for (const item of [...input.items].sort((a, b) => a.batchId - b.batchId)) {
+      const lines: Array<{ medicineName: string; batchNumber: string; quantity: number; unitPrice: number; amount: number; gstRate: string | null; medicationId?: number }> = [];
+      const stockedItems = input.items.filter((item): item is Extract<typeof item, { batchId: number }> => 'batchId' in item).sort((a, b) => a.batchId - b.batchId);
+      const unstockedItems = input.items.filter((item): item is Extract<typeof item, { medicationId: number }> => 'medicationId' in item).sort((a, b) => a.medicationId - b.medicationId);
+      for (const item of stockedItems) {
         await this.dispenseWithin(manager, { batchId: item.batchId, quantity: item.quantity, patientId: input.patientId, reference: invoiceNumber, notes: 'Direct pharmacy bill' }, userId);
         const batch = await manager.getRepository(InventoryBatch).findOneOrFail({ where: { id: item.batchId }, relations: { medication: true } });
         const unitPrice = Number(batch.sellingPrice);
         if (item.expectedUnitPrice !== undefined && Math.round(item.expectedUnitPrice * 100) !== Math.round(unitPrice * 100)) throw new ConflictError(`${batch.medication.brandName}: the price changed. Refresh the medicine and review the bill.`);
         lines.push({ medicineName: batch.medication.brandName, batchNumber: batch.batchNumber, quantity: item.quantity, unitPrice, amount: Number((unitPrice * item.quantity).toFixed(2)), gstRate: batch.medication.gstRate });
       }
+      for (const item of unstockedItems) {
+        const medicine = await manager.getRepository(Medication).createQueryBuilder('medication').setLock('pessimistic_write').where('medication.id = :id AND medication.is_active = 1', { id: item.medicationId }).getOne();
+        if (!medicine) throw new NotFoundError('Active medicine not found');
+        const available = await manager.getRepository(InventoryBatch).createQueryBuilder('batch').setLock('pessimistic_write')
+          .where('batch.medication_id = :id AND batch.is_active = 1 AND batch.is_quarantined = 0 AND batch.quantity > 0 AND batch.expiry_date >= CURRENT_DATE()', { id: item.medicationId }).getOne();
+        if (available) throw new ConflictError(`${medicine.brandName}: stock is now available. Select a batch instead.`);
+        await assertNoRecordedAllergy(manager, input.patientId, [medicine.brandName, medicine.genericName]);
+        const unitPrice = Number(item.unitPrice.toFixed(2));
+        if (unitPrice <= 0) throw new ValidationError('Enter a price of at least 0.01');
+        lines.push({ medicineName: medicine.brandName, batchNumber: '—', quantity: item.quantity, unitPrice, amount: Number((unitPrice * item.quantity).toFixed(2)), gstRate: medicine.gstRate, medicationId: medicine.id });
+      }
       const total = Number(lines.reduce((sum, line) => sum + line.amount, 0).toFixed(2));
       if (input.amountReceived > total) throw new ValidationError('Amount received cannot exceed the bill total');
       const repo = manager.getRepository(Invoice);
       const invoice = await repo.save(repo.create({ invoiceNumber, patientId: input.patientId, status: 'open', subtotal: total.toFixed(2), discount: '0.00', tax: '0.00', total: total.toFixed(2), paidAmount: '0.00', balanceAmount: total.toFixed(2), dueDate: null, notes: 'Pharmacy bill - direct sale', createdById: userId }));
-      await manager.getRepository(InvoiceItem).save(lines.map((line) => manager.getRepository(InvoiceItem).create({ invoiceId: invoice.id, chargeId: null, gstRate: line.gstRate, description: `${line.medicineName} · Batch ${line.batchNumber}`.slice(0, 255), quantity: line.quantity.toFixed(2), unitPrice: line.unitPrice.toFixed(2), total: line.amount.toFixed(2) })));
+      await manager.getRepository(InvoiceItem).save(lines.map((line) => manager.getRepository(InvoiceItem).create({ invoiceId: invoice.id, chargeId: null, gstRate: line.gstRate, description: (line.medicationId ? `${line.medicineName} · From shelf (not in system stock)` : `${line.medicineName} · Batch ${line.batchNumber}`).slice(0, 255), quantity: line.quantity.toFixed(2), unitPrice: line.unitPrice.toFixed(2), total: line.amount.toFixed(2) })));
+      for (const line of lines.filter((item) => item.medicationId)) {
+        await manager.query('INSERT INTO pharmacy_unstocked_sales (prescription_id, patient_id, medication_id, quantity, unit_price, invoice_id, invoice_number, created_by_id) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)', [input.patientId, line.medicationId, line.quantity, line.unitPrice.toFixed(2), invoice.id, invoiceNumber, userId]);
+        await manager.getRepository(PatientAuditLog).save({ patientId: input.patientId, action: 'pharmacy_dispensed', changedById: userId, changeSummary: `Medicine billed without system stock: ${line.quantity} unit(s)`, beforeData: null, afterData: JSON.stringify({ invoiceId: invoice.id, medicationId: line.medicationId, quantity: line.quantity, withoutStock: true }) });
+      }
       if (input.amountReceived > 0 && input.method !== 'credit') await addPaymentWithin(manager, invoice.id, { amount: input.amountReceived, method: input.method, referenceNumber: input.reference ?? 'Pharmacy counter' }, userId);
       return { id: invoice.id, invoiceNumber, total };
     });

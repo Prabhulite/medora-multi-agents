@@ -6,6 +6,7 @@ import { pharmacyAlerts } from '../src/features/pharmacy/dashboardAlerts.ts';
 import { addShortcut, toggleHiddenShortcut } from '../src/features/pharmacy/shortcutPreferences.ts';
 import { selectScannedBatch } from '../src/features/pharmacy/billingScan.ts';
 import { readBillingDraft, writeBillingDraft } from '../src/features/pharmacy/billingDraftStorage.ts';
+import { highlightMatches } from '../src/features/pharmacy/highlightMatches.ts';
 
 test('dashboard alert links match the inventory worklist filters', () => {
   assert.deepEqual(pharmacyAlerts.map(({ key, filter }) => [key, filter]), [
@@ -39,6 +40,8 @@ test('direct pharmacy bills require a patient, positive quantities and unique ba
   assert.equal(directPharmacyBillSchema.safeParse({ ...valid, items: [{ batchId: 1, quantity: 0 }] }).success, false);
   assert.equal(directPharmacyBillSchema.safeParse({ ...valid, items: [valid.items[0], valid.items[0]] }).success, false);
   assert.equal(directPharmacyBillSchema.safeParse({ ...valid, method: 'credit', amountReceived: 5 }).success, false);
+  assert.equal(directPharmacyBillSchema.safeParse({ ...valid, items: [{ medicationId: 3, quantity: 2, unitPrice: 5 }] }).success, true);
+  assert.equal(directPharmacyBillSchema.safeParse({ ...valid, items: [{ medicationId: 3, quantity: 2, unitPrice: 0 }] }).success, false);
 });
 
 test('scanning selects the earliest usable batch and refuses ambiguous matches', () => {
@@ -57,4 +60,10 @@ test('held billing drafts stay separate by user and tab and handle unavailable s
   assert.deepEqual(readBillingDraft(store, 'user1.tab2'), { patientId: 20, lines: [2] });
   assert.deepEqual(readBillingDraft(store, 'user2.tab1'), {});
   assert.equal(writeBillingDraft({ ...store, setItem: () => { throw new Error('unavailable'); } }, 'test', {}), false);
+});
+
+test('medicine search highlights all case-insensitive literal matches', () => {
+  assert.deepEqual(highlightMatches('Dextrose and DExtrose', 'de'), [{ text: 'De', match: true }, { text: 'xtrose and ', match: false }, { text: 'DE', match: true }, { text: 'xtrose', match: false }]);
+  assert.deepEqual(highlightMatches('A+B tablet', '+'), [{ text: 'A', match: false }, { text: '+', match: true }, { text: 'B tablet', match: false }]);
+  assert.deepEqual(highlightMatches('Medicine', '  '), [{ text: 'Medicine', match: false }]);
 });

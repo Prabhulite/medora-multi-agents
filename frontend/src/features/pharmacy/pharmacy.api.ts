@@ -41,7 +41,7 @@ export interface DispenseStockPayload {
 }
 export interface DispenseRecord { id: number; quantity: number; createdAt: string; reference: string | null; batch: { batchNumber: string; medication: { brandName: string } }; prescription: { id: number; medicineName: string } | null; createdBy: { fullName: string } | null }
 export interface PharmacyPatientCandidate { id: number; mrdNumber: string; fullName: string; admissionNumber?: string | null }
-export interface InventoryMedicationCandidate { id: number; medicineCode: string; brandName: string; genericName: string }
+export interface InventoryMedicationCandidate { id: number; medicineCode: string; brandName: string; genericName: string; barcode?: string | null; gstRate?: string | number | null }
 export interface StockMovement { id: number; type: 'receipt' | 'dispense' | 'adjustment' | 'quarantine' | 'release' | 'disposal'; quantity: number; reference: string | null; notes: string | null; fefoOverrideReason: string | null; createdAt: string; createdByName: string | null }
 export interface StockMovementPage { items: StockMovement[]; total: number; page: number; pageSize: number }
 export interface StockAdjustment { batchId: number; previousQuantity: number; countedQuantity: number; difference: number; movementId: number }
@@ -98,7 +98,7 @@ export const pharmacyApi = {
     const response = await api.get<ApiEnvelope<InventoryMedicationCandidate[]>>('/pharmacy/inventory/catalog-without-stock', { params: { search } });
     return response.data.data;
   },
-  async createDirectBill(payload: { patientId: number; items: Array<{ batchId: number; quantity: number; expectedUnitPrice?: number }>; method: 'cash' | 'card' | 'upi' | 'bank_transfer' | 'credit'; amountReceived: number; reference?: string | null }): Promise<{ id: number; invoiceNumber: string; total: number }> {
+  async createDirectBill(payload: { patientId: number; items: Array<{ batchId: number; quantity: number; expectedUnitPrice?: number } | { medicationId: number; quantity: number; unitPrice: number }>; method: 'cash' | 'card' | 'upi' | 'bank_transfer' | 'credit'; amountReceived: number; reference?: string | null }): Promise<{ id: number; invoiceNumber: string; total: number }> {
     const response = await api.post<ApiEnvelope<{ id: number; invoiceNumber: string; total: number }>>('/pharmacy/bills/direct', payload);
     return response.data.data;
   },

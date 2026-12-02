@@ -140,6 +140,18 @@ export default async function check(ctx: CheckContext) {
   assert.equal((await ctx.request('POST', '/api/pharmacy/bills/direct', { patientId: other.id, items: [{ batchId: Number(directBatch.id), quantity: 1, expectedUnitPrice: 999999 }], method: 'credit', amountReceived: 0 })).status, 409, 'A changed price requires review');
   const [afterPriceConflict] = await ctx.dataSource.query('SELECT quantity FROM inventory_batches WHERE id = ?', [directBatch.id]);
   assert.equal(Number(afterPriceConflict.quantity), Number(afterDirect.quantity), 'A price conflict rolls stock back');
+  const directShelfMedicine = await ctx.ok('POST', '/api/pharmacy/medicine-list', { brandName: 'DirectShelfDemo', genericName: 'DirectShelfDemo' }, 201);
+  const directShelf = await ctx.ok('POST', '/api/pharmacy/bills/direct', { patientId: other.id, items: [{ medicationId: directShelfMedicine.id, quantity: 2, unitPrice: 7.5 }], method: 'credit', amountReceived: 0 }, 201);
+  assert.equal(directShelf.total, 15, 'A Price List medicine can be billed with a supplied price');
+  const [unstockedSale] = await ctx.dataSource.query('SELECT medication_id, prescription_id, quantity, unit_price FROM pharmacy_unstocked_sales WHERE invoice_id = ?', [directShelf.id]);
+  assert.equal(Number(unstockedSale.medication_id), directShelfMedicine.id);
+  assert.equal(unstockedSale.prescription_id, null);
+  assert.equal(Number(unstockedSale.quantity), 2);
+  const shelfDirectBill = await ctx.ok('GET', `/api/pharmacy/bills/${directShelf.id}`);
+  assert.equal(shelfDirectBill.lines[0].medicineName, 'DirectShelfDemo');
+  assert.equal(shelfDirectBill.lines[0].amount, 15);
+  assert.equal((await ctx.request('POST', '/api/pharmacy/bills/direct', { patientId: other.id, items: [{ medicationId: directShelfMedicine.id, quantity: 1, unitPrice: 0 }], method: 'credit', amountReceived: 0 })).status, 422);
+  assert.equal((await ctx.request('POST', '/api/pharmacy/bills/direct', { patientId: other.id, items: [{ medicationId: Number(meds[0].id), quantity: 1, unitPrice: 2 }], method: 'credit', amountReceived: 0 })).status, 409, 'Available stock cannot be bypassed');
   const [{ refs }] = await ctx.dataSource.query("SELECT COUNT(*) AS refs FROM stock_transactions WHERE type = 'dispense' AND prescription_id = ? AND reference = ?", [rxBill, billed.invoice.invoiceNumber]);
   assert.ok(Number(refs) >= 1, 'Stock movements point to the bill');
   const reprint = await ctx.ok('GET', `/api/pharmacy/bills/${billed.invoice.id}`);

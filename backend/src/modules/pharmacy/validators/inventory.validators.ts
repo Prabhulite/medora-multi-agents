@@ -28,11 +28,14 @@ export const dispensePrescriptionsSchema = z.object({
 export type DispensePrescriptionsInput = z.infer<typeof dispensePrescriptionsSchema>;
 export const directPharmacyBillSchema = z.object({
   patientId: positiveInt,
-  items: z.array(z.object({ batchId: positiveInt, quantity: positiveInt.max(100000), expectedUnitPrice: z.number().min(0).max(100000000).optional() })).min(1).max(60),
+  items: z.array(z.union([
+    z.object({ batchId: positiveInt, quantity: positiveInt.max(100000), expectedUnitPrice: z.number().min(0).max(100000000).optional() }),
+    z.object({ medicationId: positiveInt, quantity: positiveInt.max(100000), unitPrice: z.number().positive().max(1000000) }),
+  ])).min(1).max(60),
   method: z.enum(['cash', 'card', 'upi', 'bank_transfer', 'credit']),
   amountReceived: z.number().min(0).max(100000000),
   reference: z.string().trim().max(120).nullable().optional(),
-}).refine((value) => new Set(value.items.map((item) => item.batchId)).size === value.items.length, { path: ['items'], message: 'A batch is selected twice' })
+}).refine((value) => new Set(value.items.map((item) => 'batchId' in item ? `batch:${item.batchId}` : `medicine:${item.medicationId}`)).size === value.items.length, { path: ['items'], message: 'An item is selected twice' })
   .refine((value) => value.method !== 'credit' || value.amountReceived === 0, { path: ['amountReceived'], message: 'Credit bills cannot include a payment' });
 export type DirectPharmacyBillInput = z.infer<typeof directPharmacyBillSchema>;
 export const medicationTaxSchema = z.object({ hsnCode: z.string().trim().regex(/^\d{4,8}$/, 'HSN code is 4 to 8 digits').nullable(), gstRate: z.number().refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST must be 0, 5, 12, 18 or 28').nullable().optional() });
