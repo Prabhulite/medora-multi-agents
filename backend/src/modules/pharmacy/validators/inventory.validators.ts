@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const positiveInt = z.number().int().positive();
 export const inventoryListSchema = z.object({ medicationId: z.coerce.number().int().positive().optional(), lowStock: z.enum(['true', 'false']).transform((v) => v === 'true').optional() });
-export const inventoryWorklistSchema = z.object({ page: z.coerce.number().int().min(1).max(100000).default(1), pageSize: z.coerce.number().int().min(10).max(100).default(25), search: z.string().trim().max(80).optional(), alert: z.enum(['low-stock', 'expired-stock', 'expiring-stock', 'quarantined-stock']).optional() });
+export const inventoryWorklistSchema = z.object({ page: z.coerce.number().int().min(1).max(100000).default(1), pageSize: z.coerce.number().int().min(10).max(100).default(25), search: z.string().trim().max(80).optional(), alert: z.enum(['low-stock', 'expired-stock', 'expiring-stock', 'quarantined-stock']).optional(), available: z.enum(['true', 'false']).optional() });
 export type InventoryWorklistInput = z.infer<typeof inventoryWorklistSchema>;
 export const inventoryPatientLookupSchema = z.object({ search: z.string().trim().min(2).max(80) });
 export const inventoryMedicationLookupSchema = z.object({ search: z.string().trim().min(2).max(80) });
@@ -26,6 +26,15 @@ export const dispensePrescriptionsSchema = z.object({
   bill: z.object({ method: z.enum(['cash', 'card', 'upi', 'bank_transfer', 'credit', 'inpatient']), amountReceived: z.number().min(0).max(100000000).default(0), reference: z.string().trim().max(120).nullable().optional() }).optional(),
 }).refine((value) => new Set(value.items.map((i) => i.prescriptionId)).size === value.items.length, { path: ['items'], message: 'A medicine is selected twice' });
 export type DispensePrescriptionsInput = z.infer<typeof dispensePrescriptionsSchema>;
+export const directPharmacyBillSchema = z.object({
+  patientId: positiveInt,
+  items: z.array(z.object({ batchId: positiveInt, quantity: positiveInt.max(100000), expectedUnitPrice: z.number().min(0).max(100000000).optional() })).min(1).max(60),
+  method: z.enum(['cash', 'card', 'upi', 'bank_transfer', 'credit']),
+  amountReceived: z.number().min(0).max(100000000),
+  reference: z.string().trim().max(120).nullable().optional(),
+}).refine((value) => new Set(value.items.map((item) => item.batchId)).size === value.items.length, { path: ['items'], message: 'A batch is selected twice' })
+  .refine((value) => value.method !== 'credit' || value.amountReceived === 0, { path: ['amountReceived'], message: 'Credit bills cannot include a payment' });
+export type DirectPharmacyBillInput = z.infer<typeof directPharmacyBillSchema>;
 export const medicationTaxSchema = z.object({ hsnCode: z.string().trim().regex(/^\d{4,8}$/, 'HSN code is 4 to 8 digits').nullable(), gstRate: z.number().refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST must be 0, 5, 12, 18 or 28').nullable().optional() });
 /** HSN and/or GST % for many medicines at once; a field left out is not changed. */
 export const bulkMedicationTaxSchema = z.object({

@@ -2,7 +2,7 @@ import { AppDataSource } from '../../../config/data-source.js';
 import { InpatientCharge, InventoryBatch, Invoice, InvoiceItem, Medication, Patient, PatientAuditLog, Prescription, StockTransaction } from '../../../database/entities/index.js';
 import { assertOpen, lockAccount, today as billingToday } from '../../inpatient-billing/inpatient-billing.shared.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../shared/errors/AppError.js';
-import type { AdjustStockInput, DispensePrescriptionsInput, DispenseStockInput, DisposeStockInput, ImportStockInput, InventoryWorklistInput, ReceiveStockInput, StockMovementListInput } from '../validators/inventory.validators.js';
+import type { AdjustStockInput, DirectPharmacyBillInput, DispensePrescriptionsInput, DispenseStockInput, DisposeStockInput, ImportStockInput, InventoryWorklistInput, ReceiveStockInput, StockMovementListInput } from '../validators/inventory.validators.js';
 import { checkImportRows } from './stock-import.js';
 import { addPaymentWithin } from '../../billing/services/billing.service.js';
 import { nextSequenceNumber } from '../../patients/services/number-sequence.service.js';
@@ -35,6 +35,15 @@ async function chargeToAdmission(manager: EntityManager, patientId: number, line
 }
 
 export const inventoryService = {
+  async catalogWithoutStock(search: string) {
+    const escaped = search.replace(/[%_\\]/g, '\\$&');
+    return AppDataSource.getRepository(Medication).createQueryBuilder('medication')
+      .select(['medication.id', 'medication.medicineCode', 'medication.brandName', 'medication.genericName', 'medication.barcode'])
+      .where('medication.is_active = 1')
+      .andWhere('(medication.brand_name LIKE :search OR medication.generic_name LIKE :search OR medication.medicine_code LIKE :search OR medication.barcode LIKE :search)', { search: `%${escaped}%` })
+      .andWhere('NOT EXISTS (SELECT 1 FROM inventory_batches batch WHERE batch.medication_id = medication.id AND batch.is_active = 1 AND batch.is_quarantined = 0 AND batch.quantity > 0 AND batch.expiry_date >= CURRENT_DATE())')
+      .orderBy('medication.brandName', 'ASC').addOrderBy('medication.id', 'ASC').take(20).getMany();
+  },
   async medications(search: string) {
     const escaped = search.replace(/[%_\\]/g, '\\$&');
     return AppDataSource.getRepository(Medication).createQueryBuilder('medication')
@@ -64,16 +73,43 @@ export const inventoryService = {
       .where('batch.is_active = 1').getRawOne<Record<string, string>>();
     if (input.search) {
       const escaped = input.search.replace(/[%_\\]/g, '\\$&');
-      query.andWhere('(medication.brand_name LIKE :search OR medication.generic_name LIKE :search OR medication.medicine_code LIKE :search OR batch.batch_number LIKE :search OR batch.storage_location LIKE :search)', { search: `%${escaped}%` });
+      query.andWhere('(medication.brand_name LIKE :search OR medication.generic_name LIKE :search OR medication.medicine_code LIKE :search OR medication.barcode LIKE :search OR batch.batch_number LIKE :search OR batch.storage_location LIKE :search)', { search: `%${escaped}%` });
     }
     if (input.alert === 'low-stock') query.andWhere('batch.is_quarantined = 0 AND batch.expiry_date >= CURRENT_DATE() AND batch.quantity <= batch.reorder_level');
     if (input.alert === 'expired-stock') query.andWhere('batch.quantity > 0 AND batch.expiry_date < CURRENT_DATE()');
     if (input.alert === 'expiring-stock') query.andWhere('batch.is_quarantined = 0 AND batch.quantity > 0 AND batch.expiry_date BETWEEN CURRENT_DATE() AND DATE_ADD(CURRENT_DATE(), INTERVAL 90 DAY)');
     if (input.alert === 'quarantined-stock') query.andWhere('batch.is_quarantined = 1');
+    if (input.available === 'true') query.andWhere('batch.is_quarantined = 0 AND batch.quantity > 0 AND batch.expiry_date >= CURRENT_DATE()');
     query.orderBy('batch.expiryDate', 'ASC').addOrderBy('batch.id', 'ASC')
       .skip((input.page - 1) * input.pageSize).take(input.pageSize);
     const [items, total] = await query.getManyAndCount();
     return { items, total, page: input.page, pageSize: input.pageSize, summary: Object.fromEntries(Object.entries(summary ?? {}).map(([key, value]) => [key, Number(value)])) };
+  },
+  async dashboardActivity() {
+    const repository = AppDataSource.getRepository(StockTransaction);
+    const totals = await repository.createQueryBuilder('movement')
+      .select("COALESCE(SUM(CASE WHEN movement.type = 'receipt' THEN movement.quantity ELSE 0 END), 0)", 'received')
+      .addSelect("COALESCE(SUM(CASE WHEN movement.type = 'dispense' THEN -movement.quantity ELSE 0 END), 0)", 'dispensed')
+      .where('movement.created_at >= CURRENT_DATE() AND movement.created_at < DATE_ADD(CURRENT_DATE(), INTERVAL 1 DAY)')
+      .getRawOne<{ received: string; dispensed: string }>();
+    const recent = await repository.find({ relations: { batch: { medication: true } }, order: { createdAt: 'DESC', id: 'DESC' }, take: 8 });
+    return { received: Number(totals?.received ?? 0), dispensed: Number(totals?.dispensed ?? 0), recent: recent.map((row) => ({ id: row.id, type: row.type, quantity: row.quantity, createdAt: row.createdAt, medicine: row.batch?.medication?.brandName ?? 'Unknown medicine', batch: row.batch?.batchNumber ?? '—' })) };
+  },
+  async dailyBillSummary() {
+    const row = await AppDataSource.getRepository(Invoice).createQueryBuilder('invoice')
+      .select('COUNT(*)', 'bills').addSelect('COALESCE(SUM(invoice.total), 0)', 'sales')
+      .where('invoice.notes LIKE :prefix', { prefix: 'Pharmacy bill%' })
+      .andWhere('invoice.status != :cancelled', { cancelled: 'cancelled' })
+      .andWhere('invoice.created_at >= CURRENT_DATE() AND invoice.created_at < DATE_ADD(CURRENT_DATE(), INTERVAL 1 DAY)')
+      .getRawOne<{ bills: string; sales: string }>();
+    return { bills: Number(row?.bills ?? 0), sales: Number(row?.sales ?? 0) };
+  },
+  async recentBills(page = 1) {
+    const invoices = await AppDataSource.getRepository(Invoice).createQueryBuilder('invoice')
+      .leftJoinAndSelect('invoice.patient', 'patient')
+      .where('invoice.notes LIKE :prefix', { prefix: 'Pharmacy bill%' })
+      .orderBy('invoice.createdAt', 'DESC').addOrderBy('invoice.id', 'DESC').skip((page - 1) * 20).take(20).getMany();
+    return invoices.map((invoice) => ({ id: invoice.id, invoiceNumber: invoice.invoiceNumber, patientName: [invoice.patient?.firstName, invoice.patient?.middleName, invoice.patient?.lastName].filter(Boolean).join(' ') || 'Unknown patient', createdAt: invoice.createdAt, total: Number(invoice.total), balance: Number(invoice.balanceAmount), status: invoice.status }));
   },
   async movements(batchId: number, input: StockMovementListInput) {
     const exists = await AppDataSource.getRepository(InventoryBatch).exist({ where: { id: batchId } });
@@ -236,6 +272,26 @@ export const inventoryService = {
         await chargeToAdmission(manager, input.patientId, [{ description: `${batch!.medication.brandName} / ${batch!.batchNumber}${input.prescriptionId ? '' : ' (no prescription)'}`, quantity: input.quantity, unitPrice: Number(batch!.sellingPrice) }], userId);
       }
       return result;
+    });
+  },
+  async createDirectBill(input: DirectPharmacyBillInput, userId: number | null) {
+    return AppDataSource.transaction(async (manager) => {
+      const invoiceNumber = await nextSequenceNumber(manager, 'INV', 'INV', 6);
+      const lines: Array<{ medicineName: string; batchNumber: string; quantity: number; unitPrice: number; amount: number; gstRate: string | null }> = [];
+      for (const item of [...input.items].sort((a, b) => a.batchId - b.batchId)) {
+        await this.dispenseWithin(manager, { batchId: item.batchId, quantity: item.quantity, patientId: input.patientId, reference: invoiceNumber, notes: 'Direct pharmacy bill' }, userId);
+        const batch = await manager.getRepository(InventoryBatch).findOneOrFail({ where: { id: item.batchId }, relations: { medication: true } });
+        const unitPrice = Number(batch.sellingPrice);
+        if (item.expectedUnitPrice !== undefined && Math.round(item.expectedUnitPrice * 100) !== Math.round(unitPrice * 100)) throw new ConflictError(`${batch.medication.brandName}: the price changed. Refresh the medicine and review the bill.`);
+        lines.push({ medicineName: batch.medication.brandName, batchNumber: batch.batchNumber, quantity: item.quantity, unitPrice, amount: Number((unitPrice * item.quantity).toFixed(2)), gstRate: batch.medication.gstRate });
+      }
+      const total = Number(lines.reduce((sum, line) => sum + line.amount, 0).toFixed(2));
+      if (input.amountReceived > total) throw new ValidationError('Amount received cannot exceed the bill total');
+      const repo = manager.getRepository(Invoice);
+      const invoice = await repo.save(repo.create({ invoiceNumber, patientId: input.patientId, status: 'open', subtotal: total.toFixed(2), discount: '0.00', tax: '0.00', total: total.toFixed(2), paidAmount: '0.00', balanceAmount: total.toFixed(2), dueDate: null, notes: 'Pharmacy bill - direct sale', createdById: userId }));
+      await manager.getRepository(InvoiceItem).save(lines.map((line) => manager.getRepository(InvoiceItem).create({ invoiceId: invoice.id, chargeId: null, gstRate: line.gstRate, description: `${line.medicineName} · Batch ${line.batchNumber}`.slice(0, 255), quantity: line.quantity.toFixed(2), unitPrice: line.unitPrice.toFixed(2), total: line.amount.toFixed(2) })));
+      if (input.amountReceived > 0 && input.method !== 'credit') await addPaymentWithin(manager, invoice.id, { amount: input.amountReceived, method: input.method, referenceNumber: input.reference ?? 'Pharmacy counter' }, userId);
+      return { id: invoice.id, invoiceNumber, total };
     });
   },
   /** Dispenses the chosen prescription lines for one patient in one go, taking the earliest-expiry batches first. All or nothing. */

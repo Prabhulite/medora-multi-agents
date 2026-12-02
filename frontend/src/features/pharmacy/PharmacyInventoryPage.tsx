@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -54,7 +54,7 @@ export function PharmacyInventoryPage() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => (searchParams.get('search') ?? '').slice(0, 80));
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -63,6 +63,19 @@ export function PharmacyInventoryPage() {
   const [modal, setModal] = useState<'receive' | 'import' | 'tax' | 'dispense' | 'history' | 'adjust' | 'movements' | 'hold' | 'dispose' | 'notInCatalog' | 'return' | 'shelf' | null>(null);
   const [selectedBatch, setSelectedBatch] = useState<InventoryBatch | null>(null);
   const [selectedPrescription, setSelectedPrescription] = useState<{ patientId: number; prescriptionId: number } | null>(null);
+
+  useEffect(() => {
+    const action = searchParams.get('action');
+    if (action === 'receive' && canReceive) setModal('receive');
+    if (action === 'return' && canReceive) setModal('return');
+    if (action === 'history') setModal('history');
+    if (action === 'dispense' && canDispense) setModal('dispense');
+    if (action === 'import' && canReceive) setModal('import');
+    if (action === 'tax' && canReceive) setModal('tax');
+    if (action && ['receive', 'return', 'history', 'dispense', 'import', 'tax'].includes(action)) {
+      const next = new URLSearchParams(searchParams); next.delete('action'); setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, canReceive, canDispense]);
 
   useEffect(() => {
     let active = true;
@@ -135,6 +148,7 @@ export function PharmacyInventoryPage() {
   };
 
   return <div className="pharmacy-page">
+    {searchParams.has('medicineId') && <Link to="/pharmacy-billing">Return to pharmacy billing</Link>}
     <PageHeader subtitle="Monitor medicine availability, expiry risk, and stock movements." actions={<div className="pharmacy-actions"><Button variant="secondary" size="sm" onClick={() => setModal('history')}>Dispense history</Button>{canDispense && <Button variant="secondary" size="sm" onClick={() => setModal('dispense')}>Dispense stock</Button>}{canReceive && <Button variant="secondary" size="sm" onClick={() => setModal('return')}>Return / refund</Button>}<Button variant="secondary" size="sm" onClick={() => setModal('shelf')}>Sold without stock</Button>{canReceive && <Button variant="secondary" size="sm" onClick={() => setModal('notInCatalog')}>Not in catalog</Button>}{canReceive && <Button variant="secondary" size="sm" onClick={() => setModal('tax')}>HSN &amp; GST</Button>}{canReceive && <Button variant="secondary" size="sm" onClick={() => setModal('import')}>Import from Excel</Button>}{canReceive && <Button size="sm" onClick={() => setModal('receive')}>Receive stock</Button>}</div>} />
     {error ? <Alert tone="error">{error}</Alert> : null}
     {notice ? <Alert tone="success">{notice}</Alert> : null}
@@ -149,9 +163,9 @@ export function PharmacyInventoryPage() {
     <section className="pharmacy-section">
       <div className="pharmacy-section__heading"><div><h2>Medicine stock</h2></div></div>
       <div className="pharmacy-alert-filters" role="group" aria-label="Filter inventory by stock alert">{([['All batches', null], ['Low stock', 'low-stock'], ['Expired stock', 'expired-stock'], ['Expiry watch', 'expiring-stock'], ['Quarantined', 'quarantined-stock']] as const).map(([label, value]) => <button key={label} type="button" className={alertFilter === value ? 'is-active' : ''} aria-pressed={alertFilter === value} onClick={() => chooseAlert(value)}>{label}</button>)}</div>
-      <Table columns={columns} rows={inventory} rowKey={(row) => row.id} loading={loading} onRefresh={() => void load()} serverPagination={{ page, pageSize, total, search, onPageChange: setPage, onPageSizeChange: (size) => { setPage(1); setPageSize(size); }, onSearchChange: (value) => { setPage(1); setSearch(value); } }} searchPlaceholder="Search medicine, batch, or location" emptyMessage={alertFilter ? 'No batches match this stock alert.' : 'No inventory batches found. Receive stock to start tracking medicines.'} />
+      <Table columns={columns} rows={inventory} rowKey={(row) => row.id} loading={loading} onRefresh={() => void load()} serverPagination={{ page, pageSize, total, search, onPageChange: setPage, onPageSizeChange: (size) => { setPage(1); setPageSize(size); }, onSearchChange: (value) => { setPage(1); setSearch(value); } }} searchPlaceholder="Search medicine, barcode, batch, or location" emptyMessage={alertFilter ? 'No batches match this stock alert.' : 'No inventory batches found. Receive stock to start tracking medicines.'} />
     </section>
-    {modal === 'receive' && canReceive ? <ReceiveStockForm saving={saving} onClose={() => setModal(null)} onSubmit={(payload) => void saveReceipt(payload)} onImport={() => setModal('import')} /> : null}
+    {modal === 'receive' && canReceive ? <ReceiveStockForm initialMedicationId={searchParams.get('medicineId') ?? ''} saving={saving} onClose={() => setModal(null)} onSubmit={(payload) => void saveReceipt(payload)} onImport={() => setModal('import')} /> : null}
     {modal === 'tax' && canReceive ? <MedicineTaxPanel onClose={() => setModal(null)} /> : null}
     {modal === 'notInCatalog' && canReceive ? <NotInCatalogPanel onClose={() => setModal(null)} /> : null}
     {modal === 'return' && canReceive ? <ReturnRefundPanel onClose={() => { setModal(null); void load(); }} /> : null}
@@ -201,8 +215,8 @@ function StockMovements({ batch, onClose }: { batch: InventoryBatch; onClose: ()
   return <ModalShell title={`Stock movements · ${batch.medicationName}`} eyebrow={`BATCH ${batch.batchNumber}`} onClose={onClose}><div className="pharmacy-form"><p>Current stock: <strong>{batch.quantity} units</strong>. Showing {total} recorded movements.</p>{error && <Alert tone="error">{error}</Alert>}{loading ? <p>Loading movements…</p> : rows.length ? <div className="pharmacy-movements">{rows.map((row) => <article key={row.id}><strong>{row.type} · {row.quantity > 0 ? '+' : ''}{row.quantity} units</strong><span>{new Date(row.createdAt).toLocaleString('en-IN')} · {row.createdByName || 'Former staff'}</span>{row.reference && <span>Reference: {row.reference}</span>}{row.notes && <span>Reason / notes: {row.notes}</span>}{row.fefoOverrideReason && <span>Reason for not using the soonest-expiring stock: {row.fefoOverrideReason}</span>}</article>)}</div> : <p>No movements recorded.</p>}<div className="pharmacy-modal__footer"><Button type="button" variant="secondary" disabled={loading || page === 1} onClick={() => setPage(page - 1)}>Previous</Button><span>Page {page} of {Math.max(1, Math.ceil(total / 25))}</span><Button type="button" variant="secondary" disabled={loading || page * 25 >= total} onClick={() => setPage(page + 1)}>Next</Button><Button type="button" onClick={onClose}>Close</Button></div></div></ModalShell>;
 }
 
-function ReceiveStockForm({ saving, onClose, onSubmit, onImport }: { saving: boolean; onClose: () => void; onSubmit: (payload: ReceiveStockPayload) => void; onImport: () => void }) {
-  const [form, setForm] = useState({ medicationId: '', batchNumber: '', expiryDate: '', purchasePrice: '', sellingPrice: '', quantity: '', reorderLevel: '10', storageLocation: '', reference: '' });
+function ReceiveStockForm({ initialMedicationId, saving, onClose, onSubmit, onImport }: { initialMedicationId: string; saving: boolean; onClose: () => void; onSubmit: (payload: ReceiveStockPayload) => void; onImport: () => void }) {
+  const [form, setForm] = useState({ medicationId: initialMedicationId, batchNumber: '', expiryDate: '', purchasePrice: '', sellingPrice: '', quantity: '', reorderLevel: '10', storageLocation: '', reference: '' });
   const [medications, setMedications] = useState<Awaited<ReturnType<typeof prescriptionsApi.listMedications>>>([]);
   const [catalogError, setCatalogError] = useState('');
   useEffect(() => {

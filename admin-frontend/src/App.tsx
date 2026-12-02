@@ -50,6 +50,8 @@ const FixedAssetsPage = lazy(() => import('../../frontend/src/features/fixed-ass
 const BloodBankPage = lazy(() => import('../../frontend/src/features/blood-bank/BloodBankPage').then((module) => ({ default: module.BloodBankPage })));
 const NotificationsPage = lazy(() => import('../../frontend/src/features/notifications/NotificationsPage').then((module) => ({ default: module.NotificationsPage })));
 const MedicinesPage = lazy(() => import('../../frontend/src/features/medicines/MedicinesPage').then((module) => ({ default: module.MedicinesPage })));
+const PharmacyDashboardPage = lazy(() => import('../../frontend/src/features/pharmacy/PharmacyDashboardPage').then((module) => ({ default: module.PharmacyDashboardPage })));
+const PharmacyBillingPage = lazy(() => import('../../frontend/src/features/pharmacy/PharmacyBillingPage').then((module) => ({ default: module.PharmacyBillingPage })));
 const PharmacyInventoryPage = lazy(() => import('../../frontend/src/features/pharmacy/PharmacyInventoryPage').then((module) => ({ default: module.PharmacyInventoryPage })));
 const PharmacyPurchasingPage = lazy(() => import('../../frontend/src/features/pharmacy/PharmacyPurchasingPage').then((module) => ({ default: module.PharmacyPurchasingPage })));
 const LaboratoryDiagnosticsPage = lazy(() => import('../../frontend/src/features/laboratory/LaboratoryDiagnosticsPage').then((module) => ({ default: module.LaboratoryDiagnosticsPage })));
@@ -270,7 +272,11 @@ export default function App() {
               </Route>
               <Route element={<ProtectedRoute permission="pharmacy.inventory.view" />}>
                 {/* Pharmacy billing off (lib/features): the pharmacy screen gives way to the medicine list. */}
+                <Route path="pharmacy-dashboard" element={PHARMACY_BILLING ? <PharmacyDashboardPage /> : <Navigate to="/medicines" replace />} />
                 <Route path="pharmacy" element={PHARMACY_BILLING ? <PharmacyInventoryPage /> : <Navigate to="/medicines" replace />} />
+              </Route>
+              <Route element={<ProtectedRoute permission="pharmacy.inventory.update" />}>
+                <Route path="pharmacy-billing" element={PHARMACY_BILLING ? <PharmacyBillingPage /> : <Navigate to="/medicines" replace />} />
               </Route>
               <Route element={<ProtectedRoute permissions={CATALOG_PERMISSIONS} />}>
                 <Route path="medicines" element={<MedicinesPage />} />

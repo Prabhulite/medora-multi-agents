@@ -5,6 +5,8 @@ export interface InventoryBatch {
   medicationId: number;
   medicationName: string;
   medicationCode: string;
+  barcode?: string | null;
+  gstRate?: number | null;
   batchNumber: string;
   expiryDate: string;
   purchasePrice: number;
@@ -45,6 +47,8 @@ export interface StockMovementPage { items: StockMovement[]; total: number; page
 export interface StockAdjustment { batchId: number; previousQuantity: number; countedQuantity: number; difference: number; movementId: number }
 export interface InventorySummary { units: number; batches: number; lowStock: number; quarantined: number; expired: number; expiring: number }
 export interface InventoryWorklist { items: InventoryBatch[]; total: number; page: number; pageSize: number; summary: InventorySummary }
+export interface PharmacyActivity { received: number; dispensed: number; recent: Array<{ id: number; type: string; quantity: number; createdAt: string; medicine: string; batch: string }> }
+export interface RecentPharmacyBill { id: number; invoiceNumber: string; patientName: string; createdAt: string; total: number; balance: number; status: string }
 
 interface ApiEnvelope<T> { data: T; }
 
@@ -61,6 +65,8 @@ function mapBatch(row: any): InventoryBatch {
     medicationId: Number(row.medicationId ?? medication.id),
     medicationName: row.medicationName || medication.brandName || medication.genericName || 'Unknown medication',
     medicationCode: row.medicationCode || medication.medicineCode || medication.code || '',
+    barcode: row.barcode ?? medication.barcode ?? null,
+    gstRate: (row.gstRate ?? medication.gstRate) == null ? null : Number(row.gstRate ?? medication.gstRate),
     batchNumber: row.batchNumber || row.batch || '—',
     expiryDate: row.expiryDate,
     purchasePrice: Number(row.purchasePrice || 0),
@@ -88,6 +94,26 @@ export interface MedicineTaxRow { id: number; medicineCode: string; brandName: s
 export interface NotInCatalogRow { nameKey: string; medicineName: string; timesPrescribed: number; patients: number; doctors: string | null; firstPrescribedAt: string; lastPrescribedAt: string }
 
 export const pharmacyApi = {
+  async catalogWithoutStock(search: string): Promise<InventoryMedicationCandidate[]> {
+    const response = await api.get<ApiEnvelope<InventoryMedicationCandidate[]>>('/pharmacy/inventory/catalog-without-stock', { params: { search } });
+    return response.data.data;
+  },
+  async createDirectBill(payload: { patientId: number; items: Array<{ batchId: number; quantity: number; expectedUnitPrice?: number }>; method: 'cash' | 'card' | 'upi' | 'bank_transfer' | 'credit'; amountReceived: number; reference?: string | null }): Promise<{ id: number; invoiceNumber: string; total: number }> {
+    const response = await api.post<ApiEnvelope<{ id: number; invoiceNumber: string; total: number }>>('/pharmacy/bills/direct', payload);
+    return response.data.data;
+  },
+  async dailyBillSummary(): Promise<{ bills: number; sales: number }> {
+    const response = await api.get<ApiEnvelope<{ bills: number; sales: number }>>('/pharmacy/bills/summary');
+    return response.data.data;
+  },
+  async recentBills(page = 1): Promise<RecentPharmacyBill[]> {
+    const response = await api.get<ApiEnvelope<RecentPharmacyBill[]>>('/pharmacy/bills/recent', { params: { page } });
+    return response.data.data;
+  },
+  async dashboardActivity(): Promise<PharmacyActivity> {
+    const response = await api.get<ApiEnvelope<PharmacyActivity>>('/pharmacy/inventory/dashboard-activity');
+    return response.data.data;
+  },
   async notInCatalog(): Promise<NotInCatalogRow[]> {
     const response = await api.get<ApiEnvelope<NotInCatalogRow[]>>('/pharmacy/prescriptions/not-in-catalog');
     return unwrap(response.data);
@@ -128,8 +154,8 @@ export const pharmacyApi = {
     const response = await api.get<ApiEnvelope<any[]>>(`/pharmacy/inventory/medications/${medicationId}/batches`);
     return response.data.data.map(mapBatch);
   },
-  async inventoryWorklist(page: number, pageSize: number, search: string, alert: string | null): Promise<InventoryWorklist> {
-    const response = await api.get<ApiEnvelope<InventoryWorklist>>('/pharmacy/inventory/worklist', { params: { page, pageSize, ...(search.trim() ? { search: search.trim() } : {}), ...(alert ? { alert } : {}) } });
+  async inventoryWorklist(page: number, pageSize: number, search: string, alert: string | null, available = false): Promise<InventoryWorklist> {
+    const response = await api.get<ApiEnvelope<InventoryWorklist>>('/pharmacy/inventory/worklist', { params: { page, pageSize, ...(search.trim() ? { search: search.trim() } : {}), ...(alert ? { alert } : {}), ...(available ? { available: 'true' } : {}) } });
     return { ...response.data.data, items: response.data.data.items.map(mapBatch) };
   },
   async disposeStock(batchId: number, expectedQuantity: number, quantity: number, reason: string): Promise<void> {

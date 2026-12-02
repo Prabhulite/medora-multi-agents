@@ -20,12 +20,15 @@ const when = (value: string) => new Date(value).toLocaleString('en-GB', { day: '
 export function PendingPrescriptions({ refreshKey, canDispense, onDispensed }: { refreshKey: number; canDispense: boolean; onDispensed: (message: string) => void }) {
   const [rows, setRows] = useState<Pending[]>([])
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
   const [openPatient, setOpenPatient] = useState<number | null>(null)
 
   useEffect(() => {
     let active = true
+    setLoading(true)
     prescriptionsApi.pendingDispense().then((result) => { if (active) { setRows(result); setError('') } })
       .catch((err) => { if (active) setError(getErrorMessage(err, 'Unable to load pending prescriptions')) })
+      .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
   }, [refreshKey])
 
@@ -45,15 +48,16 @@ export function PendingPrescriptions({ refreshKey, canDispense, onDispensed }: {
 
   return <section className="pharmacy-section pharmacy-prescription-queue" aria-label="Prescriptions to dispense">
     <div className="pharmacy-section__heading"><h2>Prescriptions to dispense</h2></div>
+    <p className="pharmacy-prescription-queue__empty">Select a patient below, choose medicines, then select Dispense &amp; bill.</p>
     {error ? <Alert tone="error">{error}</Alert> : null}
-    {groups.length ? <div className="pharmacy-prescription-queue__rows">{groups.map((group) => {
+    {loading ? <p className="pharmacy-prescription-queue__empty" role="status">Loading prescriptions…</p> : error ? null : groups.length ? <div className="pharmacy-prescription-queue__rows">{groups.map((group) => {
       const short = group.items.filter((i) => i.inStock < i.remainingQuantity).length
       return <button type="button" key={group.patientId} className="pharmacy-rx-patient" onClick={() => setOpenPatient(group.patientId)}>
         <span className="pharmacy-rx-patient__who"><strong>{group.patientName}{group.admissionNumber ? <small className="pharmacy-rx-admitted">Admitted · {group.admissionNumber}</small> : null}</strong><span>UHID {group.patientNumber}{group.doctors.length ? ` · ${group.doctors.join(', ')}` : ''}{group.rxNumbers.length ? ` · ${group.rxNumbers.join(', ')}` : ''}</span></span>
         <span className="pharmacy-rx-patient__meds">{group.items.length} medicine{group.items.length === 1 ? '' : 's'}{short ? <em> · {short} short of stock</em> : null}<small>{when(group.latest)}</small></span>
         <span className="pharmacy-rx-patient__open" aria-hidden="true">›</span>
       </button>
-    })}</div> : <p className="pharmacy-prescription-queue__empty">No prescriptions are waiting.</p>}
+    })}</div> : <p className="pharmacy-prescription-queue__empty">No prescriptions are waiting. A doctor must add a prescription before it can be billed here.</p>}
     {open ? <PatientDispensePanel group={open} canDispense={canDispense} onClose={() => setOpenPatient(null)} onDone={(message) => { setOpenPatient(null); onDispensed(message) }} /> : null}
   </section>
 }

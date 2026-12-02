@@ -16,6 +16,11 @@ export default async function check(ctx: CheckContext) {
   const [existing] = await ctx.dataSource.query('SELECT id, medicine_code AS code, brand_name AS brand FROM medications WHERE is_active = 1 ORDER BY id LIMIT 1');
   assert.ok(existing, 'An active medicine exists to import against');
   const year = new Date().getFullYear() + 2;
+  const catalogOnly = await ctx.ok('POST', '/api/pharmacy/medicine-list', { brandName: 'CatalogOnlyDemo', genericName: 'CatalogOnlyDemo' }, 201);
+  const withoutStock = await ctx.ok('GET', '/api/pharmacy/inventory/catalog-without-stock?search=CatalogOnlyDemo');
+  assert.ok(withoutStock.some((medicine: { id: number }) => medicine.id === catalogOnly.id), 'Price List medicines without stock appear in billing search');
+  await ctx.ok('POST', '/api/pharmacy/inventory/receipts', { medicationId: catalogOnly.id, batchNumber: 'CATALOG-TEST', expiryDate: `${year}-12-31`, purchasePrice: 1, sellingPrice: 2, quantity: 2, reorderLevel: 0 }, 201);
+  assert.ok(!(await ctx.ok('GET', '/api/pharmacy/inventory/catalog-without-stock?search=CatalogOnlyDemo')).some((medicine: { id: number }) => medicine.id === catalogOnly.id), 'A stocked medicine no longer appears in the unstocked list');
   const good = [
     { row: 2, medicineCode: existing.code, batchNumber: 'IMP-EX-1', expiryDate: `31/12/${year}`, quantity: '40', purchasePrice: '2.50', sellingPrice: '₹3.20', reorderLevel: '10' },
     { row: 3, brandName: 'Importol', genericName: 'Importamol', form: 'Tablet', strength: '500 mg', batchNumber: 'IMP-NEW-1', expiryDate: `06/${year}`, quantity: 100, purchasePrice: 1, sellingPrice: 1.5, storageLocation: 'Rack B', hsnCode: '3004 90', gstRate: '12%' },
@@ -107,9 +112,34 @@ export default async function check(ctx: CheckContext) {
   // Dispense and bill in one step: the bill lists each batch; stock movements carry the bill number so it can be reprinted.
   await ctx.ok('POST', '/api/pharmacy/inventory/import', { commit: true, rows: [{ row: 2, medicineCode: meds[0].code, batchNumber: 'IMP-BILL', expiryDate: `31/12/${year}`, quantity: 30, purchasePrice: 1, sellingPrice: 1.5 }] }, 201);
   const rxBill = await addRx(other.id, Number(meds[0].id), 'Importol 500 mg', 10);
+  await ctx.ok('PATCH', `/api/pharmacy/medications/${meds[0].id}/barcode`, { barcode: '9876543210123' });
+  const barcodeResults = await ctx.ok('GET', '/api/pharmacy/inventory/worklist?page=1&pageSize=10&search=9876543210123');
+  assert.ok(barcodeResults.items.some((row: { medicationId: number }) => Number(row.medicationId) === Number(meds[0].id)), 'Inventory search finds a medicine by barcode');
+  const availableResults = await ctx.ok('GET', '/api/pharmacy/inventory/worklist?page=1&pageSize=10&available=true&search=9876543210123');
+  assert.ok(availableResults.items.length > 0 && availableResults.items.every((row: { quantity: number; isQuarantined: boolean }) => row.quantity > 0 && !row.isQuarantined), 'Billing search returns available stock');
+  const summaryBeforeBill = await ctx.ok('GET', '/api/pharmacy/bills/summary');
   const billed = await ctx.ok('POST', path, { patientId: other.id, items: [{ prescriptionId: rxBill, quantity: 10 }], bill: { method: 'upi', amountReceived: 10, reference: 'UPI-1' } }, 201);
   assert.ok(billed.invoice?.invoiceNumber, 'A bill is created');
   assert.equal(billed.invoice.total, 15); assert.equal(billed.invoice.paidAmount, 10); assert.equal(billed.invoice.balanceAmount, 5); assert.equal(billed.invoice.status, 'partially_paid');
+  const summaryAfterBill = await ctx.ok('GET', '/api/pharmacy/bills/summary');
+  assert.equal(summaryAfterBill.bills, summaryBeforeBill.bills + 1);
+  assert.equal(summaryAfterBill.sales, summaryBeforeBill.sales + 15, 'Sales count the bill total, not the payment');
+  const recent = await ctx.ok('GET', '/api/pharmacy/bills/recent?page=1');
+  assert.ok(recent.some((bill: { id: number }) => bill.id === billed.invoice.id));
+  assert.equal((await ctx.request('GET', '/api/pharmacy/bills/recent?page=0')).status, 422);
+  const [directBatch] = await ctx.dataSource.query("SELECT id, quantity FROM inventory_batches WHERE medication_id = ? AND quantity > 0 AND is_active = 1 AND is_quarantined = 0 AND expiry_date >= CURRENT_DATE() ORDER BY expiry_date, id LIMIT 1", [meds[0].id]);
+  const beforeDirect = Number(directBatch.quantity);
+  const direct = await ctx.ok('POST', '/api/pharmacy/bills/direct', { patientId: other.id, items: [{ batchId: Number(directBatch.id), quantity: 1 }], method: 'credit', amountReceived: 0 }, 201);
+  assert.ok(direct.invoiceNumber);
+  const [afterDirect] = await ctx.dataSource.query('SELECT quantity FROM inventory_batches WHERE id = ?', [directBatch.id]);
+  assert.equal(Number(afterDirect.quantity), beforeDirect - 1, 'Direct billing reduces stock');
+  assert.equal((await ctx.ok('GET', `/api/pharmacy/bills/${direct.id}`)).lines.length, 1, 'Direct bill can be retrieved');
+  assert.equal((await ctx.request('POST', '/api/pharmacy/bills/direct', { patientId: other.id, items: [{ batchId: Number(directBatch.id), quantity: 1 }], method: 'cash', amountReceived: 999999 })).status, 422);
+  const [afterRejected] = await ctx.dataSource.query('SELECT quantity FROM inventory_batches WHERE id = ?', [directBatch.id]);
+  assert.equal(Number(afterRejected.quantity), Number(afterDirect.quantity), 'A rejected bill rolls stock back');
+  assert.equal((await ctx.request('POST', '/api/pharmacy/bills/direct', { patientId: other.id, items: [{ batchId: Number(directBatch.id), quantity: 1, expectedUnitPrice: 999999 }], method: 'credit', amountReceived: 0 })).status, 409, 'A changed price requires review');
+  const [afterPriceConflict] = await ctx.dataSource.query('SELECT quantity FROM inventory_batches WHERE id = ?', [directBatch.id]);
+  assert.equal(Number(afterPriceConflict.quantity), Number(afterDirect.quantity), 'A price conflict rolls stock back');
   const [{ refs }] = await ctx.dataSource.query("SELECT COUNT(*) AS refs FROM stock_transactions WHERE type = 'dispense' AND prescription_id = ? AND reference = ?", [rxBill, billed.invoice.invoiceNumber]);
   assert.ok(Number(refs) >= 1, 'Stock movements point to the bill');
   const reprint = await ctx.ok('GET', `/api/pharmacy/bills/${billed.invoice.id}`);

@@ -95,6 +95,8 @@ const managementNavigation = [
   { route: '/ward-requests', label: 'Ward Medicine Requests', permission: 'inpatient_billing.view' },
 
   { route: '/billing', label: 'Billing & Refunds',permission: 'billing.view' },
+  ...(PHARMACY_BILLING ? [{ route: '/pharmacy-dashboard', label: 'Pharmacy Dashboard', permission: 'pharmacy.inventory.view' }] : []),
+  ...(PHARMACY_BILLING ? [{ route: '/pharmacy-billing', label: 'Pharmacy Billing', permission: 'pharmacy.inventory.update' }] : []),
   { route: '/pharmacy', label: 'Inventory Mgmt', permission: 'pharmacy.inventory.view' },
   { route: '/suppliers', label: 'Suppliers', permission: 'pharmacy.procurement.view' },
   { route: '/expenses', label: 'Activities & Expenses', permission: 'expenses.view' },
@@ -144,6 +146,8 @@ function ClinicalIcon({ route }: { route: string }) {
 
 /** One icon per Management page so items are easy to tell apart. */
 const managementIconPaths: Record<string, string> = {
+  '/pharmacy-dashboard': 'M10.5 20.5a5 5 0 0 1-7-7l6-6a5 5 0 0 1 7 7l-6 6ZM8.5 8.5l7 7',
+  '/pharmacy-billing': 'M5 2h14v20l-3-2-2 2-2-2-2 2-2-2-3 2V2Zm3 6h8m-8 4h8m-8 4h5',
   '/queue-tokens': 'M3 7a2 2 0 0 0 0 4v6h18v-6a2 2 0 0 0 0-4V3H3v4ZM13 3v2m0 4v2m0 4v2',
   '/medical-certificates': 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6ZM14 3v6h6M12 18a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
   '/inpatient-billing': 'M5 2v20l2.5-1.5L10 22l2-1.5 2 1.5 2.5-1.5L19 22V2l-2.5 1.5L14 2l-2 1.5L10 2 7.5 3.5 5 2ZM8 8h8M8 12h8M8 16h5',
@@ -395,7 +399,10 @@ export function AppShell() {
     </div>;
   };
   const clinicalRows = arrangeNav(clinicalMenus.map((item) => ({ route: item.route, label: item.label, icon: <ClinicalIcon route={item.route} /> })), clinicalSections);
-  const managementRows = arrangeNav(managementMenus.map((item) => ({ route: item.route, label: item.label, icon: <ManagementIcon route={item.route} /> })), managementSections);
+  const pharmacyDashboardMenu = managementMenus.find((item) => item.route === '/pharmacy-dashboard');
+  const pharmacyBillingMenu = managementMenus.find((item) => item.route === '/pharmacy-billing');
+  const otherManagementMenus = managementMenus.filter((item) => item.route !== '/pharmacy-dashboard' && item.route !== '/pharmacy-billing');
+  const managementRows = arrangeNav(otherManagementMenus.map((item) => ({ route: item.route, label: item.label, icon: <ManagementIcon route={item.route} /> })), managementSections);
 
   return (
     <div
@@ -446,8 +453,10 @@ export function AppShell() {
         <nav className="app-shell__nav" aria-label="Main">
           {(!searchQuery || 'main'.includes(searchQuery)) && <span className="app-shell__nav-heading">Main</span>}
           {rootMenus.filter((item) => item.route === '/').map((item) => <NavLink key={item.id} to={item.route} end title={item.label} className={({ isActive }) => `app-shell__nav-link ${isActive ? 'is-active' : ''}`}><span className="app-shell__nav-icon"><RouteIcon route={item.route} icon={item.icon} /></span><span className="app-shell__nav-label">{item.label}</span></NavLink>)}
+          {pharmacyDashboardMenu && <NavLink to={pharmacyDashboardMenu.route} title={pharmacyDashboardMenu.label} className={navLinkClass()}><span className="app-shell__nav-icon"><ManagementIcon route={pharmacyDashboardMenu.route} /></span><span className="app-shell__nav-label">{pharmacyDashboardMenu.label}</span></NavLink>}
+          {pharmacyBillingMenu && <NavLink to={pharmacyBillingMenu.route} title={pharmacyBillingMenu.label} className={navLinkClass()}><span className="app-shell__nav-icon"><ManagementIcon route={pharmacyBillingMenu.route} /></span><span className="app-shell__nav-label">{pharmacyBillingMenu.label}</span></NavLink>}
           {clinicalMenus.length > 0 && <><span className="app-shell__nav-heading">Clinical</span>{clinicalRows.map(renderNavRow)}</>}
-          {(rootMenus.some((item) => item.route !== '/') || managementMenus.length > 0) && <span className="app-shell__nav-heading">Management</span>}
+          {(rootMenus.some((item) => item.route !== '/') || otherManagementMenus.length > 0) && <span className="app-shell__nav-heading">Management</span>}
           {managementRows.map(renderNavRow)}
           {rootMenus.filter((item) => item.route !== '/').map((item) => {
             const children = visibleChildrenByParent.get(item.id) || [];

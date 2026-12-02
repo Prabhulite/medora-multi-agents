@@ -55,14 +55,14 @@ const ICONS: Record<string, string> = {
   shield: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z',
   building: 'M3 21h18M5 21V7l7-4 7 4v14M9 9h1m4 0h1M9 13h1m4 0h1M10 21v-4h4v4',
 };
-const Icon = ({ name }: { name: keyof typeof ICONS }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>;
+export const DashboardIcon = ({ name }: { name: keyof typeof ICONS }) => <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>;
 
-function StatCard({ icon, tone, value, label, helper, to }: { icon: keyof typeof ICONS; tone: string; value: ReactNode; label: string; helper: string; to: string }) {
-  return <Link to={to} className="dash-stat"><span className={`dash-stat__icon dash-tone--${tone}`}><Icon name={icon} /></span>
+export function DashboardStatCard({ icon, tone, value, label, helper, to }: { icon: keyof typeof ICONS; tone: string; value: ReactNode; label: string; helper: string; to: string }) {
+  return <Link to={to} className="dash-stat"><span className={`dash-stat__icon dash-tone--${tone}`}><DashboardIcon name={icon} /></span>
     <span className="dash-stat__body"><strong>{value}</strong><span>{label}</span><small>{helper}</small></span></Link>;
 }
 
-function Panel({ title, action, children, className = '' }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+export function DashboardPanel({ title, action, children, className = '' }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return <section className={`dash-panel ${className}`}><header><h2>{title}</h2>{action}</header>{children}</section>;
 }
 
@@ -204,11 +204,11 @@ export function DashboardPage() {
 
   const op = data?.opToday;
   const stats = [
-    data?.patients && <StatCard key="p" icon="users" tone="green" value={data.patients.total.toLocaleString('en-IN')} label="Total patients" helper={`${data.patients.today} registered today`} to="/patients" />,
-    op && <StatCard key="o" icon="queue" tone="blue" value={op.total} label="OP visits today" helper={`${op.waiting} waiting · ${op.withDoctor} with doctor`} to="/checkin" />,
-    data?.inpatient && <StatCard key="i" icon="bed" tone="orange" value={data.inpatient.admitted} label="In-patients" helper={`${data.inpatient.bedsFree} of ${data.inpatient.beds} beds free`} to="/inpatient" />,
-    data?.prescriptionsToday !== undefined && <StatCard key="r" icon="rx" tone="purple" value={data.prescriptionsToday} label="Prescriptions today" helper="OP prescriptions written" to="/op-queue" />,
-    data?.collections && <StatCard key="c" icon="rupee" tone="teal" value={rupees(data.collections.today)} label="Collection today" helper={`${data.collections.receiptsToday} receipts`} to="/billing" />,
+    data?.patients && <DashboardStatCard key="p" icon="users" tone="green" value={data.patients.total.toLocaleString('en-IN')} label="Total patients" helper={`${data.patients.today} registered today`} to="/patients" />,
+    op && <DashboardStatCard key="o" icon="queue" tone="blue" value={op.total} label="OP visits today" helper={`${op.waiting} waiting · ${op.withDoctor} with doctor`} to="/checkin" />,
+    data?.inpatient && <DashboardStatCard key="i" icon="bed" tone="orange" value={data.inpatient.admitted} label="In-patients" helper={`${data.inpatient.bedsFree} of ${data.inpatient.beds} beds free`} to="/inpatient" />,
+    data?.prescriptionsToday !== undefined && <DashboardStatCard key="r" icon="rx" tone="purple" value={data.prescriptionsToday} label="Prescriptions today" helper="OP prescriptions written" to="/op-queue" />,
+    data?.collections && <DashboardStatCard key="c" icon="rupee" tone="teal" value={rupees(data.collections.today)} label="Collection today" helper={`${data.collections.receiptsToday} receipts`} to="/billing" />,
   ].filter(Boolean);
 
   return <div className="dash">
@@ -236,7 +236,7 @@ export function DashboardPage() {
         <h3>{g.title}</h3>
         <div className="dash-actions__grid">{g.items.map((q) => {
           const key = (q as { custom?: boolean }).custom ? `my:${q.to}#${q.label}` : q.to + q.label;
-          const body = <><span className="dash-action__icon"><Icon name={q.icon} /></span><span><strong>{q.label}</strong><small>{q.hint}</small></span></>;
+          const body = <><span className="dash-action__icon"><DashboardIcon name={q.icon} /></span><span><strong>{q.label}</strong><small>{q.hint}</small></span></>;
           if (editing && q.custom) return <div key={key} className="dash-action dash-action--pick">{body}<button type="button" className="dash-action__remove" aria-label={`Remove ${q.label}`} onClick={() => saveAdded(added.filter((id) => id !== (q as { id?: string }).id))}>×</button></div>;
           return editing
             ? <label key={key} className={`dash-action dash-action--pick${hidden.has(key) ? ' is-off' : ''}`}><input type="checkbox" checked={!hidden.has(key)} onChange={() => toggleShortcut(key)} />{body}</label>
@@ -246,7 +246,7 @@ export function DashboardPage() {
     </section> : null}
 
     {data ? <section className="dash-row dash-row--3">
-      {data.weeklyOp ? <Panel title="Overview" action={<Link to="/checkin">OPD list</Link>}>
+      {data.weeklyOp ? <DashboardPanel title="Overview" action={<Link to="/checkin">OPD list</Link>}>
         <div className="dash-kpis">
           {data.patients ? <div><span>New patients (month)</span><strong>{data.patients.month}</strong></div> : null}
           {op ? <div><span>Seen today</span><strong>{op.seen + op.checkedOut}</strong></div> : null}
@@ -256,46 +256,46 @@ export function DashboardPage() {
         </div>
         <p className="dash-caption">OP visits, last 7 days</p>
         <WeeklyChart data={data.weeklyOp} />
-      </Panel> : null}
+      </DashboardPanel> : null}
 
-      {data.appointmentsToday ? <Panel title="Today's appointments" action={<Link to="/appointments">View all</Link>}>
+      {data.appointmentsToday ? <DashboardPanel title="Today's appointments" action={<Link to="/appointments">View all</Link>}>
         {data.appointmentsToday.length ? <ul className="dash-list">{data.appointmentsToday.slice(0, 6).map((a) => <li key={a.id}>
           <span className="dash-avatar">{a.patientName.charAt(0).toUpperCase()}</span>
           <div><strong>{a.patientName}</strong><small>{a.doctorName || 'Doctor not set'} · {a.status.replace(/_/g, ' ')}</small></div>
           <span className="dash-pill">{a.time}</span></li>)}</ul> : <p className="dash-empty">No appointments booked for today.</p>}
         {data.appointmentsToday.length > 6 ? <Link to="/appointments" className="dash-more">+{data.appointmentsToday.length - 6} more</Link> : null}
-      </Panel> : null}
+      </DashboardPanel> : null}
 
-      {data.doctorsToday ? <Panel title="Doctors' OP today" action={<Link to="/op-queue">Doctor queue</Link>}>
+      {data.doctorsToday ? <DashboardPanel title="Doctors' OP today" action={<Link to="/op-queue">Doctor queue</Link>}>
         {data.doctorsToday.length ? <div className="dash-table-wrap"><table className="dash-table"><thead><tr><th>Doctor</th><th>Waiting</th><th>Seen</th><th>Total</th></tr></thead>
           <tbody>{data.doctorsToday.map((d) => <tr key={d.id} onClick={() => navigate(`/op-queue?doctorId=${d.id}`)}><td>{d.name}</td><td className={d.waiting ? 'is-warn' : ''}>{d.waiting}</td><td>{d.seen}</td><td>{d.total}</td></tr>)}</tbody></table></div>
           : <p className="dash-empty">No OP check-ins yet today.</p>}
-      </Panel> : null}
+      </DashboardPanel> : null}
     </section> : null}
 
     {data ? <section className="dash-row dash-row--3">
-      {data.recentActivity ? <Panel title="Recent activity">
+      {data.recentActivity ? <DashboardPanel title="Recent activity">
         {data.recentActivity.length ? <ul className="dash-activity">{data.recentActivity.map((a) => <li key={a.id}>
-          <span className="dash-stat__icon dash-tone--green dash-activity__icon"><Icon name="activity" /></span>
+          <span className="dash-stat__icon dash-tone--green dash-activity__icon"><DashboardIcon name="activity" /></span>
           <div><Link to={`/patients/${a.patientId}`}>{a.summary || activityLabel(a.action)}</Link>
             <small>{new Date(a.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}{a.byName ? ` · ${a.byName}` : ''}</small></div></li>)}</ul>
           : <p className="dash-empty">No activity recorded yet.</p>}
-      </Panel> : null}
+      </DashboardPanel> : null}
 
-      {op ? <Panel title="OP status today" action={<Link to="/checkin">Check-in list</Link>}>
+      {op ? <DashboardPanel title="OP status today" action={<Link to="/checkin">Check-in list</Link>}>
         <Donut parts={[
           { label: 'Waiting', value: op.waiting, color: '#ffb300' },
           { label: 'With doctor', value: op.withDoctor, color: '#0f6334' },
           { label: 'Seen', value: op.seen, color: '#43a047' },
           { label: 'Checked out', value: op.checkedOut, color: '#90a4ae' },
         ]} />
-      </Panel> : null}
+      </DashboardPanel> : null}
 
-      {data.topDoctors ? <Panel title="Top doctors this month">
+      {data.topDoctors ? <DashboardPanel title="Top doctors this month">
         {data.topDoctors.length ? <ol className="dash-top">{data.topDoctors.map((d, i) => <li key={d.id}><span className={`dash-rank dash-rank--${i + 1}`}>{i + 1}</span>
           <div><strong>{d.name}</strong><small>{d.specialization || 'Consultant'}</small></div><span className="dash-top__count"><strong>{d.visits}</strong><small>OP visits</small></span></li>)}</ol>
           : <p className="dash-empty">No OP visits this month yet.</p>}
-      </Panel> : null}
+      </DashboardPanel> : null}
     </section> : null}
 
     {data && !stats.length && !quick.length ? <p className="dash-empty">No workspaces are assigned to your account. Ask an administrator to review your role.</p> : null}
