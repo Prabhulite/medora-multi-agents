@@ -7,7 +7,7 @@
  */
 import bcrypt from 'bcryptjs';
 import mysql from 'mysql2/promise';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 
 const DB = 'medora_demo';
 const base = process.env.DEMO_API ?? 'http://localhost:8080';
@@ -208,6 +208,9 @@ const logins = [
   'Doctor portal: dr.anil (General Medicine), dr.priya (Paediatrics), dr.suresh (Orthopaedics)',
   'Ward barcode demo: Mary Thomas wristband = her admission number; packs: 8901234500011 (Paracetamol 650), 8901234500028 (Pantoprazole 40)',
 ].join('\n');
-writeFileSync(new URL('../../../deploy/demo/logins.txt', import.meta.url), `${logins}\n`);
+// On the server the deploy folder is not shipped, so create it (the weekly reset would otherwise end with an error).
+const loginsFile = new URL('../../../deploy/demo/logins.txt', import.meta.url);
+mkdirSync(new URL('.', loginsFile), { recursive: true });
+writeFileSync(loginsFile, `${logins}\n`);
 console.log('Demo data ready:', { patients: patients.length, visits: visits.length, admissions: [ramesh.admissionNumber, mary.admissionNumber], tpaCases: 4 });
 await db.end();
